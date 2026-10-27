@@ -132,6 +132,26 @@ ApplicationWindow {
         }
     }
 
+    MessageDialog {
+        id: _convertLegacyProfileDialog
+
+        title: "Convert Profile?"
+        modality: Qt.ApplicationModal
+        buttons: MessageDialog.Yes | MessageDialog.No
+
+        property string profilePath: ""
+
+        text: `${profilePath} is a Joystick Gremlin R13 profile. Do you want to ` +
+              "convert it to the current format? The original file is kept " +
+              "and the converted profile is saved next to it with an -R16 suffix."
+
+        onButtonClicked: (button, role) => {
+            if (button === MessageDialog.Yes) {
+                backend.convertLegacyProfile(profilePath)
+            }
+        }
+    }
+
     FileDialog {
         id: _saveProfileFileDialog
 
@@ -569,6 +589,11 @@ ApplicationWindow {
 
         function onQuitRequested() {
             _root.quitGremlin()
+        }
+
+        function onLegacyProfileDetected(path) {
+            _convertLegacyProfileDialog.profilePath = path
+            _convertLegacyProfileDialog.open()
         }
     }
     Connections {
