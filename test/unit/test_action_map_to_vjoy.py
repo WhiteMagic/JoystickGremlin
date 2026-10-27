@@ -9,6 +9,7 @@ sys.path.append(".")
 import pathlib
 import uuid
 from unittest import mock
+from types import SimpleNamespace
 from xml.etree import ElementTree
 
 import pytest
@@ -21,6 +22,8 @@ from action_plugins.map_to_vjoy import (
 )
 from action_plugins.root import RootData
 from gremlin import (
+    device_initialization,
+    plugin_manager,
     shared_state,
     types,
 )
@@ -66,6 +69,55 @@ def test_ctor(joystick_init: None) -> None:
     assert r.vjoy_input_type == types.InputType.JoystickButton
     assert r.axis_mode == types.AxisMode.Absolute
     assert r.axis_scaling == 1.0
+
+
+def test_ctor_without_vjoy_devices(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(device_initialization, "output_vjoy_devices", list)
+
+    for input_type in (types.InputType.JoystickButton, types.InputType.JoystickAxis):
+        r = MapToVjoyData(input_type)
+        assert r.vjoy_device_id == 1
+        assert r.vjoy_input_id == 1
+
+
+def test_ctor_skips_device_without_axes(monkeypatch: pytest.MonkeyPatch) -> None:
+    def device(vjoy_id: int, axis_count: int) -> SimpleNamespace:
+        return SimpleNamespace(
+            vjoy_id=vjoy_id,
+            axis_count=axis_count,
+            button_count=8,
+            hat_count=0,
+            axis_map=[SimpleNamespace(axis_index=3)] if axis_count else [],
+        )
+
+    monkeypatch.setattr(
+        device_initialization,
+        "output_vjoy_devices",
+        lambda: [device(1, axis_count=0), device(2, axis_count=1)],
+    )
+
+    r = MapToVjoyData(types.InputType.JoystickAxis)
+    assert r.vjoy_device_id == 2
+    assert r.vjoy_input_id == 3
+
+    r = MapToVjoyData(types.InputType.JoystickButton)
+    assert r.vjoy_device_id == 1
+    assert r.vjoy_input_id == 1
+
+
+def test_load_profile_without_vjoy_devices(
+    monkeypatch: pytest.MonkeyPatch, xml_dir: pathlib.Path
+) -> None:
+    plugin_manager.PluginManager()
+    monkeypatch.setattr(device_initialization, "output_vjoy_devices", list)
+
+    p = Profile()
+    p.from_xml(xml_dir / "profile_simple.xml")
+
+    actions = p.library.actions_by_type(MapToVjoyData)
+    assert len(actions) == 1
+    assert actions[0].vjoy_device_id == 2
+    assert actions[0].vjoy_input_id == 6
 
 
 def test_actions(xml_dir: pathlib.Path) -> None:
