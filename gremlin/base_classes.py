@@ -259,15 +259,18 @@ class AbstractActionData(ABC):
         )
         self._from_xml(node, library)
 
-    def to_xml(self) -> ElementTree.Element | None:
+    def to_xml(self, ignore_validity: bool = False) -> ElementTree.Element | None:
         """Returns an XML node representing the instance's contents.
 
         Calls the implementation specific serialization routine.
 
+        Args:
+            ignore_validity: if True, the instance is serialized even if invalid
+
         Returns:
             XML node containing the instance's contents, or None if invalid
         """
-        if not self.is_valid():
+        if not (self.is_valid() or ignore_validity):
             logging.getLogger("system").debug(
                 f"Disacarding invalid node with id: {self.id}"
             )

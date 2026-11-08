@@ -91,6 +91,19 @@ _InputType_to_enum_lookup = {
     "invalid": InputType.Invalid,
 }
 
+# Sessions create JoystickButton behaviors, reloads set Keyboard for the same actions.
+BUTTON_TYPES = (InputType.JoystickButton, InputType.Keyboard)
+
+
+def are_types_compatible(type_a: InputType, type_b: InputType) -> bool:
+    """Returns whether two InputTypes are compatible with regards to actions they
+    support.
+
+    Returns:
+        True if the two types are compatible.
+    """
+    return type_a == type_b or (type_a in BUTTON_TYPES and type_b in BUTTON_TYPES)
+
 
 class VjoyInput(NamedTuple):
     """Uniquely identifies a vJoy input on this system."""

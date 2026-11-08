@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import pytest
 
-from gremlin import (
-    error,
-    types,
+from gremlin import error
+from gremlin.types import (
+    InputType,
+    PropertyType,
+    are_types_compatible,
 )
 
 
-@pytest.mark.parametrize("enum_value", list(types.PropertyType))
-def test_property_classmethod_converters(enum_value: types.PropertyType) -> None:
+@pytest.mark.parametrize("enum_value", list(PropertyType))
+def test_property_classmethod_converters(enum_value: PropertyType) -> None:
     """Test that converting PropertyType to string and back returns the original."""
-    str_value = types.PropertyType.to_string(enum_value)
-    result_enum = types.PropertyType.to_enum(str_value)
+    str_value = PropertyType.to_string(enum_value)
+    result_enum = PropertyType.to_enum(str_value)
     assert result_enum == enum_value, (
         f"{enum_value=} is not {result_enum=} (via {str_value=})"
     )
@@ -23,4 +25,12 @@ def test_property_classmethod_converters(enum_value: types.PropertyType) -> None
 def test_property_type_invalid_string() -> None:
     """Test that an invalid string raises an error."""
     with pytest.raises(error.GremlinError):
-        types.PropertyType.to_enum("invalid_string")
+        PropertyType.to_enum("invalid_string")
+
+
+def test_are_types_compatible_works() -> None:
+    assert are_types_compatible(InputType.JoystickAxis, InputType.JoystickAxis) is True
+    assert are_types_compatible(InputType.Keyboard, InputType.JoystickButton) is True
+    assert (
+        are_types_compatible(InputType.JoystickHat, InputType.JoystickButton) is False
+    )
