@@ -47,6 +47,21 @@ def _emit_input_item_changed_later(enumeration_index: int) -> None:
     QtCore.QTimer.singleShot(0, lambda: signal.inputItemChanged.emit(enumeration_index))
 
 
+def action_icon_uri(action_type: type[AbstractActionData]) -> str:
+    """Returns the URI for the action's type icon.
+
+    Args:
+        action_type: class of the action whose icon to return
+
+    Returns:
+        URI of the plugin icon, or of the placeholder icon if the plugin has none
+    """
+    icon = Path(inspect.getfile(action_type)).parent / "icon.svg"
+    if icon.exists():
+        return icon.as_uri()
+    return Path(resource_path("action_plugins/action-placeholder.svg")).as_uri()
+
+
 class SequenceIndex:
     def __init__(
         self,
@@ -138,10 +153,7 @@ class ActionModel(QtCore.QObject):
 
     def _icon_path_impl(self) -> str:
         """Resolves the plugin's type icon for this action, tinted to `fg`."""
-        icon = Path(inspect.getfile(type(self._data))).parent / "icon.svg"
-        if icon.exists():
-            return icon.as_uri()
-        return Path(resource_path("action_plugins/action-placeholder.svg")).as_uri()
+        return action_icon_uri(type(self._data))
 
     @property
     def input_type(self) -> InputType:

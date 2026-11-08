@@ -547,6 +547,10 @@ class InputItemModel(QtCore.QAbstractListModel):
     def enumeration_index(self) -> int:
         return self._enumeration_index
 
+    @property
+    def input_item(self) -> gremlin.profile.InputItem:
+        return self._input_item
+
     def dispose(self) -> None:
         """Disposes all cached sequence models before this model is discarded."""
         for model in self._sequence_cache.values():

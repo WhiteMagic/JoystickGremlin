@@ -25,6 +25,7 @@ from gremlin.ui.device import (
     LogicalDeviceSelectorModel,
     VJoyDevices,
 )
+from gremlin.ui.library import LibraryModel
 from gremlin.ui.log_viewer import LogSource
 from gremlin.ui.option import (
     ActionSequenceOrdering,
@@ -86,6 +87,10 @@ class ModelFactory(QtCore.QObject):
         model = DeviceListModel(parent)
         model.deviceType = device_type
         return model
+
+    @QtCore.Slot(QtCore.QObject, result=LibraryModel)
+    def libraryModel(self, parent: QtCore.QObject) -> LibraryModel:
+        return LibraryModel(parent)
 
     @QtCore.Slot(QtCore.QObject, result=ModeHierarchyModel)
     def modeHierarchyModel(self, parent: QtCore.QObject) -> ModeHierarchyModel:

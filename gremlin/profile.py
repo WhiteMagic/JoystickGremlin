@@ -7,7 +7,11 @@ import hashlib
 import logging
 import os
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import (
+    Callable,
+    Iterable,
+    Sequence,
+)
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -247,7 +251,7 @@ class Library:
         Returns:
             Ids of every action in the subtree
         """
-        return {entry.id for entry in self._depth_first_traversal(action)}
+        return {entry.id for entry in self.depth_first_traversal([action])}
 
     def would_create_cycle(
         self, action: AbstractActionData, target_owner: AbstractActionData
@@ -274,7 +278,7 @@ class Library:
         """
         # Clone each action in post order to ensure children exist before parents.
         scratch = Library()
-        for original in self._depth_first_traversal(action):
+        for original in self.depth_first_traversal([action]):
             node = original.to_xml(ignore_validity=True)
             if node is None:
                 raise error.GremlinError(f"Unable to copy action with id {original.id}")
@@ -451,20 +455,20 @@ class Library:
             )
         self._actions[action_obj.id] = action_obj
 
-    def _depth_first_traversal(
-        self, action: AbstractActionData
+    def depth_first_traversal(
+        self, actions: Sequence[AbstractActionData]
     ) -> list[AbstractActionData]:
-        """Returns the action and all its descendants, children before parents.
+        """Returns the actions and all their descendants, children before parents.
 
         Args:
-            action: the top action of the subtree
+            actions: the top actions of the subtrees
 
         Returns:
-            Every action in the subtree in post-order, each listed once
+            Every action in the subtrees in post-order, each listed once
         """
         ordered = []
         visited = set()
-        pending = [(action, False)]
+        pending = [(action, False) for action in actions]
         while pending:
             current, children_done = pending.pop()
             if children_done:
@@ -729,23 +733,17 @@ class Profile:
         Returns:
             All assigned actions of the given type, each listed once
         """
-        pending: list[AbstractActionData] = [
+        roots: list[AbstractActionData] = [
             root_action
             for input_items in self.inputs.values()
             for input_item in input_items
             for root_action in input_item.action_sequences
         ]
-        visited: set[uuid.UUID] = set()
-        actions: list[T] = []
-        while pending:
-            action = pending.pop()
-            if action.id in visited:
-                continue
-            visited.add(action.id)
-            if isinstance(action, action_type):
-                actions.append(action)
-            pending.extend(action.get_actions()[0])
-        return actions
+        return [
+            action
+            for action in self.library.depth_first_traversal(roots)
+            if isinstance(action, action_type)
+        ]
 
     def remove_action(self, action: AbstractActionData, root_action: RootData) -> None:
         """Removes an action from the specified action sequence.
