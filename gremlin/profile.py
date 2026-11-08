@@ -202,6 +202,11 @@ class Library:
             recursive: if true all children of the action will be subjected
                 to the same removal check
         """
+        # A child can exist multiple times on a parent and thus can be removed more than
+        # once.
+        if action.id not in self._actions:
+            return
+
         # If the action occurs in another action we can abort any further
         # processing
         for entry in self._actions.values():
@@ -214,6 +219,76 @@ class Library:
 
         for child in children:
             self.remove_unused(child, True)
+
+    def parents_of(
+        self, action: AbstractActionData
+    ) -> list[tuple[AbstractActionData, str]]:
+        """Returns every container entry in the library holding the action.
+
+        Args:
+            action: the action to find the parents of
+
+        Returns:
+            One (parent, selector) pair per occurrence of the action
+        """
+        parents = []
+        for entry in self._actions.values():
+            for child, selector in zip(*entry.get_actions()):
+                if child is action:
+                    parents.append((entry, selector))
+        return parents
+
+    def subtree_ids(self, action: AbstractActionData) -> set[uuid.UUID]:
+        """Returns the ids of the action and all its descendants.
+
+        Args:
+            action: the top action of the subtree
+
+        Returns:
+            Ids of every action in the subtree
+        """
+        return {entry.id for entry in self._depth_first_traversal(action)}
+
+    def would_create_cycle(
+        self, action: AbstractActionData, target_owner: AbstractActionData
+    ) -> bool:
+        """Returns whether inserting the action into the target creates a cycle.
+
+        Args:
+            action: the action to insert
+            target_owner: the action whose container receives the action
+
+        Returns:
+            True if the target is the action or one of its descendants
+        """
+        return target_owner.id in self.subtree_ids(action)
+
+    def clone_subtree(self, action: AbstractActionData) -> AbstractActionData:
+        """Create an independent copy of an action and its descendants.
+
+        Args:
+            action: the top action of the subtree to copy
+
+        Returns:
+            The copy of the given action with its descendants.
+        """
+        # Clone each action in post order to ensure children exist before parents.
+        scratch = Library()
+        for original in self._depth_first_traversal(action):
+            node = original.to_xml(ignore_validity=True)
+            if node is None:
+                raise error.GremlinError(f"Unable to copy action with id {original.id}")
+            clone = plugin_manager.PluginManager().tag_map[original.tag]()
+            clone.from_xml(node, scratch)
+            clone.expanded = original.expanded
+            scratch.add_action(clone)
+
+        # Get cloned root of the subtree before assigning new IDs to all actions.
+        root = scratch.get_action(action.id)
+        for clone in scratch.actions_by_predicate(lambda _: True):
+            clone._id = uuid.uuid4()
+            self.add_action(clone)
+        return root
 
     def actions_by_type(
         self, action_type: type[AbstractActionData]
@@ -375,6 +450,32 @@ class Library:
                 f"Duplicate library action entry with id '{action_obj.id}'"
             )
         self._actions[action_obj.id] = action_obj
+
+    def _depth_first_traversal(
+        self, action: AbstractActionData
+    ) -> list[AbstractActionData]:
+        """Returns the action and all its descendants, children before parents.
+
+        Args:
+            action: the top action of the subtree
+
+        Returns:
+            Every action in the subtree in post-order, each listed once
+        """
+        ordered = []
+        visited = set()
+        pending = [(action, False)]
+        while pending:
+            current, children_done = pending.pop()
+            if children_done:
+                ordered.append(current)
+                continue
+            if current.id in visited:
+                continue
+            visited.add(current.id)
+            pending.append((current, True))
+            pending.extend((child, False) for child in current.get_actions()[0])
+        return ordered
 
 
 @dataclasses.dataclass

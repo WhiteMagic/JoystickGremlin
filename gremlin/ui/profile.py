@@ -568,6 +568,7 @@ class InputItemModel(QtCore.QAbstractListModel):
             self.beginRemoveRows(QtCore.QModelIndex(), index, index)
             self._input_item.remove_action_sequence(sequence.root_action)
             self.endRemoveRows()
+            self._input_item.library.remove_unused(sequence.root_action, recursive=True)
             cached = self._sequence_cache.pop(sequence.root_action, None)
             if cached is not None:
                 cached.dispose()

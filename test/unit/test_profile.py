@@ -17,6 +17,10 @@ import pytest
 
 # Ensure config entries are generated
 import gremlin.plugin_manager
+from action_plugins.chain import ChainData
+from action_plugins.condition import ConditionData
+from action_plugins.condition.condition import CurrentInputCondition
+from action_plugins.description import DescriptionData
 from action_plugins.root import RootData
 from gremlin import (
     device_initialization,
@@ -37,31 +41,127 @@ def test_constructor_invalid(xml_dir: pathlib.Path) -> None:
         p.from_xml(str(xml_dir / "profile_invalid.xml"))
 
 
-def test_library_remove_unused_recursive() -> None:
-    from action_plugins.root import RootData
-
+def test_library_remove_unused_removes_child_held_twice_by_one_parent() -> None:
     library = profile.Library()
-
+    shared = DescriptionData()
     top = RootData()
-    middle = RootData()
-    leaf = RootData()
+    top.insert_action(shared, "children")
+    top.insert_action(shared, "children")
+    for action in [shared, top]:
+        library.add_action(action)
 
-    top.children.append(middle)
-    middle.children.append(leaf)
+    library.remove_unused(top, recursive=True)
 
-    library.add_action(top)
-    library.add_action(middle)
-    library.add_action(leaf)
+    assert not library.has_action(top.id)
+    assert not library.has_action(shared.id)
 
-    # Detach the subtree from whatever referenced it, mirroring what a
-    # caller must do before asking the library to garbage collect it.
-    top.children.remove(middle)
 
-    library.remove_unused(middle, recursive=True)
+def test_library_remove_unused_keeps_child_shared_with_other_root() -> None:
+    library = profile.Library()
+    private = DescriptionData()
+    shared = DescriptionData()
+    removed_root = RootData()
+    removed_root.insert_action(private, "children")
+    removed_root.insert_action(shared, "children")
+    kept_root = RootData()
+    kept_root.insert_action(shared, "children")
+    for action in [private, shared, removed_root, kept_root]:
+        library.add_action(action)
 
-    assert not library.has_action(middle.id)
-    assert not library.has_action(leaf.id)
-    assert library.has_action(top.id)
+    library.remove_unused(removed_root, recursive=True)
+
+    assert not library.has_action(removed_root.id)
+    assert not library.has_action(private.id)
+    assert library.has_action(shared.id)
+    assert library.has_action(kept_root.id)
+
+
+def test_library_parents_of_lists_every_container_holding_action() -> None:
+    # Setup a library with a nested action hierarchy.
+    library = profile.Library()
+    child = DescriptionData()
+    unrelated = DescriptionData()
+    chain = ChainData()
+    chain.chain_sequences.append([])
+    chain.insert_action(child, "0")
+    chain.insert_action(child, "1")
+    root = RootData()
+    root.insert_action(child, "children")
+    root.insert_action(unrelated, "children")
+    for action in [child, unrelated, chain, root]:
+        library.add_action(action)
+
+    parents = library.parents_of(child)
+
+    assert sorted(parents, key=lambda pair: pair[1]) == [
+        (chain, "0"),
+        (chain, "1"),
+        (root, "children"),
+    ]
+
+
+def test_library_would_create_cycle_true_only_for_subtree_targets() -> None:
+    library = profile.Library()
+    inner = ChainData()
+    inner.insert_action(DescriptionData(), "0")
+    outer = ChainData()
+    outer.insert_action(inner, "0")
+    unrelated = ChainData()
+    for action in [inner, outer, unrelated]:
+        library.add_action(action)
+
+    assert library.would_create_cycle(outer, outer)
+    assert library.would_create_cycle(outer, inner)
+    assert not library.would_create_cycle(inner, outer)
+    assert not library.would_create_cycle(outer, unrelated)
+
+
+def test_library_clone_subtree_works() -> None:
+    gremlin.plugin_manager.PluginManager()
+    library = profile.Library()
+    shared = DescriptionData()
+    shared.description = "Shared"
+    chain = ChainData()
+    chain.insert_action(shared, "0")
+    chain.insert_action(shared, "0")
+    library.add_action(shared)
+    library.add_action(chain)
+    original_ids = (chain.id, shared.id)
+
+    copied_chain = library.clone_subtree(chain)
+
+    # Verify cloning created a full copy of new objects.
+    copied_children = copied_chain.get_actions("0")[0]
+    assert copied_children[0] is copied_children[1]
+    assert isinstance(copied_children[0], DescriptionData)
+    assert copied_children[0].description == "Shared"
+    assert copied_chain.id not in original_ids
+    assert copied_children[0].id not in original_ids
+    assert library.has_action(copied_chain.id)
+    assert library.has_action(copied_children[0].id)
+    assert (chain.id, shared.id) == original_ids
+    assert all(library.has_action(action_id) for action_id in original_ids)
+    assert chain.get_actions("0")[0] == [shared, shared]
+    assert len(library.actions_by_predicate(lambda a: True)) == 4
+
+
+def test_library_clone_subtree_copies_condition_action() -> None:
+    gremlin.plugin_manager.PluginManager()
+    library = profile.Library()
+    condition_action = ConditionData()
+    condition = CurrentInputCondition()
+    condition.set_input_type(InputType.JoystickButton)
+    condition_action.conditions.append(condition)
+    library.add_action(condition_action)
+
+    copied_condition_action = library.clone_subtree(condition_action)
+
+    assert copied_condition_action.id != condition_action.id
+    assert library.has_action(copied_condition_action.id)
+    assert isinstance(copied_condition_action, ConditionData)
+    assert len(copied_condition_action.conditions) == 1
+    assert type(copied_condition_action.conditions[0]) is CurrentInputCondition
+    assert copied_condition_action.conditions[0] is not condition
 
 
 def test_assigned_actions_by_type() -> None:
