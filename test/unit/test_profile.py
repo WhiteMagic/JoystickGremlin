@@ -191,7 +191,6 @@ def test_assigned_actions_by_type() -> None:
         input_item.action_sequences.append(root_action)
 
     assigned_ids = [action.id for action in p.assigned_actions_by_type(MapToVjoyData)]
-
     assert sorted(assigned_ids) == sorted([direct.id, nested.id, shared.id])
 
 

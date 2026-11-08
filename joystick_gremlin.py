@@ -62,6 +62,7 @@ import gremlin.tts
 import gremlin.types
 import gremlin.ui.backend
 import gremlin.ui.icon_provider
+import gremlin.ui.library
 import gremlin.ui.log_viewer
 import gremlin.ui.model_factory
 import gremlin.ui.option
