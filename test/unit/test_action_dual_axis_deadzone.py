@@ -11,7 +11,11 @@ from action_plugins import (
     dual_axis_deadzone,
     map_to_vjoy,
 )
-from gremlin.profile import Profile
+from gremlin.profile import (
+    Library,
+    Profile,
+)
+from gremlin.ui.device import InputIdentifier
 
 _PROFILE = "action_dual_axis_deadzone.xml"
 _ACTION_UUID = uuid.UUID("20465c1e-afb3-49f9-9e43-1d7087f0e8ce")
@@ -44,6 +48,17 @@ def test_from_xml(subtests: pytest.Subtests, xml_dir: pathlib.Path) -> None:
         assert isinstance(a.output2_actions[0], map_to_vjoy.MapToVjoyData)
         assert a.output2_actions[0].vjoy_device_id == 1
         assert a.output2_actions[0].vjoy_input_id == 2
+
+
+def test_unassigned_axes_survive_xml_round_trip() -> None:
+    a = dual_axis_deadzone.DualAxisDeadzoneData()
+
+    b = dual_axis_deadzone.DualAxisDeadzoneData()
+    b.from_xml(a.to_xml(), Library())
+
+    assert b.axis1 == InputIdentifier()
+    assert b.axis2 == InputIdentifier()
+    assert not b.is_valid()
 
 
 def test_swap_uuid(xml_dir: pathlib.Path) -> None:

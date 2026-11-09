@@ -539,6 +539,8 @@ class Backend(QtCore.QObject):
         """
         path = to_local_path(qml_url)
         self.profile.fpath = path
+        if self.profile.library.remove_orphaned_invalid_actions():
+            signal.reloadUi.emit()
         self.profile.to_xml(self.profile.fpath)
         self._record_profile_use(path)
         self.windowTitleChanged.emit()

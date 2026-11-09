@@ -8,6 +8,10 @@ sys.path.append(".")
 
 import pytest
 
+from action_plugins.root import (
+    RootData,
+    RootFunctor,
+)
 from action_plugins.run_command import (
     RunCommandData,
     RunCommandFunctor,
@@ -97,3 +101,16 @@ def test_requires_paired_event(
     assert (
         functor._requires_paired_event(Value(current, _NATIVE), inverted) is wants_next
     )
+
+
+def test_functor_skips_invalid_child_on_build() -> None:
+    unconfigured = RunCommandData(InputType.JoystickButton)
+    configured = RunCommandData(InputType.JoystickButton)
+    configured.executable = "cmd"
+    root = RootData()
+    root.insert_action(unconfigured, "children")
+    root.insert_action(configured, "children")
+
+    functor = RootFunctor(root)
+
+    assert [child.data for child in functor.functors["children"]] == [configured]

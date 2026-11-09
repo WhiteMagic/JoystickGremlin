@@ -296,20 +296,15 @@ class DualAxisDeadzoneData(AbstractActionData):
         )
 
         # Parse axes data
-        self.axis1.input_type = InputType.JoystickAxis
-        self.axis1.device_guid = util.read_property(
-            node, "axis1-guid", PropertyType.UUID
-        )
-        self.axis1.input_id = util.read_property(
-            node, "axis1-axis", [PropertyType.Int, PropertyType.UUID]
-        )
-        self.axis2.input_type = InputType.JoystickAxis
-        self.axis2.device_guid = util.read_property(
-            node, "axis2-guid", PropertyType.UUID
-        )
-        self.axis2.input_id = util.read_property(
-            node, "axis2-axis", [PropertyType.Int, PropertyType.UUID]
-        )
+        for prefix, axis in [("axis1", self.axis1), ("axis2", self.axis2)]:
+            if util.has_property(node, f"{prefix}-guid"):
+                axis.input_type = InputType.JoystickAxis
+                axis.device_guid = util.read_property(
+                    node, f"{prefix}-guid", PropertyType.UUID
+                )
+                axis.input_id = util.read_property(
+                    node, f"{prefix}-axis", [PropertyType.Int, PropertyType.UUID]
+                )
 
         # Parse child actions
         output1_actions = util.read_action_ids(node.find("output1-actions"))
@@ -326,11 +321,17 @@ class DualAxisDeadzoneData(AbstractActionData):
             ["label", self.label, PropertyType.String],
             ["inner-deadzone", self.inner_deadzone, PropertyType.Float],
             ["outer-deadzone", self.outer_deadzone, PropertyType.Float],
-            ["axis1-guid", self.axis1.device_guid, PropertyType.UUID],
-            ["axis1-axis", self.axis1.input_id, [PropertyType.Int, PropertyType.UUID]],
-            ["axis2-guid", self.axis2.device_guid, PropertyType.UUID],
-            ["axis2-axis", self.axis2.input_id, [PropertyType.Int, PropertyType.UUID]],
         ]
+        for prefix, axis in [("axis1", self.axis1), ("axis2", self.axis2)]:
+            if axis.isValid:
+                entries.append([f"{prefix}-guid", axis.device_guid, PropertyType.UUID])
+                entries.append(
+                    [
+                        f"{prefix}-axis",
+                        axis.input_id,
+                        [PropertyType.Int, PropertyType.UUID],
+                    ]
+                )
         util.append_property_nodes(node, entries)
 
         # Write action ids
