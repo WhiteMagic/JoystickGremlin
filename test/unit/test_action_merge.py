@@ -14,7 +14,10 @@ import pytest
 from action_plugins import merge_axis
 from action_plugins.description import DescriptionData
 from gremlin import types
-from gremlin.profile import Profile
+from gremlin.profile import (
+    Library,
+    Profile,
+)
 from gremlin.ui.device import InputIdentifier
 
 # Test UUIDs
@@ -108,6 +111,22 @@ def test_operation_names(
     a.axis_in2.input_id = 2
     node = a._to_xml()
     assert node.find("./property/name[.='operation']/../value").text == xml_name
+
+
+def test_unassigned_axis_survives_xml_round_trip() -> None:
+    a = merge_axis.MergeAxisData(types.InputType.JoystickAxis)
+    a.axis_in1.device_guid = _DEVICE_GUID_1
+    a.axis_in1.input_type = types.InputType.JoystickAxis
+    a.axis_in1.input_id = 1
+
+    b = merge_axis.MergeAxisData(types.InputType.JoystickAxis)
+    b.from_xml(a.to_xml(), Library())
+
+    assert b.axis_in1.device_guid == _DEVICE_GUID_1
+    assert b.axis_in1.input_type == types.InputType.JoystickAxis
+    assert b.axis_in1.input_id == 1
+    assert b.axis_in2 == InputIdentifier()
+    assert not b.is_valid()
 
 
 def test_swap_first_uuid(xml_dir: pathlib.Path) -> None:

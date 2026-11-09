@@ -141,11 +141,6 @@ class PlaySoundData(AbstractActionData):
         self.sound_filename = util.read_property(node, "filename", PropertyType.String)
         self.sound_volume = util.read_property(node, "volume", PropertyType.Int)
 
-        if not self.is_valid():
-            raise GremlinError(
-                f"{self.sound_filename} does not exists or is not accessible."
-            )
-
     @override
     def _to_xml(self) -> ElementTree.Element:
         node = util.create_action_node(PlaySoundData.tag, self._id)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import itertools
-import logging
 import time
 import uuid
 from abc import (
@@ -259,39 +258,27 @@ class AbstractActionData(ABC):
         )
         self._from_xml(node, library)
 
-    def to_xml(self, ignore_validity: bool = False) -> ElementTree.Element | None:
+    def to_xml(self) -> ElementTree.Element:
         """Returns an XML node representing the instance's contents.
 
         Calls the implementation specific serialization routine.
 
-        Args:
-            ignore_validity: if True, the instance is serialized even if invalid
-
         Returns:
-            XML node containing the instance's contents, or None if invalid
+            XML node containing the instance's contents
         """
-        if not (self.is_valid() or ignore_validity):
-            logging.getLogger("system").debug(
-                f"Disacarding invalid node with id: {self.id}"
-            )
-            return None
-
         node = self._to_xml()
-        if node is not None:
-            node.append(
-                util.create_property_node(
-                    "action-label", self.action_label, PropertyType.String
-                )
+        node.append(
+            util.create_property_node(
+                "action-label", self.action_label, PropertyType.String
             )
-            node.append(
-                util.create_property_node(
-                    "activation-mode",
-                    self.activation_mode,
-                    PropertyType.ActionActivationMode,
-                )
+        )
+        node.append(
+            util.create_property_node(
+                "activation-mode",
+                self.activation_mode,
+                PropertyType.ActionActivationMode,
             )
-        else:
-            print(f"Received invalid node in {self.id}")
+        )
         return node
 
     def is_valid(self) -> bool:
@@ -523,7 +510,8 @@ class AbstractFunctor(ABC, Generic[T]):  # noqa: UP046
         for selector in instance._valid_selectors():
             self.functors[selector] = []
         for action, selector in zip(*instance.get_actions()):
-            self.functors[selector].append(action.functor(action))
+            if action.is_valid():
+                self.functors[selector].append(action.functor(action))
 
     @abstractmethod
     def __call__(

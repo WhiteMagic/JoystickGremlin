@@ -234,6 +234,19 @@ def test_property_to_string(
     assert gremlin.util.property_to_string(property, property_value) == property_string
 
 
+def test_read_property_empty_string_on_text_round_trip() -> None:
+    node = ElementTree.Element("action")
+    node.append(
+        gremlin.util.create_property_node("x", "", gremlin.types.PropertyType.String)
+    )
+
+    parsed = ElementTree.fromstring(ElementTree.tostring(node))
+
+    assert (
+        gremlin.util.read_property(parsed, "x", gremlin.types.PropertyType.String) == ""
+    )
+
+
 @pytest.mark.parametrize(
     "last_run_version, current_version, expected",
     [

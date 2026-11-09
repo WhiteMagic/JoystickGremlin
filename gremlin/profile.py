@@ -224,6 +224,25 @@ class Library:
         for child in children:
             self.remove_unused(child, True)
 
+    def remove_orphaned_invalid_actions(self) -> bool:
+        """Removes invalid actions that no valid action holds, directly or indirectly.
+
+        Returns:
+            True if any action was removed
+        """
+        held_ids = {
+            action.id
+            for action in self.depth_first_traversal(
+                [action for action in self._actions.values() if action.is_valid()]
+            )
+        }
+        orphaned_ids = [
+            action_id for action_id in self._actions if action_id not in held_ids
+        ]
+        for action_id in orphaned_ids:
+            del self._actions[action_id]
+        return len(orphaned_ids) > 0
+
     def parents_of(
         self, action: AbstractActionData
     ) -> list[tuple[AbstractActionData, str]]:
@@ -279,9 +298,7 @@ class Library:
         # Clone each action in post order to ensure children exist before parents.
         scratch = Library()
         for original in self.depth_first_traversal([action]):
-            node = original.to_xml(ignore_validity=True)
-            if node is None:
-                raise error.GremlinError(f"Unable to copy action with id {original.id}")
+            node = original.to_xml()
             clone = plugin_manager.PluginManager().tag_map[original.tag]()
             clone.from_xml(node, scratch)
             clone.expanded = original.expanded
@@ -423,20 +440,8 @@ class Library:
         Returns:
             XML node holding the instance's content
         """
-        # Process the entire library, removing links to invalid actions
-        invalid_aids = [n.id for n in self._actions.values() if not n.is_valid()]
-        for action in self._actions.values():
-            for selector in action._valid_selectors():
-                to_remove = []
-                for i, child in enumerate(action.get_actions(selector)[0]):
-                    if child.id in invalid_aids:
-                        to_remove.append(i)
-                for i in to_remove:
-                    action.remove_action(i, selector)
-
-        # Generate library subtree
         node = ElementTree.Element("library")
-        for action in [n for n in self._actions.values() if n.is_valid()]:
+        for action in self._actions.values():
             node.append(action.to_xml())
         return node
 

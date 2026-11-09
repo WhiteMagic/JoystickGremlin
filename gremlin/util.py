@@ -221,8 +221,9 @@ def safe_format(
 
 # Mapping between property types and the function converting the string
 # representation into the correct data type
+# Empty elements parse with text None.
 _property_from_string = {
-    PropertyType.String: str,
+    PropertyType.String: lambda x: x or "",
     PropertyType.Int: int,
     PropertyType.Float: float,
     PropertyType.Bool: lambda x: parse_bool(x, False),
@@ -230,7 +231,7 @@ _property_from_string = {
     PropertyType.AxisMode: lambda x: AxisMode.to_enum(x),
     PropertyType.HatDirection: lambda x: HatDirection.to_enum(x),
     PropertyType.UUID: lambda x: uuid.UUID(x),
-    PropertyType.Selection: str,
+    PropertyType.Selection: lambda x: x or "",
     PropertyType.ActionActivationMode: lambda x: ActionActivationMode.to_enum(x),
     PropertyType.Point2D: lambda x: Point2D.from_string(x),
     PropertyType.Path: Path,
@@ -609,6 +610,19 @@ def read_property(
         return default_value
     else:
         return _process_property(property_node, name, property_type)
+
+
+def has_property(action_node: ElementTree.Element, name: str) -> bool:
+    """Returns whether the node holds a property with the given name.
+
+    Args:
+        action_node: element to search for the property
+        name: name of the property element
+
+    Returns:
+        True if the property is present, False otherwise
+    """
+    return action_node.find(f"./property/name[.='{name}']/..") is not None
 
 
 def read_properties(

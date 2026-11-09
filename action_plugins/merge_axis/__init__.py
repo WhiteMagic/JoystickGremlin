@@ -381,20 +381,15 @@ class MergeAxisData(AbstractActionData):
     def _from_xml(self, node: ElementTree.Element, library: Library) -> None:
         self._id = util.read_action_id(node)
         self.label = util.read_property(node, "label", PropertyType.String)
-        self.axis_in1.input_type = InputType.JoystickAxis
-        self.axis_in1.device_guid = util.read_property(
-            node, "axis1-guid", PropertyType.UUID
-        )
-        self.axis_in1.input_id = util.read_property(
-            node, "axis1-axis", [PropertyType.Int, PropertyType.UUID]
-        )
-        self.axis_in2.input_type = InputType.JoystickAxis
-        self.axis_in2.device_guid = util.read_property(
-            node, "axis2-guid", PropertyType.UUID
-        )
-        self.axis_in2.input_id = util.read_property(
-            node, "axis2-axis", [PropertyType.Int, PropertyType.UUID]
-        )
+        for prefix, axis in [("axis1", self.axis_in1), ("axis2", self.axis_in2)]:
+            if util.has_property(node, f"{prefix}-guid"):
+                axis.input_type = InputType.JoystickAxis
+                axis.device_guid = util.read_property(
+                    node, f"{prefix}-guid", PropertyType.UUID
+                )
+                axis.input_id = util.read_property(
+                    node, f"{prefix}-axis", [PropertyType.Int, PropertyType.UUID]
+                )
         self.operation = MergeOperation.to_enum(
             util.read_property(node, "operation", PropertyType.String)
         )
@@ -404,26 +399,24 @@ class MergeAxisData(AbstractActionData):
     @override
     def _to_xml(self) -> ElementTree.Element:
         node = util.create_action_node(MergeAxisData.tag, self._id)
-        entries = [
-            ["label", self.label, PropertyType.String],
-            ["axis1-guid", self.axis_in1.device_guid, PropertyType.UUID],
-            [
-                "axis1-axis",
-                self.axis_in1.input_id,
-                [PropertyType.Int, PropertyType.UUID],
-            ],
-            ["axis2-guid", self.axis_in2.device_guid, PropertyType.UUID],
-            [
-                "axis2-axis",
-                self.axis_in2.input_id,
-                [PropertyType.Int, PropertyType.UUID],
-            ],
+        entries = [["label", self.label, PropertyType.String]]
+        for prefix, axis in [("axis1", self.axis_in1), ("axis2", self.axis_in2)]:
+            if axis.isValid:
+                entries.append([f"{prefix}-guid", axis.device_guid, PropertyType.UUID])
+                entries.append(
+                    [
+                        f"{prefix}-axis",
+                        axis.input_id,
+                        [PropertyType.Int, PropertyType.UUID],
+                    ]
+                )
+        entries.append(
             [
                 "operation",
                 MergeOperation.to_string(self.operation),
                 PropertyType.String,
-            ],
-        ]
+            ]
+        )
         util.append_property_nodes(node, entries)
         node.append(
             util.create_action_ids("actions", [child.id for child in self.children])

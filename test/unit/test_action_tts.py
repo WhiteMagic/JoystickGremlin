@@ -99,6 +99,17 @@ def test_whitespace_preserved() -> None:
     assert b.text == "  hello\n  world  "
 
 
+def test_empty_text_stays_empty_on_text_round_trip() -> None:
+    a = TextToSpeechData(InputType.JoystickButton)
+    a.text = ""
+
+    b = TextToSpeechData(InputType.JoystickButton)
+    b.from_xml(ElementTree.fromstring(ElementTree.tostring(a.to_xml())), Library())
+
+    assert b.text == ""
+    assert not b.is_valid()
+
+
 def test_user_feedback_empty_text() -> None:
     a = TextToSpeechData(InputType.JoystickButton)
     a.text = ""

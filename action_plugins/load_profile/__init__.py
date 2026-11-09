@@ -136,11 +136,6 @@ class LoadProfileData(AbstractActionData):
             node, "load-profile", PropertyType.String
         )
 
-        if not self.is_valid():
-            raise GremlinError(
-                f"{self.profile_filename} does not exists or is not accessible."
-            )
-
     @override
     def _to_xml(self) -> ElementTree.Element:
         node = util.create_action_node(LoadProfileData.tag, self._id)
