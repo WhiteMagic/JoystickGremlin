@@ -1,0 +1,16 @@
+<profile version="14">
+    <settings>
+        <startup-mode>Default</startup-mode>
+        <macro-default-delay>0.05</macro-default-delay>
+    </settings>
+    <devices>
+        <device>
+            <device-id>1DDCEF70-0108-11F0-8004-444553540000</device-id>
+            <device-name>Stale Name</device-name>
+        </device>
+        <device>
+            <device-id>31917F19-7839-4B75-A102-2E354921EC32</device-id>
+            <device-name>Test Stick</device-name>
+        </device>
+    </devices>
+</profile>

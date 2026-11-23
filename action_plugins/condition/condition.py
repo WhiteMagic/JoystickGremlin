@@ -25,16 +25,19 @@ from action_plugins.condition.comparator import (
     PressedComparator,
     RangeComparator,
 )
+from dill import (
+    DILL,
+    GUID,
+)
 from gremlin import (
-    common,
     device_initialization,
     error,
+    event_handler,
     types,
     util,
 )
 from gremlin.base_classes import Value
 from gremlin.input_cache import (
-    DeviceDatabase,
     Joystick,
     Keyboard,
 )
@@ -48,6 +51,7 @@ from gremlin.types import (
 )
 from gremlin.ui.device import (
     InputIdentifier,
+    device_and_input_names,
     reuse_or_replace_identifier,
 )
 from vjoy.vjoy import VJoyProxy
@@ -559,33 +563,22 @@ class JoystickCondition(AbstractCondition):
         def __init__(
             self, device_uuid: uuid.UUID, input_type: InputType, input_id: int
         ) -> None:
-            self.device_uuid: uuid.UUID
+            self.device_uuid = device_uuid
             self.input_type = input_type
             self.input_id = input_id
-            self.joystick = None
-            self.initialize_for_uuid(device_uuid)
 
-        def initialize_for_uuid(self, device_uuid: uuid.UUID) -> None:
-            try:
-                self.joystick = Joystick()[device_uuid]
-            except error.GremlinError:
-                pass
-            self.device_uuid = device_uuid
-            self.device_lookup = DeviceDatabase().get_mapping_by_uuid(device_uuid)
+        def is_connected(self) -> bool:
+            return DILL.device_exists(GUID.from_uuid(self.device_uuid))
 
         def get(self, value: Value) -> bool | float | HatDirection:
-            if self.joystick is None:
-                raise error.GremlinError(
-                    f"ConditionAction: Joystick with UUID {self.device_uuid} "
-                    "not present."
-                )
+            joystick = Joystick()[self.device_uuid]
             match self.input_type:
                 case InputType.JoystickAxis:
-                    return self.joystick.axis(self.input_id).value
+                    return joystick.axis(self.input_id).value
                 case InputType.JoystickButton:
-                    return self.joystick.button(self.input_id).is_pressed
+                    return joystick.button(self.input_id).is_pressed
                 case InputType.JoystickHat:
-                    return self.joystick.hat(self.input_id).direction
+                    return joystick.hat(self.input_id).direction
                 case _:
                     raise error.GremlinError(
                         f"ConditionAction: Invalid InputType {self.input_type} "
@@ -593,21 +586,29 @@ class JoystickCondition(AbstractCondition):
                     )
 
         def display_name(self) -> str:
-            input_name = common.input_to_ui_string(self.input_type, self.input_id)
-            if self.device_lookup:
-                input_name = self.device_lookup.input_name(
-                    (self.input_type, self.input_id)
-                )
-            if self.joystick is None:
-                return f"Unknown Joystick - {input_name}"
-            else:
-                return f"{self.joystick.name} - {input_name}"
+            device_name, input_name = device_and_input_names(
+                self.device_uuid, self.input_type, self.input_id
+            )
+            return f"{device_name} - {input_name}"
 
     def __init__(self, parent: ta.OQO = None) -> None:
         """Creates a new instance."""
         super().__init__(parent)
 
         self._condition_type = ConditionType.Joystick
+        event_handler.EventListener().device_change_event.connect(self._device_change)
+
+    @override
+    def __call__(self, value: Value) -> bool:
+        # Inputs of a disconnected device cannot be read, the condition is false.
+        if not all(state.is_connected() for state in self._states):
+            return False
+        return super().__call__(value)
+
+    @QtCore.Slot()
+    def _device_change(self) -> None:
+        # Force a refresh of device labels when connected devices change.
+        self.statesChanged.emit(self.states)
 
     def from_xml(self, node: ElementTree.Element) -> None:
         """Populates the object with data from an XML node.
@@ -685,7 +686,7 @@ class JoystickCondition(AbstractCondition):
         performed_swap = False
         for state in self._states:
             if state.device_uuid == old_uuid:
-                state.initialize_for_uuid(new_uuid)
+                state.device_uuid = new_uuid
                 performed_swap = True
         return performed_swap
 

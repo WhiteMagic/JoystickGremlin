@@ -201,6 +201,15 @@ def test_swap_uuid(xml_dir: pathlib.Path) -> None:
     assert a.conditions[2]._states[0].device_uuid == new_device_uuid
 
 
+def test_condition_false_for_disconnected_device(xml_dir: pathlib.Path) -> None:
+    p = Profile()
+    p.from_xml(str(xml_dir / _PROFILE_SIMPLE))
+    cond = p.library.get_action(_CONDITION_ACTION_UUID).conditions[0]
+
+    # Checks for a released button which for a missing device is always False.
+    assert cond(Value(True, ModeType.Native)) is False
+
+
 class _BranchRecorder:
     def __init__(self) -> None:
         self.values: list[bool | float | HatDirection] = []

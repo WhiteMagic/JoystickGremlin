@@ -71,6 +71,12 @@ def _action_labels_from_item(item: InputItem) -> list[str]:
     return labels
 
 
+def _retrieve_device_name_from_database(device_guid: uuid.UUID) -> str:
+    """Returns the name the profile stored for a device in its database."""
+    device_info = shared_state.current_profile.device_database.devices.get(device_guid)
+    return device_info.name if device_info else "Unknown Joystick"
+
+
 def device_and_input_names(
     device_guid: uuid.UUID, input_type: InputType, input_id: int | ScanCode
 ) -> tuple[str, str]:
@@ -81,10 +87,13 @@ def device_and_input_names(
     elif device_guid == dill.UUID_Keyboard:
         device_name = "Keyboard"
     else:
-        device_name = device_initialization.device_for_uuid(device_guid).name
-        mapping = DeviceDatabase().get_mapping_by_uuid(device_guid)
-        if mapping is not None:
-            input_name = mapping.input_name((input_type, input_id))
+        try:
+            device_name = device_initialization.device_for_uuid(device_guid).name
+            mapping = DeviceDatabase().get_mapping_by_uuid(device_guid)
+            if mapping is not None:
+                input_name = mapping.input_name((input_type, input_id))
+        except KeyError:
+            device_name = _retrieve_device_name_from_database(device_guid)
     return device_name, input_name
 
 
