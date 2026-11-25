@@ -18,6 +18,7 @@ from PySide6 import QtCore
 
 import gremlin.shared_state
 import gremlin.ui.type_aliases as ta
+from action_plugins.description import DescriptionData
 from action_plugins.root import RootData
 from gremlin.base_classes import AbstractActionData
 from gremlin.signal import signal
@@ -95,6 +96,9 @@ class LibraryNode(ABC):
     @abstractmethod
     def label(self) -> str: ...
 
+    def matches(self, text: str) -> bool:
+        return False
+
 
 @dataclass(eq=False)
 class ActionNode(LibraryNode):
@@ -107,6 +111,13 @@ class ActionNode(LibraryNode):
             return _input_item_label(cast("InputItem", self.input_item))
         return self.action.action_label
 
+    def matches(self, text: str) -> bool:
+        if isinstance(self.action, DescriptionData) and (
+            text in self.action.description.casefold()
+        ):
+            return True
+        return text in self.label.casefold() or text in self.action.name.casefold()
+
 
 @dataclass(eq=False)
 class ContainerNode(LibraryNode):
@@ -118,6 +129,35 @@ class ContainerNode(LibraryNode):
 
 
 @ta.QmlElement
+class LibraryFilterModel(QtCore.QSortFilterProxyModel):
+    """Shows the rows matching the filter text, their ancestors and their subtrees."""
+
+    def __init__(self, parent: ta.OQO = None) -> None:
+        super().__init__(parent)
+
+        self._filter_text = ""
+        self.setRecursiveFilteringEnabled(True)
+
+    def set_filter_text(self, text: str) -> None:
+        self.beginFilterChange()
+        self._filter_text = text
+        self.endFilterChange(QtCore.QSortFilterProxyModel.Direction.Rows)
+
+    def filterAcceptsRow(self, source_row: int, source_parent: ta.ModelIndex) -> bool:
+        if self._filter_text == "":
+            return True
+
+        node: LibraryNode | None = (
+            self.sourceModel().index(source_row, 0, source_parent).internalPointer()
+        )
+        while node is not None:
+            if node.matches(self._filter_text):
+                return True
+            node = node.parent_node
+        return False
+
+
+@ta.QmlElement
 class LibraryModel(QtCore.QAbstractItemModel):
     roles: ClassVar[dict] = {
         QtCore.Qt.ItemDataRole.UserRole + 1: QtCore.QByteArray(b"label"),
@@ -125,12 +165,19 @@ class LibraryModel(QtCore.QAbstractItemModel):
         QtCore.Qt.ItemDataRole.UserRole + 3: QtCore.QByteArray(b"iconPath"),
     }
 
+    filterTextChanged = QtCore.Signal()
+
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
         assert gremlin.shared_state.current_profile
         self._root_nodes = _build_root_nodes(gremlin.shared_state.current_profile)
         signal.profileChanged.connect(self._update_nodes)
+
+        self._filter_text = ""
+        # Don't set a Qt parent to avoid a cycle that crashes during garbage colleciton.
+        self._filtered_library_view = LibraryFilterModel()
+        self._filtered_library_view.setSourceModel(self)
 
     @QtCore.Slot()
     def _update_nodes(self) -> None:
@@ -160,7 +207,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
                     else ""
                 )
             case _:
-                return ""
+                return None
 
     def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
         if parent.column() > 0:
@@ -198,3 +245,23 @@ class LibraryModel(QtCore.QAbstractItemModel):
 
     def roleNames(self) -> dict[int, QtCore.QByteArray]:
         return self.roles
+
+    def _get_filtered_library_view(self) -> LibraryFilterModel:
+        return self._filtered_library_view
+
+    def _get_filter_text(self) -> str:
+        return self._filter_text
+
+    def _set_filter_text(self, text: str) -> None:
+        normalized_text = text.strip().casefold()
+        if normalized_text != self._filter_text:
+            self._filter_text = normalized_text
+            self.filterTextChanged.emit()
+            self._filtered_library_view.set_filter_text(normalized_text)
+
+    filteredLibraryView = QtCore.Property(
+        LibraryFilterModel, fget=_get_filtered_library_view, constant=True
+    )
+    filterText = QtCore.Property(
+        str, fget=_get_filter_text, fset=_set_filter_text, notify=filterTextChanged
+    )
