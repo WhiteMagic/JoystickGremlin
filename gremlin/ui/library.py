@@ -21,6 +21,7 @@ import gremlin.ui.type_aliases as ta
 from action_plugins.root import RootData
 from gremlin.base_classes import AbstractActionData
 from gremlin.signal import signal
+from gremlin.ui.action_model import action_icon_uri
 from gremlin.ui.device import device_and_input_names
 
 if TYPE_CHECKING:
@@ -121,6 +122,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
     roles: ClassVar[dict] = {
         QtCore.Qt.ItemDataRole.UserRole + 1: QtCore.QByteArray(b"label"),
         QtCore.Qt.ItemDataRole.UserRole + 2: QtCore.QByteArray(b"isContainer"),
+        QtCore.Qt.ItemDataRole.UserRole + 3: QtCore.QByteArray(b"iconPath"),
     }
 
     def __init__(self, parent: ta.OQO = None) -> None:
@@ -150,6 +152,13 @@ class LibraryModel(QtCore.QAbstractItemModel):
                 return node.label
             case "isContainer":
                 return isinstance(node, ContainerNode)
+            case "iconPath":
+                return (
+                    action_icon_uri(type(node.action))
+                    if isinstance(node, ActionNode)
+                    and not isinstance(node.action, RootData)
+                    else ""
+                )
             case _:
                 return ""
 

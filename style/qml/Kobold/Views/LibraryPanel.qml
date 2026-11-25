@@ -245,6 +245,7 @@ Item {
             //     // required property string entryType
                 required property string label
                 required property bool isContainer
+                required property string iconPath
 
                 // Numeric selectors (Chain) are zero-based indices.
                 readonly property string _displayLabel: !isContainer
@@ -255,7 +256,6 @@ Item {
             //     // required property string entryPathDescriptor
             //     // required property int actionDepth
             //     // required property string actionId
-            //     // required property string iconPath
             //     // required property string slotPrefix
             //     // required property int descendantCount
             //     // required property int parentCount
@@ -335,22 +335,6 @@ Item {
                     // anchors.rightMargin: Metrics.gapS
                     spacing: Metrics.gapS
 
-            //         Image {
-            //             Layout.preferredWidth: Metrics.icon
-            //             Layout.preferredHeight: Metrics.icon
-
-            //             visible: _row._isAction
-            //             source: _row._isAction && _row.iconPath !== ""
-            //                 ? "image://action-icon/" + _row.iconPath + "?c="
-            //                     + _row._actionColor.toString().slice(-6)
-            //                     + "&px=" + Metrics.icon
-            //                 : ""
-            //             sourceSize.width: Metrics.icon
-            //             sourceSize.height: Metrics.icon
-            //             fillMode: Image.PreserveAspectFit
-            //             smooth: true
-            //         }
-
             //         Label {
             //             visible: _row._isAction && _row.slotPrefix !== ""
             //             text: _row.slotPrefix + " ›"
@@ -362,6 +346,10 @@ Item {
                     Label {
                         text: _row.hasChildren ? (_row.expanded ? "▾" : "▸") : " "
                         color: Theme.fgMuted
+                    }
+
+                    ActionIcon {
+                        path: _row.iconPath
                     }
 
                     Label {
