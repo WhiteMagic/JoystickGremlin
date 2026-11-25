@@ -33,14 +33,18 @@ class TreeNode:
         if parent is not None:
             parent.add_child(self)
 
-    def add_child(self, other: TreeNode) -> None:
+    def add_child[T: TreeNode](self, other: T) -> T:
         """Adds a new child node to the tree.
 
         Args:
             other: the node to add as child
+
+        Returns:
+            The added node
         """
         other.parent = self
         self.children.append(other)
+        return other
 
     def insert_child(self, other: TreeNode, index: int) -> None:
         """Inserts a new child at the given position.
