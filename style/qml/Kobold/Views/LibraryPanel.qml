@@ -244,6 +244,14 @@ Item {
 
             //     // required property string entryType
                 required property string label
+                required property bool isContainer
+
+                // Numeric selectors (Chain) are zero-based indices.
+                readonly property string _displayLabel: !isContainer
+                    ? label
+                    : /^\d+$/.test(label)
+                        ? "#" + (Number(label) + 1)
+                        : label.charAt(0).toUpperCase() + label.slice(1)
             //     // required property string entryPathDescriptor
             //     // required property int actionDepth
             //     // required property string actionId
@@ -323,7 +331,7 @@ Item {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: Metrics.gapS + _row.depth * Metrics.indent
+                    anchors.leftMargin: Metrics.gapS + _row.depth * Metrics.gapL
                     // anchors.rightMargin: Metrics.gapS
                     spacing: Metrics.gapS
 
@@ -357,13 +365,17 @@ Item {
                     }
 
                     Label {
+                        Layout.fillWidth: true
+
                         // The path descriptor elides first, keeping the description readable.
                         // Layout.fillWidth: !_row._hasPathDescriptor
                         // Layout.minimumWidth: _row._hasPathDescriptor
                         //     ? Math.min(implicitWidth, _row.width / 2) : 0
 
-                        text: _row.label
+                        text: _row._displayLabel
                         elide: Text.ElideRight
+                        color: _row.isContainer ? Theme.fgMuted : Theme.fg
+                        font.pixelSize: Metrics.textBody
                         // color: _row._isNotAssigned ? Theme.fg : _row._actionColor
                         // font.pixelSize: _row._isNotAssigned
                         //     ? Metrics.textDetail : Metrics.textBody

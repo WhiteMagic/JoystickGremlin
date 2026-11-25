@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from abc import (
+    ABC,
+    abstractmethod,
+)
 from dataclasses import dataclass
 from typing import (
     TYPE_CHECKING,
@@ -39,10 +43,26 @@ def _build_node_from_action(
     action: AbstractActionData,
     parent_node: LibraryNode | None,
     input_item: InputItem | None = None,
-) -> LibraryNode:
-    node = LibraryNode(action, parent_node, [], input_item)
+) -> ActionNode:
+    node = ActionNode(parent_node, [], action, input_item)
+    node.children = _child_nodes(node)
+    return node
+
+
+def _child_nodes(node: ActionNode) -> list[LibraryNode]:
+    selectors = node.action._valid_selectors()
+    if len(selectors) > 1:
+        return [_build_container_node(selector, node) for selector in selectors]
+    return [
+        _build_node_from_action(child, node) for child in node.action.get_actions()[0]
+    ]
+
+
+def _build_container_node(selector: str, parent_node: ActionNode) -> ContainerNode:
+    node = ContainerNode(parent_node, [], selector)
     node.children = [
-        _build_node_from_action(child, node) for child in action.get_actions()[0]
+        _build_node_from_action(child, node)
+        for child in parent_node.action.get_actions(selector)[0]
     ]
     return node
 
@@ -66,11 +86,18 @@ def _input_item_label(input_item: InputItem) -> str:
 
 
 @dataclass(eq=False)
-class LibraryNode:
-    action: AbstractActionData
+class LibraryNode(ABC):
     parent_node: LibraryNode | None
     children: list[LibraryNode]
-    # Input the sequence is bound to, only set on Root nodes.
+
+    @property
+    @abstractmethod
+    def label(self) -> str: ...
+
+
+@dataclass(eq=False)
+class ActionNode(LibraryNode):
+    action: AbstractActionData
     input_item: InputItem | None = None
 
     @property
@@ -80,10 +107,20 @@ class LibraryNode:
         return self.action.action_label
 
 
+@dataclass(eq=False)
+class ContainerNode(LibraryNode):
+    selector: str
+
+    @property
+    def label(self) -> str:
+        return self.selector
+
+
 @ta.QmlElement
 class LibraryModel(QtCore.QAbstractItemModel):
     roles: ClassVar[dict] = {
-        QtCore.Qt.ItemDataRole.UserRole + 1: QtCore.QByteArray(b"label")
+        QtCore.Qt.ItemDataRole.UserRole + 1: QtCore.QByteArray(b"label"),
+        QtCore.Qt.ItemDataRole.UserRole + 2: QtCore.QByteArray(b"isContainer"),
     }
 
     def __init__(self, parent: ta.OQO = None) -> None:
@@ -107,9 +144,12 @@ class LibraryModel(QtCore.QAbstractItemModel):
         if not index.isValid():
             return ""
 
+        node = index.internalPointer()
         match cast(str, self.roles.get(role, "")):
             case "label":
-                return index.internalPointer().label
+                return node.label
+            case "isContainer":
+                return isinstance(node, ContainerNode)
             case _:
                 return ""
 
