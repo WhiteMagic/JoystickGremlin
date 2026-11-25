@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <settings>
         <startup-mode>Default</startup-mode>
         <macro-default-delay>0.05</macro-default-delay>
@@ -169,19 +169,6 @@
             <property type="activation-mode">
                 <name>activation-mode</name>
                 <value>press</value>
-            </property>
-        </action>
-        <action id="66cfeb76-bc9d-4754-925c-3563654db158" type="root">
-            <actions>
-                <action-id>8759f48d-8879-488a-9895-07503bf0dc0c</action-id>
-            </actions>
-            <property type="string">
-                <name>action-label</name>
-                <value>Root</value>
-            </property>
-            <property type="activation-mode">
-                <name>activation-mode</name>
-                <value>disallowed</value>
             </property>
         </action>
     </library>

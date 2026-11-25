@@ -1,71 +1,47 @@
 <?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>A</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>d1a00000-0000-4000-8000-000000000001</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>d1a00000-0000-4000-8000-000000000001</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>B</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>d1a00000-0000-4000-8000-000000000002</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>d1a00000-0000-4000-8000-000000000002</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>hat</input-type>
             <mode>A</mode>
             <input-id>2</input-id>
-            <action-configuration>
-                <root-action>d1a00000-0000-4000-8000-000000000005</root-action>
-                <behavior>button</behavior>
-                <virtual-button>
-                    <hat-direction>north</hat-direction>
-                </virtual-button>
-            </action-configuration>
+            <root-action>d1a00000-0000-4000-8000-000000000005</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>hat</input-type>
             <mode>B</mode>
             <input-id>2</input-id>
-            <action-configuration>
-                <root-action>d1a00000-0000-4000-8000-000000000006</root-action>
-                <behavior>button</behavior>
-                <virtual-button>
-                    <hat-direction>north</hat-direction>
-                </virtual-button>
-            </action-configuration>
+            <root-action>d1a00000-0000-4000-8000-000000000006</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>A</mode>
             <input-id>3</input-id>
-            <action-configuration>
-                <root-action>d1a00000-0000-4000-8000-000000000009</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>d1a00000-0000-4000-8000-000000000009</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>B</mode>
             <input-id>3</input-id>
-            <action-configuration>
-                <root-action>d1a00000-0000-4000-8000-000000000010</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>d1a00000-0000-4000-8000-000000000010</root-action>
         </input>
     </inputs>
     <settings>
@@ -199,6 +175,10 @@
             <actions>
                 <action-id>d1b00000-0000-4000-8000-000000000001</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -232,6 +212,10 @@
             <actions>
                 <action-id>d1b00000-0000-4000-8000-000000000002</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -263,11 +247,32 @@
         </action>
         <action id="d1a00000-0000-4000-8000-000000000005" type="root">
             <actions>
-                <action-id>d1b00000-0000-4000-8000-000000000005</action-id>
+                <action-id>d1c00000-0000-4000-8000-000000000005</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>hat</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="d1c00000-0000-4000-8000-000000000005" type="virtual-button">
+            <actions>
+                <action-id>d1b00000-0000-4000-8000-000000000005</action-id>
+            </actions>
+            <property type="hat_direction">
+                <name>hat-direction</name>
+                <value>north</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Virtual Button</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -298,11 +303,32 @@
         </action>
         <action id="d1a00000-0000-4000-8000-000000000006" type="root">
             <actions>
-                <action-id>d1b00000-0000-4000-8000-000000000006</action-id>
+                <action-id>d1c00000-0000-4000-8000-000000000006</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>hat</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="d1c00000-0000-4000-8000-000000000006" type="virtual-button">
+            <actions>
+                <action-id>d1b00000-0000-4000-8000-000000000006</action-id>
+            </actions>
+            <property type="hat_direction">
+                <name>hat-direction</name>
+                <value>north</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Virtual Button</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -335,6 +361,10 @@
             <actions>
                 <action-id>d1b00000-0000-4000-8000-000000000009</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -370,6 +400,10 @@
             <actions>
                 <action-id>d1b00000-0000-4000-8000-000000000010</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

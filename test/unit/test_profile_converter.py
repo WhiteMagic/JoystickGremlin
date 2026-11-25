@@ -7,6 +7,7 @@ import sys
 sys.path.append(".")
 
 import pathlib
+import shutil
 import uuid
 from xml.etree import ElementTree
 
@@ -23,7 +24,13 @@ from gremlin.types import (
 )
 from test.unit.conftest import get_fake_device_guid
 
-_PROFILE = "profile_version_14.xml"
+
+@pytest.fixture
+def profile_path(xml_dir: pathlib.Path, tmp_path: pathlib.Path) -> pathlib.Path:
+    """Copy of the version 14 profile, so migration backups land in tmp_path."""
+    path = tmp_path / "profile_version_14.xml"
+    shutil.copy(xml_dir / "profile_version_14.xml", path)
+    return path
 
 
 def _child_ids(root: ElementTree.Element, action_id: str) -> list[str]:
@@ -36,9 +43,9 @@ def _child_ids(root: ElementTree.Element, action_id: str) -> list[str]:
 
 
 def test_sequences_become_root_references(
-    xml_dir: pathlib.Path,
+    profile_path: pathlib.Path,
 ) -> None:
-    root = ElementTree.parse(xml_dir / _PROFILE).getroot()
+    root = ElementTree.parse(profile_path).getroot()
     axis_input = root.findall("./inputs/input")[1]
     assert [
         node.text for node in axis_input.findall("action-configuration/root-action")
@@ -47,7 +54,7 @@ def test_sequences_become_root_references(
         "e4a10000-0000-4000-8000-000000000003",
     ]
 
-    migrate_profile(root, xml_dir / _PROFILE)
+    migrate_profile(root, profile_path)
 
     assert axis_input.findall("action-configuration") == []
     assert [node.text for node in axis_input.findall("root-action")] == [
@@ -57,26 +64,26 @@ def test_sequences_become_root_references(
     assert root.get("version") == "17"
 
 
-def test_root_records_input_type(xml_dir: pathlib.Path) -> None:
-    root = ElementTree.parse(xml_dir / _PROFILE).getroot()
+def test_root_records_input_type(profile_path: pathlib.Path) -> None:
+    root = ElementTree.parse(profile_path).getroot()
     root_action = root.find(
         "./library/action[@id='e4a10000-0000-4000-8000-000000000004']"
     )
     assert util.read_properties(root_action, "input-type", PropertyType.InputType) == []
 
-    migrate_profile(root, xml_dir / _PROFILE)
+    migrate_profile(root, profile_path)
 
     assert util.read_properties(root_action, "input-type", PropertyType.InputType) == [
         InputType.JoystickHat
     ]
 
 
-def test_root_without_reference_is_dropped(xml_dir: pathlib.Path) -> None:
-    root = ElementTree.parse(xml_dir / _PROFILE).getroot()
+def test_root_without_reference_is_dropped(profile_path: pathlib.Path) -> None:
+    root = ElementTree.parse(profile_path).getroot()
     orphan = "./library/action[@id='e4a10000-0000-4000-8000-000000000005']"
     assert root.find(orphan) is not None
 
-    migrate_profile(root, xml_dir / _PROFILE)
+    migrate_profile(root, profile_path)
 
     assert root.find(orphan) is None
     assert (
@@ -86,25 +93,25 @@ def test_root_without_reference_is_dropped(xml_dir: pathlib.Path) -> None:
 
 
 def test_sequence_without_virtual_button_keeps_children(
-    xml_dir: pathlib.Path,
+    profile_path: pathlib.Path,
 ) -> None:
-    root = ElementTree.parse(xml_dir / _PROFILE).getroot()
+    root = ElementTree.parse(profile_path).getroot()
     root_id = "e4a10000-0000-4000-8000-000000000002"
     assert _child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000002"]
 
-    migrate_profile(root, xml_dir / _PROFILE)
+    migrate_profile(root, profile_path)
 
     assert _child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000002"]
 
 
 def test_axis_virtual_button_holds_root_children(
-    xml_dir: pathlib.Path,
+    profile_path: pathlib.Path,
 ) -> None:
-    root = ElementTree.parse(xml_dir / _PROFILE).getroot()
+    root = ElementTree.parse(profile_path).getroot()
     root_id = "e4a10000-0000-4000-8000-000000000003"
     assert _child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000003"]
 
-    migrate_profile(root, xml_dir / _PROFILE)
+    migrate_profile(root, profile_path)
 
     (virtual_button_id,) = _child_ids(root, root_id)
     virtual_button = root.find(f"./library/action[@id='{virtual_button_id}']")
@@ -125,12 +132,12 @@ def test_axis_virtual_button_holds_root_children(
 
 
 def test_hat_virtual_button_keeps_directions(
-    xml_dir: pathlib.Path,
+    profile_path: pathlib.Path,
 ) -> None:
-    root = ElementTree.parse(xml_dir / _PROFILE).getroot()
+    root = ElementTree.parse(profile_path).getroot()
     root_id = "e4a10000-0000-4000-8000-000000000004"
 
-    migrate_profile(root, xml_dir / _PROFILE)
+    migrate_profile(root, profile_path)
 
     (virtual_button_id,) = _child_ids(root, root_id)
     virtual_button = root.find(f"./library/action[@id='{virtual_button_id}']")
@@ -143,10 +150,10 @@ def test_hat_virtual_button_keeps_directions(
 
 
 def test_version_14_profile_loads_virtual_button_action(
-    xml_dir: pathlib.Path,
+    profile_path: pathlib.Path,
 ) -> None:
     p = Profile()
-    p.from_xml(xml_dir / _PROFILE)
+    p.from_xml(profile_path)
 
     button_input, axis_input, _ = p.inputs[get_fake_device_guid(is_virtual=False).uuid]
     assert button_input.action_sequences[0].action_label == "Landing gear"
@@ -159,10 +166,10 @@ def test_version_14_profile_loads_virtual_button_action(
 
 
 def test_version_14_profile_saves_current_version(
-    xml_dir: pathlib.Path, tmp_path: pathlib.Path
+    profile_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
     p = Profile()
-    p.from_xml(xml_dir / _PROFILE)
+    p.from_xml(profile_path)
 
     p.to_xml(tmp_path / "profile.xml")
 

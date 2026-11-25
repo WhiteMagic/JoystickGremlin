@@ -1,15 +1,12 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>9b97e8fa-49f6-4e0e-9f9c-bd245ef921cd</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>9b97e8fa-49f6-4e0e-9f9c-bd245ef921cd</root-action>
         </input>
     </inputs>
     <settings>
@@ -161,19 +158,6 @@
                 <value>both</value>
             </property>
         </action>
-        <action id="65651695-92ff-4799-b0a1-6c1de60d753b" type="root">
-            <actions>
-                <action-id>65ec5eac-dff7-4eff-8e99-0704e2120bda</action-id>
-            </actions>
-            <property type="string">
-                <name>action-label</name>
-                <value>Root</value>
-            </property>
-            <property type="activation-mode">
-                <name>activation-mode</name>
-                <value>disallowed</value>
-            </property>
-        </action>
         <action id="5e5bf781-5f7b-48c0-b726-e3cb278c113a" type="map-to-logical-device">
             <property type="int">
                 <name>logical-input-id</name>
@@ -217,6 +201,10 @@
             <actions>
                 <action-id>2b33c005-5271-4f0c-851a-64ad07fdceca</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

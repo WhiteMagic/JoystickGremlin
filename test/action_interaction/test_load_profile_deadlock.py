@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pathlib
 import threading
 import time
 import uuid
@@ -50,11 +51,18 @@ class FakeBackend(QtCore.QObject):
 
 
 def test_load_profile_in_double_tap_does_not_deadlock(
-    qtbot: pytestqt.qtbot.QtBot, monkeypatch: pytest.MonkeyPatch
+    qtbot: pytestqt.qtbot.QtBot,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
 ) -> None:
+    # Invalid actions don't run, so Load Profile needs an existing file.
+    profile_path = tmp_path / "profile.xml"
+    profile_path.touch()
+    load_action = load_profile.LoadProfileData()
+    load_action.profile_filename = str(profile_path)
     data = DoubleTapData()
     data.threshold = 0.1
-    data.double_actions = [load_profile.LoadProfileData()]
+    data.double_actions = [load_action]
     functor = DoubleTapFunctor(data)
     fake_backend = FakeBackend(functor)
     monkeypatch.setattr(load_profile.backend, "Backend", lambda: fake_backend)

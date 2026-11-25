@@ -1,35 +1,26 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>37196fa4-761c-4c79-9814-7900da704423</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>37196fa4-761c-4c79-9814-7900da704423</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>3</input-id>
-            <action-configuration>
-                <root-action>bec157dd-21f3-4b04-8df1-2047b9665587</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>bec157dd-21f3-4b04-8df1-2047b9665587</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>2</input-id>
-            <action-configuration>
-                <root-action>53f9db3c-8e3b-46e2-afd2-265d5471d4d9</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>53f9db3c-8e3b-46e2-afd2-265d5471d4d9</root-action>
         </input>
     </inputs>
     <settings>
@@ -251,6 +242,10 @@
             <actions>
                 <action-id>f4804b4c-cd30-46be-a5a6-e84c8c6bdf1e</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -388,6 +383,10 @@
             <actions>
                 <action-id>632e8b6a-4bb4-40ef-94a3-a1ffadd2fc17</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -401,6 +400,10 @@
             <actions>
                 <action-id>72de7f02-1327-462f-8fd8-1234b1e55d1a</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

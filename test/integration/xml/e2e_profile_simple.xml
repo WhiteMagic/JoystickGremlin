@@ -1,55 +1,40 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>97b77b40-07d8-11f0-8028-444553540000</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>b33bce0d-6e98-4b53-9ac1-25709e08028b</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>b33bce0d-6e98-4b53-9ac1-25709e08028b</root-action>
         </input>
         <input>
             <device-id>97b77b40-07d8-11f0-8028-444553540000</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>2</input-id>
-            <action-configuration>
-                <root-action>040d4420-ab23-4223-acc4-f619a5e66962</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>040d4420-ab23-4223-acc4-f619a5e66962</root-action>
         </input>
         <input>
             <device-id>97b77b40-07d8-11f0-8028-444553540000</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>8ae67805-ac5f-44df-ad92-7cbcacdec09f</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>8ae67805-ac5f-44df-ad92-7cbcacdec09f</root-action>
         </input>
         <input>
             <device-id>97b77b40-07d8-11f0-8028-444553540000</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>2</input-id>
-            <action-configuration>
-                <root-action>399f9738-4c26-4917-87c5-25e5af6b3f6e</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>399f9738-4c26-4917-87c5-25e5af6b3f6e</root-action>
         </input>
         <input>
             <device-id>97b77b40-07d8-11f0-8028-444553540000</device-id>
             <input-type>hat</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>ccf3d7e4-f117-49bd-b34d-82883c62f9fe</root-action>
-                <behavior>hat</behavior>
-            </action-configuration>
+            <root-action>ccf3d7e4-f117-49bd-b34d-82883c62f9fe</root-action>
         </input>
     </inputs>
     <settings>
@@ -173,6 +158,10 @@
             <actions>
                 <action-id>6b1ff14a-83f9-4229-9add-89bc88b05a69</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -186,6 +175,10 @@
             <actions>
                 <action-id>a4c58f51-fde4-4a69-aef8-560b610af724</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -199,6 +192,10 @@
             <actions>
                 <action-id>6714a853-1b96-4fd2-a584-766f39358b71</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -212,6 +209,10 @@
             <actions>
                 <action-id>b0223211-50d2-40d0-8967-4a102acf23f8</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -225,6 +226,10 @@
             <actions>
                 <action-id>c62b0c55-f383-4431-8223-d0aaf405508f</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>hat</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

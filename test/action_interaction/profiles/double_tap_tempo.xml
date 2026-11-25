@@ -1,15 +1,12 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>ea3ebb75-7fd0-4033-b484-1520da28edc4</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>ea3ebb75-7fd0-4033-b484-1520da28edc4</root-action>
         </input>
     </inputs>
     <settings>
@@ -303,6 +300,10 @@
             <actions>
                 <action-id>6c1c778f-7dd3-4ac1-b47b-90cd492157f6</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

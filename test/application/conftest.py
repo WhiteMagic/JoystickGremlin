@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import pathlib
-from collections.abc import Generator
+import shutil
+from collections.abc import (
+    Callable,
+    Generator,
+)
 from unittest import mock
 
 import pytest
@@ -193,6 +197,28 @@ def empty_profile(
     backend.newProfile()
     backend.saveProfile(str(path))
     yield path
+    backend.newProfile()
+
+
+@pytest.fixture(scope="session")
+def profile_dir() -> pathlib.Path:
+    return pathlib.Path(__file__).parent / "profiles"
+
+
+@pytest.fixture
+def load_profile(
+    backend: gremlin.ui.backend.Backend,
+    profile_dir: pathlib.Path,
+    tmp_path: pathlib.Path,
+) -> Generator[Callable[[str], None]]:
+    """Loads a copy of a stored profile, so saving leaves the stored file untouched."""
+
+    def load(name: str) -> None:
+        path = tmp_path / name
+        shutil.copy(profile_dir / name, path)
+        backend.loadProfile(str(path))
+
+    yield load
     backend.newProfile()
 
 
