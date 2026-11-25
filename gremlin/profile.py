@@ -178,6 +178,18 @@ class Library:
         """
         self._actions: dict[uuid.UUID, AbstractActionData] = {}
 
+    def count(self) -> int:
+        """Returns the number of actions in the library.
+
+        Returns:
+            Number of actions in the library
+        """
+        return len(self._actions)
+
+    @property
+    def actions(self) -> dict[uuid.UUID, AbstractActionData]:
+        return self._actions
+
     def add_action(self, action: AbstractActionData) -> None:
         if action.id in self._actions:
             logging.getLogger("system").warning(

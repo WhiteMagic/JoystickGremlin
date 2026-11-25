@@ -230,7 +230,6 @@ class AbstractActionData(ABC):
 
     @property
     def chip_label(self) -> str:
-        """Returns the content for the action's chip."""
         return self.name
 
     @property

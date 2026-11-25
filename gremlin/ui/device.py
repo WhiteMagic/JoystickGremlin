@@ -46,14 +46,13 @@ QML_IMPORT_MAJOR_VERSION = 1
 
 
 def _description_from_item(item: InputItem) -> str:
-    if item and len(item.action_sequences) > 0:
-        labels = filter(
-            lambda x: x != "Root",
-            [root_action.action_label for root_action in item.action_sequences],
-        )
-        return " / ".join(labels)
-    else:
+    if not item:
         return ""
+    return " / ".join(
+        root_action.description
+        for root_action in item.action_sequences
+        if root_action.description
+    )
 
 
 def _action_labels_from_item(item: InputItem) -> list[str]:
@@ -84,6 +83,10 @@ def device_and_input_names(
     input_name = common.input_to_ui_string(input_type, input_id)
     if device_guid == dill.UUID_LogicalDevice:
         device_name = "Logical Device"
+        identifier = LogicalDevice.Input.Identifier(input_type, input_id)
+        # A profile can still reference a deleted logical input.
+        if LogicalDevice().exists(identifier):
+            input_name = LogicalDevice()[identifier].label
     elif device_guid == dill.UUID_Keyboard:
         device_name = "Keyboard"
     else:
