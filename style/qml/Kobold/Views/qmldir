@@ -11,6 +11,7 @@ MainFailure           MainFailure.qml
 DeviceTabBar          DeviceTabBar.qml
 DeviceList            DeviceList.qml
 InputConfiguration    InputConfiguration.qml
+LibraryPanel          LibraryPanel.qml
 ProfileSettings       ProfileSettings.qml
 SequenceHeader        SequenceHeader.qml
 ScriptManager         ScriptManager.qml

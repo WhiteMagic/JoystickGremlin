@@ -147,6 +147,8 @@ Item {
         }
 
         ToolButton {
+            objectName: "removeActionButton"
+
             icon.name: "delete"
             onClicked: { root.removeRequested() }
         }
