@@ -87,12 +87,30 @@ Item {
     // }
 
     Connections {
-        target: _root._libraryModel
+        target: _root._libraryModel.filteredLibraryView
 
         function onModelReset() {
             // The TreeView has to process the reset first.
             Qt.callLater(_treeView.expandRecursively)
         }
+
+        // Rows a filter change brings back arrive collapsed.
+        function onRowsInserted() {
+            Qt.callLater(_treeView.expandRecursively)
+        }
+
+        function onLayoutChanged() {
+            Qt.callLater(_treeView.expandRecursively)
+        }
+    }
+
+    // Filters once typing pauses instead of on every keystroke.
+    Timer {
+        id: _filterDelay
+
+        interval: 150
+
+        onTriggered: () => { _root._libraryModel.filterText = _filterField.text }
     }
 
     Rectangle {
@@ -177,6 +195,17 @@ Item {
         //     }
         // }
 
+        TextField {
+            id: _filterField
+            objectName: "libraryFilterField"
+
+            Layout.fillWidth: true
+
+            placeholderText: "Filter"
+
+            onTextChanged: () => { _filterDelay.restart() }
+        }
+
         // CheckBox {
         //     objectName: "libraryHideIncompatibleCheckBox"
 
@@ -197,7 +226,7 @@ Item {
             clip: true
             // The delegate binds its roles as required properties.
             reuseItems: false
-            model: _root._libraryModel
+            model: _root._libraryModel.filteredLibraryView
             columnWidthProvider: () => _treeView.width - _scrollBar.width
 
             onWidthChanged: () => { forceLayout() }
