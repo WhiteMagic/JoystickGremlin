@@ -352,6 +352,7 @@ class ActionModel(QtCore.QObject):
         if value != self._data.action_label:
             self._data.action_label = value
             self.actionChanged.emit()
+            signal.actionTextChanged.emit()
             # If the label of a root action is changed update the input button as well
             # as those labels are displayed on it.
             if self._data == self._sequence_model.root_action:

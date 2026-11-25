@@ -22,6 +22,7 @@ from gremlin.base_classes import (
 )
 from gremlin.error import GremlinError
 from gremlin.profile import Library
+from gremlin.signal import signal
 from gremlin.types import (
     ActionProperty,
     InputType,
@@ -85,6 +86,7 @@ class DescriptionModel(ActionModel):
             return
         self._data.description = str(value)
         self.descriptionChanged.emit()
+        signal.actionTextChanged.emit()
 
     description = QtCore.Property(
         str, fget=_get_description, fset=_set_description, notify=descriptionChanged

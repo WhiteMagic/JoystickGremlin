@@ -27,6 +27,7 @@ from gremlin.ui.device import device_and_input_names
 
 if TYPE_CHECKING:
     import uuid
+    from collections.abc import Sequence
 
     from gremlin.profile import (
         InputItem,
@@ -69,13 +70,22 @@ def _build_container_node(selector: str, parent_node: ActionNode) -> ContainerNo
     return node
 
 
-def _build_root_nodes(profile: Profile) -> list[LibraryNode]:
+def _build_root_nodes(profile: Profile) -> list[ActionNode]:
     return [
         _build_node_from_action(root_action, None, input_item)
         for input_items in profile.inputs.values()
         for input_item in input_items
         for root_action in input_item.action_sequences
     ]
+
+
+def _nodes_by_input_item(
+    root_nodes: list[ActionNode],
+) -> dict[InputItem | None, list[ActionNode]]:
+    nodes_by_input_item: dict[InputItem | None, list[ActionNode]] = {}
+    for node in root_nodes:
+        nodes_by_input_item.setdefault(node.input_item, []).append(node)
+    return nodes_by_input_item
 
 
 def _input_item_label(input_item: InputItem) -> str:
@@ -96,8 +106,16 @@ class LibraryNode(ABC):
     @abstractmethod
     def label(self) -> str: ...
 
+    @property
+    @abstractmethod
+    def identity(self) -> uuid.UUID | str: ...
+
     def matches(self, text: str) -> bool:
         return False
+
+    def structure(self) -> tuple:
+        """Returns the identities of this node and its subtree."""
+        return (self.identity, tuple(child.structure() for child in self.children))
 
 
 @dataclass(eq=False)
@@ -110,6 +128,10 @@ class ActionNode(LibraryNode):
         if isinstance(self.action, RootData) and not self.action.description:
             return _input_item_label(cast("InputItem", self.input_item))
         return self.action.action_label
+
+    @property
+    def identity(self) -> uuid.UUID:
+        return self.action.id
 
     def matches(self, text: str) -> bool:
         if isinstance(self.action, DescriptionData) and (
@@ -125,6 +147,10 @@ class ContainerNode(LibraryNode):
 
     @property
     def label(self) -> str:
+        return self.selector
+
+    @property
+    def identity(self) -> str:
         return self.selector
 
 
@@ -166,13 +192,32 @@ class LibraryModel(QtCore.QAbstractItemModel):
     }
 
     filterTextChanged = QtCore.Signal()
+    viewOpenChanged = QtCore.Signal()
 
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
         assert gremlin.shared_state.current_profile
         self._root_nodes = _build_root_nodes(gremlin.shared_state.current_profile)
+
+        # Track state of the panel to avoid performing updates when not visible.
+        self._view_open = False
+        self._needs_update = False
+
+        # Coalesces bursts of change signals into one update.
+        self._update_timer = QtCore.QTimer(self)
+        self._update_timer.setSingleShot(True)
+        self._update_timer.setInterval(0)
+        self._update_timer.timeout.connect(self._update_changed_input_items)
+
+        # Connect to all the signals indicating actions have changed in some way.
         signal.profileChanged.connect(self._update_nodes)
+        signal.inputItemChanged.connect(self._schedule_structure_update)
+        signal.reloadCurrentInputItem.connect(self._schedule_structure_update)
+        signal.reloadUi.connect(self._schedule_structure_update)
+        signal.modesChanged.connect(self._schedule_structure_update)
+        signal.actionTextChanged.connect(self._update_labels)
+        signal.modeRenamed.connect(self._update_labels)
 
         self._filter_text = ""
         # Don't set a Qt parent to avoid a cycle that crashes during garbage colleciton.
@@ -185,7 +230,66 @@ class LibraryModel(QtCore.QAbstractItemModel):
         self._root_nodes = _build_root_nodes(
             cast("Profile", gremlin.shared_state.current_profile)
         )
+        self._needs_update = False
         self.endResetModel()
+
+    @QtCore.Slot()
+    def _schedule_structure_update(self) -> None:
+        if self._view_open:
+            self._update_timer.start()
+        else:
+            self._needs_update = True
+
+    @QtCore.Slot()
+    def _update_labels(self) -> None:
+        if self._view_open:
+            self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
+        else:
+            self._needs_update = True
+
+    @QtCore.Slot()
+    def _update_changed_input_items(self) -> None:
+        """Replaces the rows of every input item whose action tree changed."""
+        old_nodes = _nodes_by_input_item(self._root_nodes)
+        new_nodes = _nodes_by_input_item(
+            _build_root_nodes(cast("Profile", gremlin.shared_state.current_profile))
+        )
+        unmodified_nodes = {
+            input_item
+            for input_item, nodes in old_nodes.items()
+            if [node.structure() for node in nodes]
+            == [node.structure() for node in new_nodes.get(input_item, [])]
+        }
+
+        # Remove all entries belonging to action sequences that changed in some way.
+        for input_item, nodes in old_nodes.items():
+            if input_item not in unmodified_nodes:
+                first = self._root_nodes.index(nodes[0])
+                self.beginRemoveRows(
+                    QtCore.QModelIndex(), first, first + len(nodes) - 1
+                )
+                del self._root_nodes[first : first + len(nodes)]
+                self.endRemoveRows()
+
+        # Unchanged input items keep their relative order, so the rows before each
+        # replaced input item are already in place.
+        row = 0
+        for input_item, nodes in new_nodes.items():
+            if input_item not in unmodified_nodes:
+                self.beginInsertRows(QtCore.QModelIndex(), row, row + len(nodes) - 1)
+                self._root_nodes[row:row] = nodes
+                self.endInsertRows()
+            row += len(nodes)
+
+    def _emit_data_changed(
+        self, nodes: Sequence[LibraryNode], parent: ta.ModelIndex
+    ) -> None:
+        if nodes:
+            self.dataChanged.emit(
+                self.index(0, 0, parent), self.index(len(nodes) - 1, 0, parent)
+            )
+        for row, node in enumerate(nodes):
+            self._emit_data_changed(node.children, self.index(row, 0, parent))
 
     def data(
         self, index: ta.ModelIndex, role: int = QtCore.Qt.ItemDataRole.DisplayRole
@@ -249,6 +353,18 @@ class LibraryModel(QtCore.QAbstractItemModel):
     def _get_filtered_library_view(self) -> LibraryFilterModel:
         return self._filtered_library_view
 
+    def _get_view_open(self) -> bool:
+        return self._view_open
+
+    def _set_view_open(self, view_open: bool) -> None:
+        if view_open != self._view_open:
+            self._view_open = view_open
+            self.viewOpenChanged.emit()
+            if view_open and self._needs_update:
+                self._needs_update = False
+                self._update_changed_input_items()
+                self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
+
     def _get_filter_text(self) -> str:
         return self._filter_text
 
@@ -261,6 +377,9 @@ class LibraryModel(QtCore.QAbstractItemModel):
 
     filteredLibraryView = QtCore.Property(
         LibraryFilterModel, fget=_get_filtered_library_view, constant=True
+    )
+    viewOpen = QtCore.Property(
+        bool, fget=_get_view_open, fset=_set_view_open, notify=viewOpenChanged
     )
     filterText = QtCore.Property(
         str, fget=_get_filter_text, fset=_set_filter_text, notify=filterTextChanged
