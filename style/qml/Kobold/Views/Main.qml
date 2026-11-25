@@ -404,6 +404,24 @@ ApplicationWindow {
                     Helpers.createComponent("DialogOptions.qml", _root)
                 }
             }
+            ToolButton {
+                objectName: "libraryButton"
+
+                enabled: _inputConfigurationPanel.visible
+                icon.name: "library"
+                iconRole: !enabled ? "fgDisabled"
+                    : _inputConfigurationPanel.libraryOpen ? "accent" : "fg"
+                controlSize: _root._headerControlSize
+                iconSize: _root._headerIconSize
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Toggle action library")
+
+                onClicked: () => {
+                    _inputConfigurationPanel.libraryOpen =
+                        !_inputConfigurationPanel.libraryOpen
+                }
+            }
             Item {
                 Layout.preferredWidth: Metrics.gapM
             }

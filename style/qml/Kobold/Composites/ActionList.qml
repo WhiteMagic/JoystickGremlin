@@ -18,7 +18,9 @@ Item {
     required property ActionModel containerOwner
     required property string containerName
 
-    readonly property var _actions: containerOwner.getActions(containerName)
+    readonly property var _actions: containerOwner
+        ? containerOwner.getActions(containerName)
+        : []
 
     // Index of the shown drop indicator, or -1 if this list is not active.
     readonly property int _activeDropIndex: DragSession.activeList === root

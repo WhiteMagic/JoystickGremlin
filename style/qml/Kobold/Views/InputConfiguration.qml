@@ -17,6 +17,7 @@ Item {
 
     property InputItemModel inputItemModel
     property int inputIndex
+    property bool libraryOpen: false
 
     // If a burst of input changes arrives, such as input highlighting, only
     // the most recent and thus visible update is executed, all others dropped.
@@ -156,7 +157,7 @@ Item {
                                 visible: !(_ghostRow.hovered || _ghostRow.down)
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                width: 200
+                                width: Metrics.labelColumn
                                 height: Metrics.hairline
                                 color: Theme.bg
                             }
@@ -215,5 +216,18 @@ Item {
                 _root.inputItemModel.newActionSequence()
             }
         }
+    }
+
+    // Library of the profile's actions, overlaying the action sequences.
+    LibraryPanel {
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        z: 1
+
+        visible: _root.libraryOpen
+        inputItemModel: _root.inputItemModel
+
+        onCloseRequested: () => { _root.libraryOpen = false }
     }
 }
