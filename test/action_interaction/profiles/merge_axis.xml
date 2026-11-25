@@ -1,25 +1,19 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>ed60b1f8-2d88-4434-85e7-588277ea2684</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>ed60b1f8-2d88-4434-85e7-588277ea2684</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>2</input-id>
-            <action-configuration>
-                <root-action>429a68fa-2509-4cc2-ae55-1e11c09d5c47</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>429a68fa-2509-4cc2-ae55-1e11c09d5c47</root-action>
         </input>
     </inputs>
     <settings>
@@ -263,6 +257,10 @@
             <actions>
                 <action-id>3c3ab772-a723-4ccb-a4ca-cf09061aa4d1</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -276,6 +274,10 @@
             <actions>
                 <action-id>3c3ab772-a723-4ccb-a4ca-cf09061aa4d1</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

@@ -17,11 +17,13 @@ import pytest
 
 # Ensure config entries are generated
 import gremlin.plugin_manager
-from action_plugins.chain import ChainData
 from action_plugins.condition import ConditionData
 from action_plugins.condition.condition import CurrentInputCondition
 from action_plugins.description import DescriptionData
+from action_plugins.map_to_keyboard import MapToKeyboardData
+from action_plugins.map_to_vjoy import MapToVjoyData
 from action_plugins.root import RootData
+from action_plugins.run_command import RunCommandData
 from gremlin import (
     device_initialization,
     shared_state,
@@ -41,74 +43,76 @@ def test_constructor_invalid(xml_dir: pathlib.Path) -> None:
         p.from_xml(str(xml_dir / "profile_invalid.xml"))
 
 
-def test_library_remove_unused_removes_child_held_twice_by_one_parent() -> None:
-    library = profile.Library()
-    shared = DescriptionData()
-    top = RootData()
-    top.insert_action(shared, "children")
-    top.insert_action(shared, "children")
-    for action in [shared, top]:
-        library.add_action(action)
-
-    library.remove_unused(top, recursive=True)
-
-    assert not library.has_action(top.id)
-    assert not library.has_action(shared.id)
+@pytest.fixture
+def library_profile(xml_dir: pathlib.Path) -> Profile:
+    gremlin.plugin_manager.PluginManager()
+    p = Profile()
+    p.from_xml(xml_dir / "profile_library.xml")
+    return p
 
 
-def test_library_remove_unused_keeps_child_shared_with_other_root() -> None:
-    library = profile.Library()
-    private = DescriptionData()
-    shared = DescriptionData()
-    removed_root = RootData()
-    removed_root.insert_action(private, "children")
-    removed_root.insert_action(shared, "children")
-    kept_root = RootData()
-    kept_root.insert_action(shared, "children")
-    for action in [private, shared, removed_root, kept_root]:
-        library.add_action(action)
-
-    library.remove_unused(removed_root, recursive=True)
-
-    assert not library.has_action(removed_root.id)
-    assert not library.has_action(private.id)
-    assert library.has_action(shared.id)
-    assert library.has_action(kept_root.id)
+@pytest.fixture
+def library(library_profile: Profile) -> profile.Library:
+    return library_profile.library
 
 
-def test_library_parents_of_lists_every_container_holding_action() -> None:
-    # Setup a library with a nested action hierarchy.
-    library = profile.Library()
-    child = DescriptionData()
-    unrelated = DescriptionData()
-    chain = ChainData()
-    chain.chain_sequences.append([])
-    chain.insert_action(child, "0")
-    chain.insert_action(child, "1")
-    root = RootData()
-    root.insert_action(child, "children")
-    root.insert_action(unrelated, "children")
-    for action in [child, unrelated, chain, root]:
-        library.add_action(action)
+def test_library_remove_unused_removes_child_held_twice_by_one_parent(
+    library: profile.Library,
+) -> None:
+    child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000001")
+    root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000002")
 
-    parents = library.parents_of(child)
+    assert library.has_action(root_id)
+    assert library.has_action(child_id)
 
-    assert sorted(parents, key=lambda pair: pair[1]) == [
-        (chain, "0"),
-        (chain, "1"),
-        (root, "children"),
+    library.remove_unused(library.get_action(root_id), recursive=True)
+
+    assert not library.has_action(root_id)
+    assert not library.has_action(child_id)
+
+
+def test_library_remove_unused_keeps_child_shared_with_other_root(
+    library: profile.Library,
+) -> None:
+    private_child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000011")
+    shared_child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000012")
+    removed_root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000013")
+    kept_root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000014")
+
+    assert library.has_action(removed_root_id)
+    assert library.has_action(private_child_id)
+
+    library.remove_unused(library.get_action(removed_root_id), recursive=True)
+
+    assert not library.has_action(removed_root_id)
+    assert not library.has_action(private_child_id)
+    assert library.has_action(shared_child_id)
+    assert library.has_action(kept_root_id)
+
+
+def test_library_parents_of_lists_every_container_holding_action(
+    library: profile.Library,
+) -> None:
+    child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000021")
+    chain_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000023")
+    root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000024")
+
+    assert sorted(
+        (parent.id, selector)
+        for parent, selector in library.parents_of(library.get_action(child_id))
+    ) == [
+        (chain_id, "0"),
+        (chain_id, "1"),
+        (root_id, "children"),
     ]
 
 
-def test_library_would_create_cycle_true_only_for_subtree_targets() -> None:
-    library = profile.Library()
-    inner = ChainData()
-    inner.insert_action(DescriptionData(), "0")
-    outer = ChainData()
-    outer.insert_action(inner, "0")
-    unrelated = ChainData()
-    for action in [inner, outer, unrelated]:
-        library.add_action(action)
+def test_library_would_create_cycle_true_only_for_subtree_targets(
+    library: profile.Library,
+) -> None:
+    inner = library.get_action(uuid.UUID("5a1c0000-0000-4000-8000-000000000032"))
+    outer = library.get_action(uuid.UUID("5a1c0000-0000-4000-8000-000000000033"))
+    unrelated = library.get_action(uuid.UUID("5a1c0000-0000-4000-8000-000000000034"))
 
     assert library.would_create_cycle(outer, outer)
     assert library.would_create_cycle(outer, inner)
@@ -116,82 +120,68 @@ def test_library_would_create_cycle_true_only_for_subtree_targets() -> None:
     assert not library.would_create_cycle(outer, unrelated)
 
 
-def test_library_clone_subtree_works() -> None:
-    gremlin.plugin_manager.PluginManager()
-    library = profile.Library()
-    shared = DescriptionData()
-    shared.description = "Shared"
-    chain = ChainData()
-    chain.insert_action(shared, "0")
-    chain.insert_action(shared, "0")
-    library.add_action(shared)
-    library.add_action(chain)
-    original_ids = (chain.id, shared.id)
+def test_library_clone_subtree_works(library: profile.Library) -> None:
+    description_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000041")
+    chain_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000042")
+    chain = library.get_action(chain_id)
 
     copied_chain = library.clone_subtree(chain)
 
-    # Verify cloning created a full copy of new objects.
     copied_children = copied_chain.get_actions("0")[0]
     assert copied_children[0] is copied_children[1]
     assert isinstance(copied_children[0], DescriptionData)
     assert copied_children[0].description == "Shared"
-    assert copied_chain.id not in original_ids
-    assert copied_children[0].id not in original_ids
+    assert copied_chain.id != chain_id
+    assert copied_children[0].id != description_id
     assert library.has_action(copied_chain.id)
     assert library.has_action(copied_children[0].id)
-    assert (chain.id, shared.id) == original_ids
-    assert all(library.has_action(action_id) for action_id in original_ids)
-    assert chain.get_actions("0")[0] == [shared, shared]
-    assert len(library.actions_by_predicate(lambda a: True)) == 4
+    assert library.has_action(chain_id)
+    assert chain.get_actions("0")[0] == [library.get_action(description_id)] * 2
 
 
-def test_library_clone_subtree_copies_condition_action() -> None:
-    gremlin.plugin_manager.PluginManager()
-    library = profile.Library()
-    condition_action = ConditionData()
-    condition = CurrentInputCondition()
-    condition.set_input_type(InputType.JoystickButton)
-    condition_action.conditions.append(condition)
-    library.add_action(condition_action)
+def test_library_clone_subtree_copies_condition_action(
+    library: profile.Library,
+) -> None:
+    condition_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000051")
+    condition_action = library.get_action(condition_id)
 
     copied_condition_action = library.clone_subtree(condition_action)
 
-    assert copied_condition_action.id != condition_action.id
+    assert copied_condition_action.id != condition_id
     assert library.has_action(copied_condition_action.id)
     assert isinstance(copied_condition_action, ConditionData)
     assert len(copied_condition_action.conditions) == 1
     assert type(copied_condition_action.conditions[0]) is CurrentInputCondition
-    assert copied_condition_action.conditions[0] is not condition
+    assert copied_condition_action.conditions[0] is not condition_action.conditions[0]
 
 
-def test_assigned_actions_by_type() -> None:
-    from action_plugins.chain import ChainData
-    from action_plugins.description import DescriptionData
-    from action_plugins.map_to_vjoy import MapToVjoyData
-    from action_plugins.root import RootData
+def test_library_remove_orphaned_invalid_actions_keeps_held_actions(
+    library: profile.Library,
+) -> None:
+    invalid_held_by_valid_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000061")
+    valid_held_by_invalid_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000063")
+    invalid_held_by_invalid_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000064")
+    invalid_parent_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000065")
 
-    p = Profile()
-    input_item = profile.InputItem(p.library)
-    p.inputs[uuid.uuid4()] = [input_item]
+    assert library.has_action(invalid_held_by_invalid_id)
+    assert library.has_action(invalid_parent_id)
 
-    direct = MapToVjoyData()
-    nested = MapToVjoyData()
-    shared = MapToVjoyData()
-    orphan = MapToVjoyData()
-    chain = ChainData()
-    chain.insert_action(nested, "0")
-    chain.insert_action(shared, "0")
-    for action in [direct, nested, shared, orphan, chain]:
-        p.library.add_action(action)
+    assert library.remove_orphaned_invalid_actions()
 
-    for children in [[direct, chain, DescriptionData()], [shared]]:
-        root_action = RootData()
-        for child in children:
-            root_action.insert_action(child, "children")
-        input_item.action_sequences.append(root_action)
+    assert library.has_action(invalid_held_by_valid_id)
+    assert library.has_action(valid_held_by_invalid_id)
+    assert not library.has_action(invalid_held_by_invalid_id)
+    assert not library.has_action(invalid_parent_id)
 
-    assigned_ids = [action.id for action in p.assigned_actions_by_type(MapToVjoyData)]
-    assert sorted(assigned_ids) == sorted([direct.id, nested.id, shared.id])
+
+def test_assigned_actions_by_type(library_profile: Profile) -> None:
+    assert sorted(
+        action.id for action in library_profile.assigned_actions_by_type(MapToVjoyData)
+    ) == [
+        uuid.UUID("5a1c0000-0000-4000-8000-000000000071"),  # direct
+        uuid.UUID("5a1c0000-0000-4000-8000-000000000072"),  # nested in a chain
+        uuid.UUID("5a1c0000-0000-4000-8000-000000000073"),  # shared by two sequences
+    ]
 
 
 def test_simple_action(xml_dir: pathlib.Path) -> None:
@@ -244,6 +234,34 @@ def test_unsaved_changes_non_ascii(
 
     action.description = "Changed"
     assert p.has_unsaved_changes()
+
+
+def test_invalid_actions_survive_save_and_load(
+    xml_dir: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    gremlin.plugin_manager.PluginManager()
+
+    p = Profile()
+    p.from_xml(xml_dir / "profile_simple.xml")
+    guid = get_fake_device_guid(is_virtual=False).uuid
+    unconfigured = [RunCommandData(), MapToKeyboardData()]
+    for action in unconfigured:
+        p.inputs[guid][0].action_sequences[0].insert_action(action, "children")
+        p.library.add_action(action)
+    profile_path = tmp_path / "profile.xml"
+    p.to_xml(profile_path)
+
+    reloaded = Profile()
+    reloaded.from_xml(profile_path)
+
+    children = {
+        child.id: child
+        for child in reloaded.inputs[guid][0].action_sequences[0].get_actions()[0]
+    }
+    for action in unconfigured:
+        assert type(children[action.id]) is type(action)
+        assert not children[action.id].is_valid()
+    assert children[unconfigured[0].id].executable == ""
 
 
 def test_hierarchy(xml_dir: pathlib.Path) -> None:

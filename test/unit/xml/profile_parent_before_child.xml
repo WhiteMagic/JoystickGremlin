@@ -1,4 +1,4 @@
-<profile version="14">
+<profile version="17">
     <settings>
         <startup-mode>Default</startup-mode>
         <macro-default-delay>0.05</macro-default-delay>
@@ -9,10 +9,7 @@
             <input-type>button</input-type>
             <input-id>1</input-id>
             <mode>Default</mode>
-            <action-configuration>
-                <root-action>ac905a47-9ad3-4b65-b702-fbae1d133609</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>ac905a47-9ad3-4b65-b702-fbae1d133609</root-action>
         </input>
     </inputs>
     <library>
@@ -20,6 +17,10 @@
             <actions>
                 <action-id>ac905a47-9ad3-4b65-b702-fbae1d133608</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value></value>

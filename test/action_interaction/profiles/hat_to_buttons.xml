@@ -1,15 +1,12 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>hat</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>5e30cdc5-a955-40f5-a42a-bda7096a46c4</root-action>
-                <behavior>hat</behavior>
-            </action-configuration>
+            <root-action>5e30cdc5-a955-40f5-a42a-bda7096a46c4</root-action>
         </input>
     </inputs>
     <settings>
@@ -233,6 +230,10 @@
             <actions>
                 <action-id>007d2223-4080-4269-9cc2-d9f3912e9b80</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>hat</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

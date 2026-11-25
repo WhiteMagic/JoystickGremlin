@@ -1,25 +1,19 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>06fea9f0-1fe9-11f1-8007-444553540000</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>c8f4210f-0d72-4b42-9201-ee11cd12f907</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>c8f4210f-0d72-4b42-9201-ee11cd12f907</root-action>
         </input>
         <input>
             <device-id>06fea9f0-1fe9-11f1-8007-444553540000</device-id>
             <input-type>button</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>5d43d162-70a1-4179-ae39-f05938220c28</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>5d43d162-70a1-4179-ae39-f05938220c28</root-action>
         </input>
     </inputs>
     <settings>
@@ -242,6 +236,10 @@
                 <action-id>fe798485-3a70-4e1e-9641-fd4a5f436172</action-id>
                 <action-id>f43a0d14-277b-407e-a29e-b803622198ca</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -314,6 +312,10 @@
                 <action-id>e4315883-2f9c-4405-aa4f-624aa6af9b05</action-id>
                 <action-id>d5c325a0-f1ac-43f2-b2ef-c347cad885ed</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

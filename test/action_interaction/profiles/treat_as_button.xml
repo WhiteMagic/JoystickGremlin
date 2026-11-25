@@ -1,34 +1,19 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>94932eaa-bca4-4b38-8499-f033ef62a9eb</root-action>
-                <behavior>button</behavior>
-                <virtual-button>
-                    <lower-limit>0.25</lower-limit>
-                    <upper-limit>0.75</upper-limit>
-                    <axis-button-direction>anywhere</axis-button-direction>
-                </virtual-button>
-            </action-configuration>
+            <root-action>94932eaa-bca4-4b38-8499-f033ef62a9eb</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>hat</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>2cf636e8-315b-4c9d-961a-f4c03856bd2a</root-action>
-                <behavior>button</behavior>
-                <virtual-button>
-                    <hat-direction>north</hat-direction>
-                    <hat-direction>south</hat-direction>
-                </virtual-button>
-            </action-configuration>
+            <root-action>2cf636e8-315b-4c9d-961a-f4c03856bd2a</root-action>
         </input>
     </inputs>
     <settings>
@@ -160,11 +145,40 @@
     <library>
         <action id="94932eaa-bca4-4b38-8499-f033ef62a9eb" type="root">
             <actions>
-                <action-id>c8857218-ba0b-4c7e-886c-cae2cfe65a0a</action-id>
+                <action-id>7a000000-0000-4000-8000-000000000001</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="7a000000-0000-4000-8000-000000000001" type="virtual-button">
+            <actions>
+                <action-id>c8857218-ba0b-4c7e-886c-cae2cfe65a0a</action-id>
+            </actions>
+            <property type="float">
+                <name>lower-limit</name>
+                <value>0.25</value>
+            </property>
+            <property type="float">
+                <name>upper-limit</name>
+                <value>0.75</value>
+            </property>
+            <property type="string">
+                <name>axis-button-direction</name>
+                <value>anywhere</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Virtual Button</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -195,11 +209,36 @@
         </action>
         <action id="2cf636e8-315b-4c9d-961a-f4c03856bd2a" type="root">
             <actions>
-                <action-id>a78845cb-51f9-471a-838e-f99403e074a6</action-id>
+                <action-id>7a000000-0000-4000-8000-000000000002</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>hat</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="7a000000-0000-4000-8000-000000000002" type="virtual-button">
+            <actions>
+                <action-id>a78845cb-51f9-471a-838e-f99403e074a6</action-id>
+            </actions>
+            <property type="hat_direction">
+                <name>hat-direction</name>
+                <value>north</value>
+            </property>
+            <property type="hat_direction">
+                <name>hat-direction</name>
+                <value>south</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Virtual Button</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>

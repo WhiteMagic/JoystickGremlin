@@ -1,15 +1,12 @@
 <?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>97b77b40-07d8-11f0-8028-444553540000</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>d3a1f6c2-5b7e-4c19-8a44-0e6f2b9c7d11</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>d3a1f6c2-5b7e-4c19-8a44-0e6f2b9c7d11</root-action>
         </input>
     </inputs>
     <logical-device/>
@@ -18,6 +15,10 @@
             <actions>
                 <action-id>7c2e9b40-1f3d-4a68-b5c7-92d84e0a6f35</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

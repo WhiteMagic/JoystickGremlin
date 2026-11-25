@@ -126,5 +126,4 @@ def test_holding_esc_aborts_and_clears_keys(
         for name in held_keys:
             inject_keyboard.key(name, False)
 
-    # Not reloaded, as saving discards an action without keys as invalid.
     assert button.property("text") == "Record keys"

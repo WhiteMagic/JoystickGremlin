@@ -1,15 +1,12 @@
 <?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>Default</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>ffffffff-0000-4000-8000-000000000001</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>ffffffff-0000-4000-8000-000000000001</root-action>
         </input>
     </inputs>
     <settings>
@@ -214,6 +211,10 @@
             <actions>
                 <action-id>ffffffff-0000-4000-8000-000000000004</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

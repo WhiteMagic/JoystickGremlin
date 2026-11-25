@@ -1,55 +1,40 @@
 <?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>A</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>a1a00000-0000-4000-8000-000000000001</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>a1a00000-0000-4000-8000-000000000001</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>B</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>a1a00000-0000-4000-8000-000000000002</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>a1a00000-0000-4000-8000-000000000002</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>A</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>a1a00000-0000-4000-8000-000000000004</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>a1a00000-0000-4000-8000-000000000004</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>A</mode>
             <input-id>3</input-id>
-            <action-configuration>
-                <root-action>a1a00000-0000-4000-8000-000000000005</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>a1a00000-0000-4000-8000-000000000005</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>B</mode>
             <input-id>3</input-id>
-            <action-configuration>
-                <root-action>a1a00000-0000-4000-8000-000000000006</root-action>
-                <behavior>axis</behavior>
-            </action-configuration>
+            <root-action>a1a00000-0000-4000-8000-000000000006</root-action>
         </input>
     </inputs>
     <settings>
@@ -183,6 +168,10 @@
             <actions>
                 <action-id>a1b00000-0000-4000-8000-000000000001</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -216,6 +205,10 @@
             <actions>
                 <action-id>a1b00000-0000-4000-8000-000000000002</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -249,6 +242,10 @@
             <actions>
                 <action-id>a1b00000-0000-4000-8000-000000000004</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -288,6 +285,10 @@
             <actions>
                 <action-id>a1b00000-0000-4000-8000-000000000005</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -328,6 +329,10 @@
                 <action-id>a1c00000-0000-4000-8000-000000000006</action-id>
                 <action-id>a1b00000-0000-4000-8000-000000000006</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>

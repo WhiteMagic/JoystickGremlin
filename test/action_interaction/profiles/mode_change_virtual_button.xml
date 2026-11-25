@@ -1,70 +1,40 @@
 <?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>A</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>c1a00000-0000-4000-8000-000000000001</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>c1a00000-0000-4000-8000-000000000001</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>B</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>c1a00000-0000-4000-8000-000000000002</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>c1a00000-0000-4000-8000-000000000002</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>B</mode>
             <input-id>3</input-id>
-            <action-configuration>
-                <root-action>c1a00000-0000-4000-8000-000000000004</root-action>
-                <behavior>button</behavior>
-                <virtual-button>
-                    <lower-limit>0.5</lower-limit>
-                    <upper-limit>1.0</upper-limit>
-                    <axis-button-direction>anywhere</axis-button-direction>
-                </virtual-button>
-            </action-configuration>
+            <root-action>c1a00000-0000-4000-8000-000000000004</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>B</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>c1a00000-0000-4000-8000-000000000005</root-action>
-                <behavior>button</behavior>
-                <virtual-button>
-                    <lower-limit>0.5</lower-limit>
-                    <upper-limit>1.0</upper-limit>
-                    <axis-button-direction>anywhere</axis-button-direction>
-                </virtual-button>
-            </action-configuration>
+            <root-action>c1a00000-0000-4000-8000-000000000005</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>axis</input-type>
             <mode>B</mode>
             <input-id>1</input-id>
-            <action-configuration>
-                <root-action>c1a00000-0000-4000-8000-000000000006</root-action>
-                <behavior>button</behavior>
-                <virtual-button>
-                    <lower-limit>0.5</lower-limit>
-                    <upper-limit>1.0</upper-limit>
-                    <axis-button-direction>below</axis-button-direction>
-                </virtual-button>
-            </action-configuration>
+            <root-action>c1a00000-0000-4000-8000-000000000006</root-action>
         </input>
     </inputs>
     <settings>
@@ -198,6 +168,10 @@
             <actions>
                 <action-id>c1b00000-0000-4000-8000-000000000001</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -231,6 +205,10 @@
             <actions>
                 <action-id>c1b00000-0000-4000-8000-000000000002</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -262,11 +240,40 @@
         </action>
         <action id="c1a00000-0000-4000-8000-000000000004" type="root">
             <actions>
-                <action-id>c1b00000-0000-4000-8000-000000000004</action-id>
+                <action-id>c1c00000-0000-4000-8000-000000000004</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="c1c00000-0000-4000-8000-000000000004" type="virtual-button">
+            <actions>
+                <action-id>c1b00000-0000-4000-8000-000000000004</action-id>
+            </actions>
+            <property type="float">
+                <name>lower-limit</name>
+                <value>0.5</value>
+            </property>
+            <property type="float">
+                <name>upper-limit</name>
+                <value>1.0</value>
+            </property>
+            <property type="string">
+                <name>axis-button-direction</name>
+                <value>anywhere</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Virtual Button</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -297,11 +304,40 @@
         </action>
         <action id="c1a00000-0000-4000-8000-000000000005" type="root">
             <actions>
-                <action-id>c1b00000-0000-4000-8000-000000000005</action-id>
+                <action-id>c1c00000-0000-4000-8000-000000000005</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="c1c00000-0000-4000-8000-000000000005" type="virtual-button">
+            <actions>
+                <action-id>c1b00000-0000-4000-8000-000000000005</action-id>
+            </actions>
+            <property type="float">
+                <name>lower-limit</name>
+                <value>0.5</value>
+            </property>
+            <property type="float">
+                <name>upper-limit</name>
+                <value>1.0</value>
+            </property>
+            <property type="string">
+                <name>axis-button-direction</name>
+                <value>anywhere</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Virtual Button</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -332,11 +368,40 @@
         </action>
         <action id="c1a00000-0000-4000-8000-000000000006" type="root">
             <actions>
-                <action-id>c1b00000-0000-4000-8000-000000000006</action-id>
+                <action-id>c1c00000-0000-4000-8000-000000000006</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="c1c00000-0000-4000-8000-000000000006" type="virtual-button">
+            <actions>
+                <action-id>c1b00000-0000-4000-8000-000000000006</action-id>
+            </actions>
+            <property type="float">
+                <name>lower-limit</name>
+                <value>0.5</value>
+            </property>
+            <property type="float">
+                <name>upper-limit</name>
+                <value>1.0</value>
+            </property>
+            <property type="string">
+                <name>axis-button-direction</name>
+                <value>below</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Virtual Button</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>

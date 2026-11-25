@@ -32,7 +32,34 @@
             <mode>Default</mode>
             <root-action>5a1b0000-0000-4000-8000-000000000012</root-action>
         </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>3</input-id>
+            <mode>Default</mode>
+            <root-action>5a1b0000-0000-4000-8000-000000000021</root-action>
+            <root-action>5a1b0000-0000-4000-8000-000000000022</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef71-0108-11f0-8004-444553540000</device-id>
+            <input-type>axis</input-type>
+            <input-id>1</input-id>
+            <mode>Default</mode>
+            <root-action>5a1b0000-0000-4000-8000-000000000023</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>axis</input-type>
+            <input-id>2</input-id>
+            <mode>Alpha</mode>
+            <root-action>5a1b0000-0000-4000-8000-000000000024</root-action>
+        </input>
     </inputs>
+
+    <modes>
+        <mode>Default</mode>
+        <mode>Alpha</mode>
+    </modes>
 
     <library>
         <action id="5a1b0000-0000-4000-8000-000000000001" type="description">
@@ -150,7 +177,7 @@
             </property>
             <property type="string">
                 <name>action-label</name>
-                <value></value>
+                <value>Root</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -167,7 +194,7 @@
             </property>
             <property type="string">
                 <name>action-label</name>
-                <value></value>
+                <value>Shield control</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -196,6 +223,216 @@
             <property type="input_type">
                 <name>input-type</name>
                 <value>hat</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value></value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000031" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Gear</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000032" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Landing light</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000033" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Trim</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <!-- Boost nests five chains deep, past the indentation limit. -->
+        <action id="5a1b0000-0000-4000-8000-000000000046" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Stage 6</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000045" type="chain">
+            <chain-0>
+                <action-id>5a1b0000-0000-4000-8000-000000000046</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Stage 5</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000044" type="chain">
+            <chain-0>
+                <action-id>5a1b0000-0000-4000-8000-000000000045</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Stage 4</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000043" type="chain">
+            <chain-0>
+                <action-id>5a1b0000-0000-4000-8000-000000000044</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Stage 3</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000042" type="chain">
+            <chain-0>
+                <action-id>5a1b0000-0000-4000-8000-000000000043</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Stage 2</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000041" type="chain">
+            <chain-0>
+                <action-id>5a1b0000-0000-4000-8000-000000000042</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Boost</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000021" type="root">
+            <actions>
+                <action-id>5a1b0000-0000-4000-8000-000000000031</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Gear up</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000022" type="root">
+            <actions>
+                <action-id>5a1b0000-0000-4000-8000-000000000032</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value></value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000023" type="root">
+            <actions>
+                <action-id>5a1b0000-0000-4000-8000-000000000033</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value></value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1b0000-0000-4000-8000-000000000024" type="root">
+            <actions>
+                <action-id>5a1b0000-0000-4000-8000-000000000041</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
             </property>
             <property type="string">
                 <name>action-label</name>

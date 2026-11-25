@@ -1,23 +1,10 @@
 ﻿<?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <settings>
         <startup-mode>Default</startup-mode>
         <macro-default-delay>0.05</macro-default-delay>
     </settings>
     <library>
-        <action id="8a089715-2007-4612-955f-20b9763402a4" type="root">
-            <actions>
-                <action-id>20465c1e-afb3-49f9-9e43-1d7087f0e8ce</action-id>
-            </actions>
-            <property type="string">
-                <name>action-label</name>
-                <value>Root</value>
-            </property>
-            <property type="activation-mode">
-                <name>activation-mode</name>
-                <value>disallowed</value>
-            </property>
-        </action>
         <action id="20465c1e-afb3-49f9-9e43-1d7087f0e8ce" type="dual-axis-deadzone">
             <property type="string">
                 <name>label</name>

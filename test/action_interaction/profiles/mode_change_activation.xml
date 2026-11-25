@@ -1,45 +1,33 @@
 <?xml version="1.0" ?>
-<profile version="14">
+<profile version="17">
     <inputs>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>A</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>e1a00000-0000-4000-8000-000000000001</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>e1a00000-0000-4000-8000-000000000001</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>B</mode>
             <input-id>4</input-id>
-            <action-configuration>
-                <root-action>e1a00000-0000-4000-8000-000000000002</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>e1a00000-0000-4000-8000-000000000002</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>A</mode>
             <input-id>5</input-id>
-            <action-configuration>
-                <root-action>e1a00000-0000-4000-8000-000000000008</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>e1a00000-0000-4000-8000-000000000008</root-action>
         </input>
         <input>
             <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
             <input-type>button</input-type>
             <mode>B</mode>
             <input-id>5</input-id>
-            <action-configuration>
-                <root-action>e1a00000-0000-4000-8000-000000000009</root-action>
-                <behavior>button</behavior>
-            </action-configuration>
+            <root-action>e1a00000-0000-4000-8000-000000000009</root-action>
         </input>
     </inputs>
     <settings>
@@ -178,6 +166,10 @@
             <actions>
                 <action-id>e1b00000-0000-4000-8000-000000000001</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -211,6 +203,10 @@
             <actions>
                 <action-id>e1b00000-0000-4000-8000-000000000002</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -244,6 +240,10 @@
             <actions>
                 <action-id>e1b00000-0000-4000-8000-000000000008</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
@@ -296,6 +296,10 @@
             <actions>
                 <action-id>e1b00000-0000-4000-8000-000000000009</action-id>
             </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
             <property type="string">
                 <name>action-label</name>
                 <value>Root</value>
