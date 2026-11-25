@@ -3,3 +3,4 @@ singleton Theme     Theme.qml
 singleton Metrics   Metrics.qml
 singleton FontType  FontType.qml
 AppIcon             AppIcon.qml
+ActionIcon          ActionIcon.qml

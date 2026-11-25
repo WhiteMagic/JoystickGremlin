@@ -928,16 +928,8 @@ ScrollView {
 
                             spacing: Metrics.gapS
 
-                            Image {
-                                source: "image://action-icon/"
-                                    + Qt.resolvedUrl("../../action_plugins/" + modelData.dir + "/icon.svg")
-                                    + "?c=" + Theme.fg.toString().slice(-6) + "&px=" + Metrics.icon
-                                sourceSize.width: Metrics.icon
-                                sourceSize.height: Metrics.icon
-                                width: Metrics.icon
-                                height: Metrics.icon
-                                fillMode: Image.PreserveAspectFit
-                                smooth: true
+                            ActionIcon {
+                                path: Qt.resolvedUrl("../../action_plugins/" + modelData.dir + "/icon.svg")
                             }
                             Label {
                                 text: modelData.name
