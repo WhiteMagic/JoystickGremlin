@@ -50,5 +50,7 @@
         <file alias="user-script.svg">style/assets/icons/user-script.svg</file>
         <file alias="help.svg">style/assets/icons/help.svg</file>
         <file alias="share.svg">style/assets/icons/share.svg</file>
+        <file alias="close.svg">style/assets/icons/close.svg</file>
+        <file alias="library.svg">style/assets/icons/library.svg</file>
     </qresource>
 </RCC>
