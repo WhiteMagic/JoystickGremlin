@@ -56,17 +56,8 @@ Item {
         }
 
         // Icon visually indicating the type of action.
-        Image {
-            source: root.iconPath
-                ? "image://action-icon/" + root.iconPath + "?c="
-                    + Theme.fg.toString().slice(-6) + "&px=" + Metrics.icon
-                : ""
-            sourceSize.width: Metrics.icon
-            sourceSize.height: Metrics.icon
-            width: Metrics.icon
-            height: Metrics.icon
-            fillMode: Image.PreserveAspectFit
-            smooth: true
+        ActionIcon {
+            path: root.iconPath
 
             MouseArea {
                 id: _dragArea
