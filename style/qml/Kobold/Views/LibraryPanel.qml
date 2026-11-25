@@ -35,11 +35,11 @@ Item {
     //     value: _root.inputItemModel
     // }
 
-    // Binding {
-    //     target: _root._libraryModel
-    //     property: "active"
-    //     value: _root.visible
-    // }
+    Binding {
+        target: _root._libraryModel
+        property: "viewOpen"
+        value: _root.visible
+    }
 
     // // Expands every row, then collapses the rows the model holds as collapsed.
     // function _syncExpansion() {

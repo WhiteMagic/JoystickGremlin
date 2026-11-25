@@ -24,6 +24,8 @@ class Signal(QtCore.QObject):
 
     inputItemChanged = QtCore.Signal(int)
 
+    actionTextChanged = QtCore.Signal()
+
     setInputIndex = QtCore.Signal(int)
 
     modesChanged = QtCore.Signal()
