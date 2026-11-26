@@ -23,6 +23,21 @@ T.TextField {
     font.family: FontType.sans
     font.pixelSize: Metrics.textBody
 
+    // The template stores placeholderText but never draws it.
+    Text {
+        x: control.leftPadding
+        y: control.topPadding
+        width: control.width - control.leftPadding - control.rightPadding
+        height: control.height - control.topPadding - control.bottomPadding
+
+        visible: control.length === 0 && control.preeditText === ""
+        text: control.placeholderText
+        color: control.placeholderTextColor
+        font: control.font
+        verticalAlignment: control.verticalAlignment
+        elide: Text.ElideRight
+    }
+
     background: Rectangle {
         radius: Metrics.radius
         color: Theme.bgAlt

@@ -29,16 +29,22 @@ Item {
 
     implicitWidth: _panelWidth
 
-    // Binding {
-    //     target: _root._libraryModel
-    //     property: "inputItem"
-    //     value: _root.inputItemModel
-    // }
+    Binding {
+        target: _root._libraryModel
+        property: "inputItem"
+        value: _root.inputItemModel
+    }
 
     Binding {
         target: _root._libraryModel
         property: "viewOpen"
         value: _root.visible
+    }
+
+    function _clearFilter() {
+        _filterField.clear()
+        _filterDelay.stop()
+        _libraryModel.filterText = ""
     }
 
     // // Expands every row, then collapses the rows the model holds as collapsed.
@@ -201,19 +207,51 @@ Item {
 
             Layout.fillWidth: true
 
-            placeholderText: "Filter"
+            leftPadding: Metrics.gapS + Metrics.icon + Metrics.gapS
+            rightPadding: _clearFilterButton.visible
+                ? _clearFilterButton.width + 2 * Metrics.gapS : Metrics.gapM
+            placeholderText: "Filter by name, type or description"
 
             onTextChanged: () => { _filterDelay.restart() }
+            Keys.onEscapePressed: (event) => { _root._clearFilter() }
+
+            AppIcon {
+                anchors.left: parent.left
+                anchors.leftMargin: Metrics.gapS
+                anchors.verticalCenter: parent.verticalCenter
+
+                name: "search"
+                role: "fgMuted"
+            }
+
+            ToolButton {
+                id: _clearFilterButton
+                objectName: "libraryClearFilterButton"
+
+                anchors.right: parent.right
+                anchors.rightMargin: Metrics.gapS
+                anchors.verticalCenter: parent.verticalCenter
+
+                visible: _filterField.text !== ""
+                controlSize: _filterField.height - 2 * Metrics.gapS
+                icon.name: "clear"
+                iconRole: "fgMuted"
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Clear filter")
+
+                onClicked: () => { _root._clearFilter() }
+            }
         }
 
-        // CheckBox {
-        //     objectName: "libraryHideIncompatibleCheckBox"
+        CheckBox {
+            objectName: "libraryHideIncompatibleCheckBox"
 
-        //     text: "Hide incompatible"
-        //     checked: _root._libraryModel.hideIncompatible
+            text: "Hide incompatible"
+            checked: _root._libraryModel.hideIncompatible
 
-        //     onToggled: () => { _root._libraryModel.hideIncompatible = checked }
-        // }
+            onToggled: () => { _root._libraryModel.hideIncompatible = checked }
+        }
 
         // Displays the actual library with the nested action sub-trees.
         TreeView {
@@ -275,6 +313,7 @@ Item {
                 required property string label
                 required property bool isContainer
                 required property string iconPath
+                required property bool typeMatchesCurrentInput
 
                 // Numeric selectors (Chain) are zero-based indices.
                 readonly property string _displayLabel: !isContainer
@@ -379,6 +418,7 @@ Item {
 
                     ActionIcon {
                         path: _row.iconPath
+                        color: _row.typeMatchesCurrentInput ? Theme.fg : Theme.fgDisabled
                     }
 
                     Label {
@@ -391,7 +431,9 @@ Item {
 
                         text: _row._displayLabel
                         elide: Text.ElideRight
-                        color: _row.isContainer ? Theme.fgMuted : Theme.fg
+                        color: !_row.typeMatchesCurrentInput ? Theme.fgDisabled
+                            : _row.isContainer ? Theme.fgMuted
+                            : Theme.fg
                         font.pixelSize: Metrics.textBody
                         // color: _row._isNotAssigned ? Theme.fg : _row._actionColor
                         // font.pixelSize: _row._isNotAssigned

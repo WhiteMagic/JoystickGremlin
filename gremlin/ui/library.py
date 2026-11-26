@@ -22,8 +22,10 @@ from action_plugins.description import DescriptionData
 from action_plugins.root import RootData
 from gremlin.base_classes import AbstractActionData
 from gremlin.signal import signal
+from gremlin.types import are_types_compatible
 from gremlin.ui.action_model import action_icon_uri
 from gremlin.ui.device import device_and_input_names
+from gremlin.ui.profile import InputItemModel
 
 if TYPE_CHECKING:
     import uuid
@@ -45,26 +47,58 @@ QML_IMPORT_MAJOR_VERSION = 1
 def _build_node_from_action(
     action: AbstractActionData,
     parent_node: LibraryNode | None,
+    action_behavior_type: InputType,
     input_item: InputItem | None = None,
 ) -> ActionNode:
-    node = ActionNode(parent_node, [], action, input_item)
+    """Returns the node of an action including its entire subtree.
+
+    Action's can have a behavior that differs from the type of the input item they are
+    assigned to. Therefore, each action is given its designed behavior type.
+
+    Args:
+        action: action represented by the node
+        parent_node: node the new node is a child of, None for root nodes
+        action_behavior_type: behavior type of the action
+        input_item: input item the action is assigned to, only set for root nodes
+
+    Returns:
+        Node representing the action and all its descendants.
+    """
+    node = ActionNode(parent_node, [], action_behavior_type, action, input_item)
     node.children = _child_nodes(node)
     return node
 
 
 def _child_nodes(node: ActionNode) -> list[LibraryNode]:
+    """Returns the child nodes of an action node.
+
+    Args:
+        node: node whose action's children are built
+
+    Returns:
+        One container node per selector, or the child action nodes directly if the
+        action has a single selector.
+    """
+    child_input_type = node.action.child_behavior_type or node.input_type
     selectors = node.action._valid_selectors()
     if len(selectors) > 1:
-        return [_build_container_node(selector, node) for selector in selectors]
-    return [
-        _build_node_from_action(child, node) for child in node.action.get_actions()[0]
-    ]
+        return [
+            _build_container_node(selector, node, child_input_type)
+            for selector in selectors
+        ]
+    else:
+        return [
+            _build_node_from_action(child, node, child_input_type)
+            for child in node.action.get_actions()[0]
+        ]
 
 
-def _build_container_node(selector: str, parent_node: ActionNode) -> ContainerNode:
-    node = ContainerNode(parent_node, [], selector)
+def _build_container_node(
+    selector: str, parent_node: ActionNode, input_type: InputType
+) -> ContainerNode:
+    node = ContainerNode(parent_node, [], input_type, selector)
     node.children = [
-        _build_node_from_action(child, node)
+        _build_node_from_action(child, node, input_type)
         for child in parent_node.action.get_actions(selector)[0]
     ]
     return node
@@ -72,11 +106,26 @@ def _build_container_node(selector: str, parent_node: ActionNode) -> ContainerNo
 
 def _build_root_nodes(profile: Profile) -> list[ActionNode]:
     return [
-        _build_node_from_action(root_action, None, input_item)
+        _build_node_from_action(root_action, None, root_action.input_type, input_item)
         for input_items in profile.inputs.values()
         for input_item in input_items
         for root_action in input_item.action_sequences
     ]
+
+
+def _get_compatible_input_types_of_actions(input_item: InputItem) -> set[InputType]:
+    """Returns the set of input types that match any of the actions assigned to the
+    input item.
+
+    Walks through all actions assigned with the input and keeps the set of valid types.
+    """
+    actions = input_item.library.depth_first_traversal(input_item.action_sequences)
+    child_types = {
+        action.child_behavior_type
+        for action in actions
+        if action.child_behavior_type is not None
+    }
+    return child_types | {cast("InputType", input_item.input_type)}
 
 
 def _nodes_by_input_item(
@@ -97,10 +146,15 @@ def _input_item_label(input_item: InputItem) -> str:
     return f"{device_name} - {input_name} - {input_item.mode}"
 
 
+# Identity equality, list.index() has to find the exact node, not an equal one.
 @dataclass(eq=False)
 class LibraryNode(ABC):
+    """Entry of the library tree, either an action or one container of an action."""
+
     parent_node: LibraryNode | None
     children: list[LibraryNode]
+    # Behavior type of the node's action, or of a container's actions.
+    input_type: InputType
 
     @property
     @abstractmethod
@@ -110,30 +164,36 @@ class LibraryNode(ABC):
     @abstractmethod
     def identity(self) -> uuid.UUID | str: ...
 
-    def matches(self, text: str) -> bool:
+    def matches_filter(self, text: str) -> bool:
         return False
 
     def structure(self) -> tuple:
-        """Returns the identities of this node and its subtree."""
+        """Returns the identities of this node and its subtree for change detection."""
         return (self.identity, tuple(child.structure() for child in self.children))
 
 
 @dataclass(eq=False)
 class ActionNode(LibraryNode):
+    """One occurrence of an action, an action linked in several places has one each."""
+
     action: AbstractActionData
+    # Only set on root nodes.
     input_item: InputItem | None = None
 
     @property
     def label(self) -> str:
         if isinstance(self.action, RootData) and not self.action.description:
             return _input_item_label(cast("InputItem", self.input_item))
+        chip_label = self.action.chip_label
+        if chip_label is not None:
+            return f"{self.action.action_label} · {chip_label}"
         return self.action.action_label
 
     @property
     def identity(self) -> uuid.UUID:
         return self.action.id
 
-    def matches(self, text: str) -> bool:
+    def matches_filter(self, text: str) -> bool:
         if isinstance(self.action, DescriptionData) and (
             text in self.action.description.casefold()
         ):
@@ -143,6 +203,8 @@ class ActionNode(LibraryNode):
 
 @dataclass(eq=False)
 class ContainerNode(LibraryNode):
+    """Container of an action with several selectors, holding one selector's actions."""
+
     selector: str
 
     @property
@@ -162,6 +224,8 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
         super().__init__(parent)
 
         self._filter_text = ""
+        self._hide_incompatible = True
+        # Keeps ancestors of accepted rows visible, incompatible ones included.
         self.setRecursiveFilteringEnabled(True)
 
     def set_filter_text(self, text: str) -> None:
@@ -169,30 +233,57 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
         self._filter_text = text
         self.endFilterChange(QtCore.QSortFilterProxyModel.Direction.Rows)
 
+    def set_hide_incompatible(self, hide_incompatible: bool) -> None:
+        self.beginFilterChange()
+        self._hide_incompatible = hide_incompatible
+        self.endFilterChange(QtCore.QSortFilterProxyModel.Direction.Rows)
+
+    def refilter(self) -> None:
+        self.beginFilterChange()
+        self.endFilterChange(QtCore.QSortFilterProxyModel.Direction.Rows)
+
     def filterAcceptsRow(self, source_row: int, source_parent: ta.ModelIndex) -> bool:
+        library_model = cast("LibraryModel", self.sourceModel())
+        node: LibraryNode = library_model.index(
+            source_row, 0, source_parent
+        ).internalPointer()
+        if self._hide_incompatible and not library_model.type_matches_current_input(
+            node
+        ):
+            return False
         if self._filter_text == "":
             return True
 
-        node: LibraryNode | None = (
-            self.sourceModel().index(source_row, 0, source_parent).internalPointer()
-        )
-        while node is not None:
-            if node.matches(self._filter_text):
+        # A match on any ancestor shows the row as part of that ancestor's subtree.
+        ancestor_or_self: LibraryNode | None = node
+        while ancestor_or_self is not None:
+            if ancestor_or_self.matches_filter(self._filter_text):
                 return True
-            node = node.parent_node
+            ancestor_or_self = ancestor_or_self.parent_node
         return False
 
 
 @ta.QmlElement
 class LibraryModel(QtCore.QAbstractItemModel):
+    """Tree of all action sequences in the profile, shown by the library panel.
+
+    Changes received while the view is closed are applied once it opens. Rows are
+    checked for type compatibility against the input item set via inputItem.
+    """
+
     roles: ClassVar[dict] = {
         QtCore.Qt.ItemDataRole.UserRole + 1: QtCore.QByteArray(b"label"),
         QtCore.Qt.ItemDataRole.UserRole + 2: QtCore.QByteArray(b"isContainer"),
         QtCore.Qt.ItemDataRole.UserRole + 3: QtCore.QByteArray(b"iconPath"),
+        QtCore.Qt.ItemDataRole.UserRole + 4: QtCore.QByteArray(
+            b"typeMatchesCurrentInput"
+        ),
     }
 
     filterTextChanged = QtCore.Signal()
     viewOpenChanged = QtCore.Signal()
+    inputItemChanged = QtCore.Signal()
+    hideIncompatibleChanged = QtCore.Signal()
 
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
@@ -220,7 +311,10 @@ class LibraryModel(QtCore.QAbstractItemModel):
         signal.modeRenamed.connect(self._update_labels)
 
         self._filter_text = ""
-        # Don't set a Qt parent to avoid a cycle that crashes during garbage colleciton.
+        self._hide_incompatible = True
+        self._input_item_model: InputItemModel | None = None
+        self._accepted_input_types: set[InputType] = set()
+        # Don't set a Qt parent to avoid a cycle that crashes during garbage collection.
         self._filtered_library_view = LibraryFilterModel()
         self._filtered_library_view.setSourceModel(self)
 
@@ -262,6 +356,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         }
 
         # Remove all entries belonging to action sequences that changed in some way.
+        # An input item's nodes occupy consecutive rows.
         for input_item, nodes in old_nodes.items():
             if input_item not in unmodified_nodes:
                 first = self._root_nodes.index(nodes[0])
@@ -281,9 +376,39 @@ class LibraryModel(QtCore.QAbstractItemModel):
                 self.endInsertRows()
             row += len(nodes)
 
+        # Configuration changes alter labels and accepted types without altering rows.
+        self._update_accepted_input_types()
+        self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
+        self._filtered_library_view.refilter()
+
+    def _update_accepted_input_types(self) -> None:
+        self._accepted_input_types = (
+            _get_compatible_input_types_of_actions(self._input_item_model.input_item)
+            if self._input_item_model is not None
+            else set()
+        )
+
+    def type_matches_current_input(self, node: LibraryNode) -> bool:
+        """Returns whether the node's behavior type matches the current input item.
+
+        Args:
+            node: node whose behavior type is checked
+
+        Returns:
+            True if the node's behavior type is compatible or no input item is set,
+            False otherwise
+        """
+        if self._input_item_model is None:
+            return True
+        return any(
+            are_types_compatible(accepted_type, node.input_type)
+            for accepted_type in self._accepted_input_types
+        )
+
     def _emit_data_changed(
         self, nodes: Sequence[LibraryNode], parent: ta.ModelIndex
     ) -> None:
+        # A dataChanged range cannot span parents, hence one emit per sibling list.
         if nodes:
             self.dataChanged.emit(
                 self.index(0, 0, parent), self.index(len(nodes) - 1, 0, parent)
@@ -310,6 +435,8 @@ class LibraryModel(QtCore.QAbstractItemModel):
                     and not isinstance(node.action, RootData)
                     else ""
                 )
+            case "typeMatchesCurrentInput":
+                return self.type_matches_current_input(node)
             case _:
                 return None
 
@@ -363,7 +490,6 @@ class LibraryModel(QtCore.QAbstractItemModel):
             if view_open and self._needs_update:
                 self._needs_update = False
                 self._update_changed_input_items()
-                self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
 
     def _get_filter_text(self) -> str:
         return self._filter_text
@@ -375,6 +501,26 @@ class LibraryModel(QtCore.QAbstractItemModel):
             self.filterTextChanged.emit()
             self._filtered_library_view.set_filter_text(normalized_text)
 
+    def _get_input_item(self) -> InputItemModel | None:
+        return self._input_item_model
+
+    def _set_input_item(self, input_item_model: InputItemModel | None) -> None:
+        if input_item_model != self._input_item_model:
+            self._input_item_model = input_item_model
+            self.inputItemChanged.emit()
+            self._update_accepted_input_types()
+            self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
+            self._filtered_library_view.refilter()
+
+    def _get_hide_incompatible(self) -> bool:
+        return self._hide_incompatible
+
+    def _set_hide_incompatible(self, hide_incompatible: bool) -> None:
+        if hide_incompatible != self._hide_incompatible:
+            self._hide_incompatible = hide_incompatible
+            self.hideIncompatibleChanged.emit()
+            self._filtered_library_view.set_hide_incompatible(hide_incompatible)
+
     filteredLibraryView = QtCore.Property(
         LibraryFilterModel, fget=_get_filtered_library_view, constant=True
     )
@@ -383,4 +529,16 @@ class LibraryModel(QtCore.QAbstractItemModel):
     )
     filterText = QtCore.Property(
         str, fget=_get_filter_text, fset=_set_filter_text, notify=filterTextChanged
+    )
+    inputItem = QtCore.Property(
+        InputItemModel,
+        fget=_get_input_item,
+        fset=_set_input_item,
+        notify=inputItemChanged,
+    )
+    hideIncompatible = QtCore.Property(
+        bool,
+        fget=_get_hide_incompatible,
+        fset=_set_hide_incompatible,
+        notify=hideIncompatibleChanged,
     )
