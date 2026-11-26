@@ -110,6 +110,7 @@ def _build_root_nodes(profile: Profile) -> list[ActionNode]:
         for input_items in profile.inputs.values()
         for input_item in input_items
         for root_action in input_item.action_sequences
+        if root_action.children
     ]
 
 
