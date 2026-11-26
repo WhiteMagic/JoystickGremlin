@@ -183,12 +183,24 @@ class ActionNode(LibraryNode):
 
     @property
     def label(self) -> str:
-        if isinstance(self.action, RootData) and not self.action.description:
-            return _input_item_label(cast("InputItem", self.input_item))
+        if isinstance(self.action, RootData):
+            return self.action.description or self.input_path
         chip_label = self.action.chip_label
         if chip_label is not None:
             return f"{self.action.action_label} · {chip_label}"
         return self.action.action_label
+
+    @property
+    def input_path(self) -> str:
+        """Returns "<device> - <input> - <mode>" of a root node's input item.
+
+        Locates the sequence among the inputs, not the node within the action tree.
+        Empty for non-root nodes. Computed on access, a renamed mode only refreshes
+        the role values.
+        """
+        if self.input_item is None:
+            return ""
+        return _input_item_label(self.input_item)
 
     @property
     def identity(self) -> uuid.UUID:
@@ -279,6 +291,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         QtCore.Qt.ItemDataRole.UserRole + 4: QtCore.QByteArray(
             b"typeMatchesCurrentInput"
         ),
+        QtCore.Qt.ItemDataRole.UserRole + 5: QtCore.QByteArray(b"inputPath"),
     }
 
     filterTextChanged = QtCore.Signal()
@@ -438,6 +451,8 @@ class LibraryModel(QtCore.QAbstractItemModel):
                 )
             case "typeMatchesCurrentInput":
                 return self.type_matches_current_input(node)
+            case "inputPath":
+                return node.input_path if isinstance(node, ActionNode) else ""
             case _:
                 return None
 
