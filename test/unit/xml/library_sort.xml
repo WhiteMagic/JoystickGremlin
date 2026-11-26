@@ -1,0 +1,150 @@
+<profile version="17">
+    <settings>
+        <startup-mode>Default</startup-mode>
+        <macro-default-delay>0.05</macro-default-delay>
+    </settings>
+    <inputs>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>10</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000011</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>2</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000012</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>3</input-id>
+            <mode>Alpha</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000013</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>4</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000014</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef71-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>1</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000015</root-action>
+        </input>
+    </inputs>
+
+    <modes>
+        <mode>Default</mode>
+        <mode>Alpha</mode>
+    </modes>
+
+    <library>
+        <action id="5a1d0000-0000-4000-8000-000000000001" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Fire</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000011" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000012" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000013" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000014" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Weapons</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000015" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+    </library>
+</profile>

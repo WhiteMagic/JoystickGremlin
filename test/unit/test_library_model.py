@@ -21,7 +21,10 @@ from gremlin.profile import (
 )
 from gremlin.signal import signal
 from gremlin.types import InputType
-from gremlin.ui.library import LibraryModel
+from gremlin.ui.library import (
+    LibraryFilterModel,
+    LibraryModel,
+)
 from gremlin.ui.profile import InputItemModel
 from test.unit.conftest import get_fake_device_guid
 
@@ -155,6 +158,17 @@ def _action_by_label(profile: Profile, label: str) -> AbstractActionData:
     return action
 
 
+def _button_10_root(profile: Profile) -> AbstractActionData:
+    return _pjoy_input(profile, InputType.JoystickButton, 10).action_sequences[0]
+
+
+def _labels(view: LibraryFilterModel, parent: QtCore.QModelIndex) -> list[str]:
+    return [
+        view.data(view.index(row, 0, parent), _ROLES["label"])
+        for row in range(view.rowCount(parent))
+    ]
+
+
 def _all_labels(
     view: QtCore.QAbstractItemModel, parent: QtCore.QModelIndex = QtCore.QModelIndex()
 ) -> list[str]:
@@ -198,6 +212,16 @@ def compatibility_profile(
 
 @pytest.fixture
 def compatibility_library_model(compatibility_profile: Profile) -> LibraryModel:
+    return _open_library_model()
+
+
+@pytest.fixture
+def sort_profile(xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Profile:
+    return _load_profile(xml_dir / "library_sort.xml", monkeypatch)
+
+
+@pytest.fixture
+def sort_library_model(sort_profile: Profile) -> LibraryModel:
     return _open_library_model()
 
 
@@ -261,11 +285,11 @@ def test_library_hides_incompatible_rows_on_input_selection(
     )
 
     assert _all_labels(view) == [
+        "Gear up",
+        "Gear",
         "Throttle",
         "Throttle detent",
         "Afterburner · vJoy 1 B3",
-        "Gear up",
-        "Gear",
     ]
 
 
@@ -281,7 +305,14 @@ def test_library_shows_incompatible_rows_on_hide_incompatible_off(
 
     compatibility_library_model.hideIncompatible = False
 
-    assert _all_labels(view) == _all_labels(compatibility_library_model)
+    assert _all_labels(view) == [
+        "Gear up",
+        "Gear",
+        "Throttle",
+        "Throttle curve",
+        "Throttle detent",
+        "Afterburner · vJoy 1 B3",
+    ]
 
 
 def test_library_label_shows_new_vjoy_button_on_input_item_changed(
@@ -323,14 +354,14 @@ def test_library_shows_matching_rows_on_filter_text(
 ) -> None:
     view = filter_library_model.filteredLibraryView
     assert _all_labels(view) == [
-        "Shield control",
-        "Shields",
-        "Front",
-        "Fire",
         "Gear up",
         "Gear",
         "Landing",
         "Lights · Keyboard",
+        "Shield control",
+        "Shields",
+        "Front",
+        "Fire",
     ]
 
     filter_library_model.filterText = filter_text
@@ -506,4 +537,34 @@ def test_library_update_satisfies_item_model_contract(
         "Gear up",
         "Gear",
         "Lights · Keyboard",
+    ]
+
+
+def test_library_orders_described_sequences_first_then_by_mode_device_and_input(
+    sort_library_model: LibraryModel,
+) -> None:
+    assert _labels(sort_library_model.filteredLibraryView, QtCore.QModelIndex()) == [
+        "Weapons",
+        "pJoy Pro - Button 3 - Alpha",
+        "pJoy Pro - Button 2 - Default",
+        "pJoy Pro - Button 10 - Default",
+        "vJoy Device - Button 1 - Default",
+    ]
+
+
+def test_library_moves_sequence_on_description_changed(
+    sort_profile: Profile, sort_library_model: LibraryModel
+) -> None:
+    view = sort_library_model.filteredLibraryView
+    assert "pJoy Pro - Button 10 - Default" in _labels(view, QtCore.QModelIndex())
+
+    _button_10_root(sort_profile).action_label = "Afterburner"
+    signal.actionTextChanged.emit()
+
+    assert _labels(view, QtCore.QModelIndex()) == [
+        "Afterburner",
+        "Weapons",
+        "pJoy Pro - Button 3 - Alpha",
+        "pJoy Pro - Button 2 - Default",
+        "vJoy Device - Button 1 - Default",
     ]
