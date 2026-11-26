@@ -21,6 +21,7 @@ import gremlin.ui.type_aliases as ta
 from action_plugins.description import DescriptionData
 from action_plugins.root import RootData
 from gremlin.base_classes import AbstractActionData
+from gremlin.common import natural_key
 from gremlin.signal import signal
 from gremlin.types import are_types_compatible
 from gremlin.ui.action_model import action_icon_uri
@@ -35,10 +36,7 @@ if TYPE_CHECKING:
         InputItem,
         Profile,
     )
-    from gremlin.types import (
-        InputType,
-        ScanCode,
-    )
+    from gremlin.types import InputType
 
 QML_IMPORT_NAME = "Gremlin.Profile"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -139,12 +137,40 @@ def _nodes_by_input_item(
 
 
 def _input_item_label(input_item: InputItem) -> str:
+    """Returns the input item's "<device> - <input> - <mode>" label.
+
+    Args:
+        input_item: input item to label
+
+    Returns:
+        Single string locating the input item, the mode included.
+    """
     device_name, input_name = device_and_input_names(
-        cast("uuid.UUID", input_item.device_id),
-        cast("InputType", input_item.input_type),
-        cast("int | ScanCode", input_item.input_id),
+        input_item.device_id,  # ty: ignore[invalid-argument-type]
+        input_item.input_type,  # ty: ignore[invalid-argument-type]
+        input_item.input_id,  # ty: ignore[invalid-argument-type]
     )
     return f"{device_name} - {input_name} - {input_item.mode}"
+
+
+def _root_action_sort_key(node: ActionNode) -> tuple:
+    """Returns the display order key of a root node, described sequences first."""
+    assert isinstance(node.action, RootData)
+    assert node.input_item is not None
+    if node.action.description:
+        return (0, natural_key(node.action.description))
+    device_name, input_name = device_and_input_names(
+        node.input_item.device_id,  # ty: ignore[invalid-argument-type]
+        node.input_item.input_type,  # ty: ignore[invalid-argument-type]
+        node.input_item.input_id,  # ty: ignore[invalid-argument-type]
+    )
+    return (
+        1,
+        natural_key(node.input_item.mode),  # ty: ignore[invalid-argument-type]
+        natural_key(device_name),
+        str(node.input_item.device_id),
+        natural_key(input_name),
+    )
 
 
 # Identity equality, list.index() has to find the exact node, not an equal one.
@@ -279,6 +305,14 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
             ancestor_or_self = ancestor_or_self.parent_node
         return False
 
+    def lessThan(self, source_left: ta.ModelIndex, source_right: ta.ModelIndex) -> bool:
+        # Only root rows are sorted, deeper rows keep the order of their actions.
+        if source_left.parent().isValid():
+            return source_left.row() < source_right.row()
+        return _root_action_sort_key(
+            source_left.internalPointer()
+        ) < _root_action_sort_key(source_right.internalPointer())
+
 
 @ta.QmlElement
 class LibraryModel(QtCore.QAbstractItemModel):
@@ -335,6 +369,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         # Don't set a Qt parent to avoid a cycle that crashes during garbage collection.
         self._filtered_library_view = LibraryFilterModel()
         self._filtered_library_view.setSourceModel(self)
+        self._filtered_library_view.sort(0)
 
     @QtCore.Slot()
     def _update_nodes(self) -> None:
