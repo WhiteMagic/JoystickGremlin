@@ -417,6 +417,34 @@ def test_library_shows_renamed_action_in_filter_on_action_text_changed(
     assert _all_labels(view) == ["Landing", "Flares · Keyboard"]
 
 
+def test_library_input_path_is_set_on_sequence_rows_only(
+    filter_library_model: LibraryModel,
+) -> None:
+    shield_control = filter_library_model.index(0, 0)
+    shields = filter_library_model.index(0, 0, shield_control)
+
+    assert [
+        filter_library_model.data(index, _ROLES["inputPath"])
+        for index in [shield_control, shields]
+    ] == ["pJoy Pro - Button 1 - Default", ""]
+
+
+def test_library_label_shows_input_path_on_description_cleared(
+    filter_profile: Profile, filter_library_model: LibraryModel
+) -> None:
+    shield_control = filter_library_model.index(0, 0)
+    assert filter_library_model.data(shield_control, _ROLES["label"]) == (
+        "Shield control"
+    )
+
+    _action_by_label(filter_profile, "Shield control").action_label = ""
+    signal.actionTextChanged.emit()
+
+    assert filter_library_model.data(shield_control, _ROLES["label"]) == (
+        "pJoy Pro - Button 1 - Default"
+    )
+
+
 def test_library_shows_action_added_while_view_closed_on_view_open(
     filter_profile: Profile, filter_library_model: LibraryModel
 ) -> None:

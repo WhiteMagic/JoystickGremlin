@@ -7,6 +7,7 @@ import sys
 sys.path.append(".")
 
 import pathlib
+from collections.abc import Iterator
 from unittest import mock
 
 import pytest
@@ -67,7 +68,7 @@ def register_config_options() -> None:
 
 
 @pytest.fixture(scope="package", autouse=True)
-def joystick_init() -> None:
+def joystick_init() -> Iterator[None]:
     dill.DILL.init()
     di_stub_devices = {
         0: make_fake_device(is_virtual=False),
@@ -134,6 +135,8 @@ def joystick_init() -> None:
         # Cache entries are created on first access, which needs the mocks above.
         for device_uuid in devices_by_uuid:
             gremlin.input_cache.Joystick()[device_uuid]
+        # Device change callbacks re-run initialization, which must see the stubs too.
+        yield
 
 
 @pytest.fixture(scope="package", autouse=True)
