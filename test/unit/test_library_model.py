@@ -359,6 +359,27 @@ def test_library_shows_added_action_without_reset_on_input_item_changed(
     assert resets == []
 
 
+def test_library_removes_emptied_sequence_on_input_item_changed(
+    filter_profile: Profile,
+    filter_library_model: LibraryModel,
+    qtbot: pytestqt.qtbot.QtBot,
+) -> None:
+    assert _all_labels(filter_library_model)[-2:] == ["Landing", "Lights · Keyboard"]
+
+    _action_by_label(filter_profile, "Landing").remove_action(0, "children")
+    with qtbot.waitSignal(filter_library_model.rowsRemoved):
+        signal.inputItemChanged.emit(0)
+
+    assert _all_labels(filter_library_model) == [
+        "Shield control",
+        "Shields",
+        "Front",
+        "Fire",
+        "Gear up",
+        "Gear",
+    ]
+
+
 def test_library_keeps_rows_of_untouched_input_items_on_input_item_changed(
     filter_profile: Profile,
     filter_library_model: LibraryModel,
@@ -455,5 +476,4 @@ def test_library_update_satisfies_item_model_contract(
         "Gear up",
         "Gear",
         "Lights · Keyboard",
-        "Landing",
     ]
