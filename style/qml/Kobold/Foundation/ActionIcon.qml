@@ -10,6 +10,7 @@ Image {
     id: root
 
     property string path
+    property color color: Theme.fg
 
     // Hidden items take no space or spacing in layouts.
     visible: path !== ""
@@ -20,5 +21,5 @@ Image {
     fillMode: Image.PreserveAspectFit
     smooth: true
     source: path === "" ? "" : "image://action-icon/" + path
-        + "?c=" + Theme.fg.toString().slice(-6) + "&px=" + Metrics.icon
+        + "?c=" + color.toString().slice(-6) + "&px=" + Metrics.icon
 }

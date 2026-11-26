@@ -52,5 +52,7 @@
         <file alias="share.svg">style/assets/icons/share.svg</file>
         <file alias="close.svg">style/assets/icons/close.svg</file>
         <file alias="library.svg">style/assets/icons/library.svg</file>
+        <file alias="search.svg">style/assets/icons/search.svg</file>
+        <file alias="clear.svg">style/assets/icons/clear.svg</file>
     </qresource>
 </RCC>

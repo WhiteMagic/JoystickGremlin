@@ -229,8 +229,9 @@ class AbstractActionData(ABC):
         self._expanded = value
 
     @property
-    def chip_label(self) -> str:
-        return self.name
+    def chip_label(self) -> str | None:
+        """Returns a customized label, or None if default should be used."""
+        return None
 
     @property
     def activation_mode(self) -> ActionActivationMode:
