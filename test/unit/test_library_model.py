@@ -307,6 +307,7 @@ def test_library_label_shows_new_vjoy_button_on_input_item_changed(
         ("map to", ["Landing", "Lights · Keyboard"]),
         ("weapons", ["Shield control", "Shields", "Fire"]),
         (" GEAR ", ["Gear up", "Gear"]),
+        ("button 2", ["Gear up", "Gear"]),
     ],
     ids=[
         "label-keeps-ancestors",
@@ -314,6 +315,7 @@ def test_library_label_shows_new_vjoy_button_on_input_item_changed(
         "action-type",
         "description-text",
         "case-and-whitespace",
+        "input-path-of-described-sequence",
     ],
 )
 def test_library_shows_matching_rows_on_filter_text(
