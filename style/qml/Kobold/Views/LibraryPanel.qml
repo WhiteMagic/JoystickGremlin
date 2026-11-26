@@ -314,7 +314,10 @@ Item {
                 required property bool isContainer
                 required property string iconPath
                 required property bool typeMatchesCurrentInput
+                required property string inputPath
 
+                // Undescribed sequences already show the input path as their label.
+                readonly property bool _showsInputPath: inputPath !== "" && inputPath !== label
                 // Numeric selectors (Chain) are zero-based indices.
                 readonly property string _displayLabel: !isContainer
                     ? label
@@ -422,12 +425,10 @@ Item {
                     }
 
                     Label {
-                        Layout.fillWidth: true
-
-                        // The path descriptor elides first, keeping the description readable.
-                        // Layout.fillWidth: !_row._hasPathDescriptor
-                        // Layout.minimumWidth: _row._hasPathDescriptor
-                        //     ? Math.min(implicitWidth, _row.width / 2) : 0
+                        // The input path elides first, keeping the description readable.
+                        Layout.fillWidth: !_row._showsInputPath
+                        Layout.minimumWidth: _row._showsInputPath
+                            ? Math.min(implicitWidth, _row.width / 2) : 0
 
                         text: _row._displayLabel
                         elide: Text.ElideRight
@@ -444,15 +445,15 @@ Item {
                         //     ? Font.AllUppercase : Font.MixedCase
                     }
 
-            //         Label {
-            //             Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
 
-            //             visible: _row._hasPathDescriptor
-            //             text: _row.entryPathDescriptor
-            //             elide: Text.ElideRight
-            //             color: Theme.fgMuted
-            //             font.pixelSize: Metrics.textDetail
-            //         }
+                        visible: _row._showsInputPath
+                        text: _row.inputPath
+                        elide: Text.ElideRight
+                        color: Theme.fgMuted
+                        font.pixelSize: Metrics.textDetail
+                    }
 
             //         // Depth of rows deeper than the indentation shows.
             //         Label {
