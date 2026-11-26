@@ -211,7 +211,11 @@ class ActionNode(LibraryNode):
             text in self.action.description.casefold()
         ):
             return True
-        return text in self.label.casefold() or text in self.action.name.casefold()
+        return (
+            text in self.label.casefold()
+            or text in self.action.name.casefold()
+            or text in self.input_path.casefold()
+        )
 
 
 @dataclass(eq=False)
