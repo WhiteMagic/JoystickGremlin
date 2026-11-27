@@ -13,7 +13,9 @@ import pytestqt.modeltest
 import pytestqt.qtbot
 from PySide6 import QtCore
 
-from gremlin import shared_state
+from gremlin import (
+    shared_state,
+)
 from gremlin.base_classes import AbstractActionData
 from gremlin.profile import (
     InputItem,
@@ -29,120 +31,6 @@ from gremlin.ui.profile import InputItemModel
 from test.unit.conftest import get_fake_device_guid
 
 _ROLES = {name.data().decode(): role for role, name in LibraryModel.roles.items()}
-
-
-@pytest.fixture
-def profile(xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Profile:
-    profile = Profile()
-    profile.from_xml(xml_dir / "library_model.xml")
-    monkeypatch.setattr(shared_state, "current_profile", profile)
-    return profile
-
-
-@pytest.fixture
-def library_model(profile: Profile) -> LibraryModel:
-    model = LibraryModel()
-    model.active = True
-    return model
-
-
-def test_library_tree(library_model: LibraryModel) -> None:
-    view = library_model.view
-    source = view.index(0, 0)
-    not_assigned = view.index(3, 0, source)
-    countermeasures = view.index(0, 0, not_assigned)
-
-    # The hat's empty sequence gets no header.
-    assert [
-        view.data(view.index(row, 0, source), _ROLES["label"])
-        for row in range(view.rowCount(source))
-    ] == [
-        "pJoy Pro · Button 2",
-        "pJoy Pro · Button 10",
-        "pJoy Pro · X Axis",
-        "Not Assigned",
-    ]
-    # Chain child stays nested.
-    assert view.rowCount(not_assigned) == 2
-    assert view.data(countermeasures, _ROLES["label"]) == "Countermeasures"
-    assert view.data(view.index(0, 0, countermeasures), _ROLES["label"]) == "Flares"
-    assert view.data(view.index(1, 0, not_assigned), _ROLES["label"]) == "Lights"
-
-
-def test_library_validity_follows_selected_input(
-    profile: Profile, library_model: LibraryModel
-) -> None:
-    button_10 = profile.get_input_item(
-        get_fake_device_guid(is_virtual=False).uuid,
-        InputType.JoystickButton,
-        10,
-        "Default",
-    )
-    library_model.inputItem = InputItemModel(button_10, enumeration_index=0)
-
-    view = library_model.view
-    source = view.index(0, 0)
-    fire = view.index(0, 0, view.index(1, 0, source))
-    throttle = view.index(0, 0, view.index(2, 0, source))
-    assert view.data(fire, _ROLES["isValid"])
-    assert not view.data(throttle, _ROLES["isValid"])
-    assert view.data(throttle, _ROLES["invalidReason"]) == "axis only"
-
-
-def test_library_filter_keeps_ancestors_of_match(library_model: LibraryModel) -> None:
-    library_model.filterText = "flares"
-
-    view = library_model.view
-    source = view.index(0, 0)
-    not_assigned = view.index(0, 0, source)
-    countermeasures = view.index(0, 0, not_assigned)
-    assert view.rowCount(source) == 1
-    assert view.rowCount(not_assigned) == 1
-    assert view.data(view.index(0, 0, countermeasures), _ROLES["label"]) == "Flares"
-
-
-def test_library_parent_count_counts_every_holding_action(
-    library_model: LibraryModel,
-) -> None:
-    view = library_model.view
-    fire = view.index(0, 0, view.index(1, 0, view.index(0, 0)))
-
-    # Held by the Button 10 sequence and the Shields chain.
-    assert view.data(fire, _ROLES["parentCount"]) == 2
-
-
-def test_library_delete_nested_unassigned_action_removes_it_from_its_parent(
-    library_model: LibraryModel,
-) -> None:
-    view = library_model.view
-    not_assigned = view.index(3, 0, view.index(0, 0))
-    flares = view.index(0, 0, view.index(0, 0, not_assigned))
-
-    library_model.deleteAction(flares)
-
-    countermeasures = view.index(0, 0, view.index(3, 0, view.index(0, 0)))
-    assert view.data(countermeasures, _ROLES["label"]) == "Countermeasures"
-    assert view.rowCount(countermeasures) == 0
-
-
-def test_library_delete_top_level_unassigned_action_removes_it_from_library(
-    profile: Profile, library_model: LibraryModel
-) -> None:
-    view = library_model.view
-    lights = view.index(1, 0, view.index(3, 0, view.index(0, 0)))
-    lights_id = profile.library.actions_by_predicate(
-        lambda action: action.action_label == "Lights"
-    )[0].id
-
-    library_model.deleteAction(lights)
-
-    assert not profile.library.has_action(lights_id)
-
-
-def test_library_satisfies_item_model_contract(
-    library_model: LibraryModel, qtmodeltester: pytestqt.modeltest.ModelTester
-) -> None:
-    qtmodeltester.check(library_model)
 
 
 def _pjoy_input(profile: Profile, input_type: InputType, input_id: int) -> InputItem:
@@ -256,7 +144,7 @@ def _labels_matching_current_input(
     ],
     ids=["button-input", "axis-input-with-virtual-button"],
 )
-def test_library_marks_rows_matching_type_on_input_selection(
+def test_library_input_selection_marks_type_matching_rows(
     compatibility_profile: Profile,
     compatibility_library_model: LibraryModel,
     input_type: InputType,
@@ -273,7 +161,7 @@ def test_library_marks_rows_matching_type_on_input_selection(
     assert _labels_matching_current_input(compatibility_library_model) == labels
 
 
-def test_library_hides_incompatible_rows_on_input_selection(
+def test_library_input_selection_hides_incompatible_rows(
     compatibility_profile: Profile, compatibility_library_model: LibraryModel
 ) -> None:
     view = compatibility_library_model.filteredLibraryView
@@ -293,7 +181,7 @@ def test_library_hides_incompatible_rows_on_input_selection(
     ]
 
 
-def test_library_shows_incompatible_rows_on_hide_incompatible_off(
+def test_library_disabling_hide_incompatible_shows_all_rows(
     compatibility_profile: Profile, compatibility_library_model: LibraryModel
 ) -> None:
     view = compatibility_library_model.filteredLibraryView
@@ -315,7 +203,7 @@ def test_library_shows_incompatible_rows_on_hide_incompatible_off(
     ]
 
 
-def test_library_label_shows_new_vjoy_button_on_input_item_changed(
+def test_library_input_change_updates_vjoy_button_label(
     compatibility_profile: Profile,
     compatibility_library_model: LibraryModel,
     qtbot: pytestqt.qtbot.QtBot,
@@ -349,7 +237,7 @@ def test_library_label_shows_new_vjoy_button_on_input_item_changed(
         "input-path-of-described-sequence",
     ],
 )
-def test_library_shows_matching_rows_on_filter_text(
+def test_library_filter_text_shows_matching_rows(
     filter_library_model: LibraryModel, filter_text: str, labels: list[str]
 ) -> None:
     view = filter_library_model.filteredLibraryView
@@ -369,7 +257,7 @@ def test_library_shows_matching_rows_on_filter_text(
     assert _all_labels(view) == labels
 
 
-def test_library_shows_added_action_without_reset_on_input_item_changed(
+def test_library_input_change_inserts_row_without_reset(
     filter_profile: Profile,
     filter_library_model: LibraryModel,
     qtbot: pytestqt.qtbot.QtBot,
@@ -392,7 +280,7 @@ def test_library_shows_added_action_without_reset_on_input_item_changed(
     assert resets == []
 
 
-def test_library_removes_emptied_sequence_on_input_item_changed(
+def test_library_input_change_removes_emptied_sequence(
     filter_profile: Profile,
     filter_library_model: LibraryModel,
     qtbot: pytestqt.qtbot.QtBot,
@@ -413,7 +301,7 @@ def test_library_removes_emptied_sequence_on_input_item_changed(
     ]
 
 
-def test_library_keeps_rows_of_untouched_input_items_on_input_item_changed(
+def test_library_input_change_keeps_untouched_row_index(
     filter_profile: Profile,
     filter_library_model: LibraryModel,
     qtbot: pytestqt.qtbot.QtBot,
@@ -437,7 +325,7 @@ def test_library_keeps_rows_of_untouched_input_items_on_input_item_changed(
     ] == ["Shield control", "Gear up"]
 
 
-def test_library_shows_renamed_action_in_filter_on_action_text_changed(
+def test_library_rename_reapplies_filter(
     filter_profile: Profile, filter_library_model: LibraryModel
 ) -> None:
     view = filter_library_model.filteredLibraryView
@@ -450,7 +338,7 @@ def test_library_shows_renamed_action_in_filter_on_action_text_changed(
     assert _all_labels(view) == ["Landing", "Flares · Keyboard"]
 
 
-def test_library_input_path_is_set_on_sequence_rows_only(
+def test_library_input_path_only_on_sequence_rows(
     filter_library_model: LibraryModel,
 ) -> None:
     shield_control = filter_library_model.index(0, 0)
@@ -462,7 +350,7 @@ def test_library_input_path_is_set_on_sequence_rows_only(
     ] == ["pJoy Pro - Button 1 - Default", ""]
 
 
-def test_library_label_shows_input_path_on_description_cleared(
+def test_library_cleared_description_falls_back_to_input_path(
     filter_profile: Profile, filter_library_model: LibraryModel
 ) -> None:
     shield_control = filter_library_model.index(0, 0)
@@ -478,7 +366,7 @@ def test_library_label_shows_input_path_on_description_cleared(
     )
 
 
-def test_library_shows_action_added_while_view_closed_on_view_open(
+def test_library_view_open_shows_action_added_while_closed(
     filter_profile: Profile, filter_library_model: LibraryModel
 ) -> None:
     filter_library_model.viewOpen = False
@@ -497,7 +385,7 @@ def test_library_shows_action_added_while_view_closed_on_view_open(
     ]
 
 
-def test_library_filter_shows_action_renamed_while_view_closed_on_view_open(
+def test_library_view_open_applies_rename_made_while_closed(
     filter_profile: Profile, filter_library_model: LibraryModel
 ) -> None:
     view = filter_library_model.filteredLibraryView
@@ -512,7 +400,7 @@ def test_library_filter_shows_action_renamed_while_view_closed_on_view_open(
     assert _all_labels(view) == ["Shield control", "Shields", "Rear"]
 
 
-def test_library_update_satisfies_item_model_contract(
+def test_library_reload_satisfies_item_model_contract(
     filter_profile: Profile,
     filter_library_model: LibraryModel,
     qtbot: pytestqt.qtbot.QtBot,
@@ -540,7 +428,7 @@ def test_library_update_satisfies_item_model_contract(
     ]
 
 
-def test_library_orders_described_sequences_first_then_by_mode_device_and_input(
+def test_library_sequence_order_described_then_mode_device_input(
     sort_library_model: LibraryModel,
 ) -> None:
     assert _labels(sort_library_model.filteredLibraryView, QtCore.QModelIndex()) == [
@@ -552,7 +440,7 @@ def test_library_orders_described_sequences_first_then_by_mode_device_and_input(
     ]
 
 
-def test_library_moves_sequence_on_description_changed(
+def test_library_description_change_resorts_sequence(
     sort_profile: Profile, sort_library_model: LibraryModel
 ) -> None:
     view = sort_library_model.filteredLibraryView

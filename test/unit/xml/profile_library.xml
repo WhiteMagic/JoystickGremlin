@@ -1,0 +1,602 @@
+<profile version="17">
+    <settings>
+        <startup-mode>Default</startup-mode>
+        <macro-default-delay>0.05</macro-default-delay>
+    </settings>
+    <inputs>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>1</input-id>
+            <mode>Default</mode>
+            <root-action>5a1c0000-0000-4000-8000-000000000077</root-action>
+            <root-action>5a1c0000-0000-4000-8000-000000000078</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>2</input-id>
+            <mode>Default</mode>
+            <root-action>5a1c0000-0000-4000-8000-000000000002</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>3</input-id>
+            <mode>Default</mode>
+            <root-action>5a1c0000-0000-4000-8000-000000000013</root-action>
+            <root-action>5a1c0000-0000-4000-8000-000000000014</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>4</input-id>
+            <mode>Default</mode>
+            <root-action>5a1c0000-0000-4000-8000-000000000024</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>5</input-id>
+            <mode>Default</mode>
+            <root-action>5a1c0000-0000-4000-8000-000000000062</root-action>
+        </input>
+    </inputs>
+
+    <modes>
+        <mode>Default</mode>
+    </modes>
+
+    <library>
+        <!-- Child held twice by one root. -->
+        <action id="5a1c0000-0000-4000-8000-000000000001" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Held twice</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000002" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000001</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Holds child twice</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+
+        <!-- Two roots sharing one child, one root also holding a private child. -->
+        <action id="5a1c0000-0000-4000-8000-000000000011" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Private</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000012" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Shared</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000013" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000011</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000012</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Removed root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000014" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000012</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Kept root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+
+        <!-- Child held by both chain sequences and by a root next to an unrelated action. -->
+        <action id="5a1c0000-0000-4000-8000-000000000021" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Child</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000022" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Unrelated</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000023" type="chain">
+            <chain-0>
+                <action-id>5a1c0000-0000-4000-8000-000000000021</action-id>
+            </chain-0>
+            <chain-1>
+                <action-id>5a1c0000-0000-4000-8000-000000000021</action-id>
+            </chain-1>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Parent chain</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000024" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000021</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000022</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Parent root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+
+        <!-- Outer chain holding an inner chain, plus an unrelated chain. -->
+        <action id="5a1c0000-0000-4000-8000-000000000031" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Leaf</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000032" type="chain">
+            <chain-0>
+                <action-id>5a1c0000-0000-4000-8000-000000000031</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Inner</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000033" type="chain">
+            <chain-0>
+                <action-id>5a1c0000-0000-4000-8000-000000000032</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Outer</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000034" type="chain">
+            <chain-0/>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Unrelated chain</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+
+        <!-- Chain holding the same description twice. -->
+        <action id="5a1c0000-0000-4000-8000-000000000041" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>Shared</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value></value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000042" type="chain">
+            <chain-0>
+                <action-id>5a1c0000-0000-4000-8000-000000000041</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000041</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Cloned chain</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+
+        <!-- Condition with one current input condition. -->
+        <action id="5a1c0000-0000-4000-8000-000000000051" type="condition">
+            <property type="string">
+                <name>logical-operator</name>
+                <value>all</value>
+            </property>
+            <condition>
+                <property type="string">
+                    <name>condition-type</name>
+                    <value>current_input</value>
+                </property>
+                <comparator>
+                    <property type="string">
+                        <name>comparator-type</name>
+                        <value>pressed</value>
+                    </property>
+                    <property type="bool">
+                        <name>is-pressed</name>
+                        <value>True</value>
+                    </property>
+                </comparator>
+            </condition>
+            <true-actions/>
+            <false-actions/>
+            <property type="string">
+                <name>action-label</name>
+                <value>Cloned condition</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+
+        <!-- Invalid action held by a valid root; invalid merge axis holding a
+             valid and an invalid child. -->
+        <action id="5a1c0000-0000-4000-8000-000000000061" type="map-to-keyboard">
+            <property type="string">
+                <name>action-label</name>
+                <value>Invalid held by valid</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000062" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000061</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Valid parent</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000063" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Valid held by invalid</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000064" type="map-to-keyboard">
+            <property type="string">
+                <name>action-label</name>
+                <value>Invalid held by invalid</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000065" type="merge-axis">
+            <property type="string">
+                <name>label</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>operation</name>
+                <value>average</value>
+            </property>
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000063</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000064</action-id>
+            </actions>
+            <property type="string">
+                <name>action-label</name>
+                <value>Invalid parent</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+
+        <!-- vJoy mappings bound directly, nested in a chain, shared by two
+             sequences, and not bound at all. -->
+        <action id="5a1c0000-0000-4000-8000-000000000071" type="map-to-vjoy">
+            <property type="int">
+                <name>vjoy-device-id</name>
+                <value>1</value>
+            </property>
+            <property type="int">
+                <name>vjoy-input-id</name>
+                <value>1</value>
+            </property>
+            <property type="input_type">
+                <name>vjoy-input-type</name>
+                <value>button</value>
+            </property>
+            <property type="bool">
+                <name>button-inverted</name>
+                <value>false</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Direct</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000072" type="map-to-vjoy">
+            <property type="int">
+                <name>vjoy-device-id</name>
+                <value>1</value>
+            </property>
+            <property type="int">
+                <name>vjoy-input-id</name>
+                <value>2</value>
+            </property>
+            <property type="input_type">
+                <name>vjoy-input-type</name>
+                <value>button</value>
+            </property>
+            <property type="bool">
+                <name>button-inverted</name>
+                <value>false</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Nested</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000073" type="map-to-vjoy">
+            <property type="int">
+                <name>vjoy-device-id</name>
+                <value>1</value>
+            </property>
+            <property type="int">
+                <name>vjoy-input-id</name>
+                <value>3</value>
+            </property>
+            <property type="input_type">
+                <name>vjoy-input-type</name>
+                <value>button</value>
+            </property>
+            <property type="bool">
+                <name>button-inverted</name>
+                <value>false</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Shared</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000074" type="map-to-vjoy">
+            <property type="int">
+                <name>vjoy-device-id</name>
+                <value>1</value>
+            </property>
+            <property type="int">
+                <name>vjoy-input-id</name>
+                <value>4</value>
+            </property>
+            <property type="input_type">
+                <name>vjoy-input-type</name>
+                <value>button</value>
+            </property>
+            <property type="bool">
+                <name>button-inverted</name>
+                <value>false</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Unbound</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000075" type="chain">
+            <chain-0>
+                <action-id>5a1c0000-0000-4000-8000-000000000072</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000073</action-id>
+            </chain-0>
+            <property type="float">
+                <name>timeout</name>
+                <value>0.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Bound chain</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000076" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Not a vJoy mapping</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000077" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000071</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000075</action-id>
+                <action-id>5a1c0000-0000-4000-8000-000000000076</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>First binding</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000078" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000073</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Second binding</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+    </library>
+</profile>
