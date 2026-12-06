@@ -335,11 +335,16 @@ class MapToVjoyData(AbstractActionData):
         super().__init__(behavior_type)
 
         # Select an initially valid vJoy input
-        device = device_initialization.output_vjoy_devices()[0]
-        vjoy_id = device.vjoy_id
-        input_id = 1
-        if behavior_type == InputType.JoystickAxis:
-            input_id = device.axis_map[0].axis_index
+        devices = device_initialization.output_vjoy_devices()
+        choice = util.first_available_input(devices, [behavior_type])
+        if choice is not None:
+            device, _, input_id = choice
+            vjoy_id = device.vjoy_id
+        else:
+            # No suitable output, e.g. while loading a profile without vJoy
+            # installed; the actual values come from the profile.
+            vjoy_id = devices[0].vjoy_id if devices else 1
+            input_id = 1
 
         # Model variables
         self.vjoy_device_id = vjoy_id
