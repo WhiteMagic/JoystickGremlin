@@ -9,6 +9,7 @@ import os
 import sys
 import uuid
 from pathlib import Path
+from xml.etree import ElementTree
 
 from PySide6 import QtCore
 
@@ -56,6 +57,25 @@ class InputSelection:
 
     identifier: InputIdentifier
     index: int
+
+
+def _is_legacy_profile(path: Path) -> bool:
+    """Returns whether the given file is an R13 profile.
+
+    Args:
+        path: file path of the profile to check
+
+    Returns:
+        True if the file is an R13 profile, False otherwise
+    """
+    from gremlin import profile_converter
+
+    try:
+        version = profile_converter.profile_version(path)
+    except (OSError, ElementTree.ParseError):
+        # Loading reports missing or broken files.
+        return False
+    return version == profile_converter.LEGACY_VERSION
 
 
 @ta.QmlElement
@@ -205,6 +225,7 @@ class Backend(QtCore.QObject):
     propertyChanged = QtCore.Signal()
     uiChanged = QtCore.Signal()
     quitRequested = QtCore.Signal()
+    legacyProfileDetected = QtCore.Signal(str)
 
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
@@ -379,16 +400,15 @@ class Backend(QtCore.QObject):
         """Ensures the given profile is loaded and active.
 
         These loads do not end up in the recent profiles list, as they were not loaded
-        manually.
+        manually. R13 profiles are converted without asking.
 
         Args:
             profile_path: file path of the profile to load
         """
         local_path = to_local_path(profile_path)
-        if self.profile.fpath is None or Path(self.profile.fpath) != local_path:
+        if not self._is_loaded_profile(local_path):
             self.activate_gremlin(False)
-            self._load_profile(str(local_path))
-            self._notify_profile_loaded()
+            self._load_profile_path(local_path, ask_to_convert=False, record_use=False)
         if not self.gremlinActive:
             self.activate_gremlin(True)
 
@@ -557,13 +577,36 @@ class Backend(QtCore.QObject):
     def loadProfile(self, fpath: str) -> None:
         """Loads a profile from the specified path.
 
+        Loading an R13 profile asks the user, via legacyProfileDetected,
+        whether to convert it, unless an up to date conversion exists.
+
         Args:
             fpath: File path to the profile file to load
         """
-        local_path = to_local_path(fpath)
-        if self._load_profile(str(local_path)):
-            self._record_profile_use(local_path)
-        self._notify_profile_loaded()
+        self._load_profile_path(
+            to_local_path(fpath), ask_to_convert=True, record_use=True
+        )
+
+    def load_profile_unattended(self, fpath: str) -> None:
+        """Loads a profile, converting R13 profiles without asking.
+
+        Args:
+            fpath: File path to the profile file to load
+        """
+        self._load_profile_path(
+            to_local_path(fpath), ask_to_convert=False, record_use=True
+        )
+
+    @QtCore.Slot(str)
+    def convertLegacyProfile(self, fpath: str) -> None:
+        """Converts an R13 profile to an R16 one and loads the result.
+
+        Args:
+            fpath: File path to the R13 profile
+        """
+        converted = self._convert_legacy_profile(to_local_path(fpath))
+        if converted is not None:
+            self._load_profile_path(converted, ask_to_convert=False, record_use=True)
 
     def _notify_profile_loaded(self) -> None:
         """Updates the system after a load attempt replaced the current profile."""
@@ -576,10 +619,12 @@ class Backend(QtCore.QObject):
     def loadProfileAndActivate(self, fpath: str) -> None:
         """Loads a profile from the specified path and ensures it is active.
 
+        R13 profiles are converted without asking.
+
         Args:
             fpath: File path to the profile file to load
         """
-        self.loadProfile(fpath)
+        self.load_profile_unattended(fpath)
         self.activate_gremlin(False)
         self.activate_gremlin(True)
 
@@ -631,6 +676,94 @@ class Backend(QtCore.QObject):
             ),
         )
         self.recentProfilesChanged.emit()
+
+    def _is_loaded_profile(self, path: Path) -> bool:
+        """Returns whether the given profile, or its conversion, is loaded.
+
+        Args:
+            path: file path of the profile to check
+
+        Returns:
+            True if the profile is the currently loaded one, False otherwise
+        """
+        from gremlin import profile_converter
+
+        if self.profile.fpath is None:
+            return False
+        loaded = Path(self.profile.fpath)
+        return loaded in (path, profile_converter.converted_path(path))
+
+    def _load_profile_path(
+        self, path: Path, ask_to_convert: bool, record_use: bool
+    ) -> None:
+        """Loads the given profile, handling R13 profiles.
+
+        Args:
+            path: file path of the profile to load
+            ask_to_convert: if True an R13 profile is only converted once the
+                user agrees, otherwise it is converted right away
+            record_use: if True a successful load is added to the recent profiles
+        """
+        # Imported here as the converter pulls in all action plugins.
+        from gremlin import profile_converter
+
+        if _is_legacy_profile(path):
+            converted = profile_converter.converted_path(path)
+            if converted.is_file() and (
+                converted.stat().st_mtime >= path.stat().st_mtime
+            ):
+                path = converted
+            elif ask_to_convert:
+                self.legacyProfileDetected.emit(str(path))
+                return
+            else:
+                new_path = self._convert_legacy_profile(path)
+                if new_path is None:
+                    return
+                path = new_path
+
+        if self._load_profile(str(path)) and record_use:
+            self._record_profile_use(path)
+        self._notify_profile_loaded()
+
+    def _convert_legacy_profile(self, path: Path) -> Path | None:
+        """Converts an R13 profile, saving the result next to it.
+
+        The user is told where the converted profile was saved.
+
+        Args:
+            path: file path of the R13 profile
+
+        Returns:
+            File path of the converted profile, None if conversion failed
+        """
+        from gremlin import profile_converter
+
+        self.activate_gremlin(False)
+        dst = profile_converter.converted_path(path)
+        report_file = profile_converter.report_path(dst)
+        try:
+            report = profile_converter.convert_file(path, dst)
+            report.write(report_file)
+        except Exception as e:
+            # Conversion resets global state the current profile relies on.
+            logging.getLogger("system").exception(f"Failed to convert {path}")
+            self.newProfile()
+            display_error(f"Failed to convert the R13 profile {path}.", str(e))
+            return None
+
+        message = (
+            f"The R13 profile\n\n{path}\n\nwas converted and saved as\n\n{dst}\n\n"
+            "The original profile was not modified, the converted one is loaded."
+        )
+        if len(report) > 0:
+            message += (
+                f"\n\n{len(report)} item(s) could not be converted exactly, "
+                f"see\n\n{report_file}\n\nfor details."
+            )
+        logging.getLogger("system").info(message)
+        signal.showNotification.emit("Profile converted", message)
+        return dst
 
     def _load_profile(self, fpath: str) -> bool:
         """Attempts to load the profile at the provided path.
