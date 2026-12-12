@@ -9,11 +9,22 @@ from pathlib import Path
 import pytest
 
 import gremlin.ui.backend
-from gremlin import mode_manager
+import joystick_gremlin
+from gremlin import mode_manager, profile_converter
 from gremlin.signal import signal
 from test.action_interaction.conftest import JoystickGremlinBot
 
 _R13_PROFILE = Path(__file__).parents[1] / "unit" / "xml" / "R13-profile.xml"
+
+
+@pytest.fixture(autouse=True)
+def _no_conversion_dialogs(
+    jgbot: JoystickGremlinBot, qapp: joystick_gremlin.JoystickGremlinApp
+) -> Iterator[None]:
+    """Keeps the modal conversion dialogs from opening during the tests."""
+    qapp.main_window.setProperty("showDialogs", False)
+    yield
+    qapp.main_window.setProperty("showDialogs", True)
 
 
 @pytest.fixture
@@ -40,7 +51,7 @@ def test_load_asks_before_converting(
     jgbot: JoystickGremlinBot, r13_profile: Path
 ) -> None:
     backend = gremlin.ui.backend.Backend()
-    converted = r13_profile.with_name("R13-profile-R16.xml")
+    converted = profile_converter.converted_path(r13_profile)
 
     with jgbot.qtbot.waitSignal(backend.legacyProfileDetected) as blocker:
         backend.loadProfile(str(r13_profile))
@@ -52,7 +63,9 @@ def test_load_asks_before_converting(
         backend.convertLegacyProfile(str(r13_profile))
     _assert_conversion_notification(blocker.args, r13_profile, converted)
     assert converted.is_file()
-    assert r13_profile.with_name("R13-profile-R16.report.txt").is_file()
+    assert profile_converter.report_path(
+        profile_converter.converted_path(r13_profile)
+    ).is_file()
     assert r13_profile.read_bytes() == original
     assert Path(backend.profile.fpath) == converted
     assert backend.profile.modes.mode_exists("BSB")
@@ -66,7 +79,7 @@ def test_load_asks_before_converting(
 def test_unattended_load_converts(jgbot: JoystickGremlinBot, r13_profile: Path) -> None:
     backend = gremlin.ui.backend.Backend()
 
-    converted = r13_profile.with_name("R13-profile-R16.xml")
+    converted = profile_converter.converted_path(r13_profile)
 
     with (
         jgbot.qtbot.assertNotEmitted(backend.legacyProfileDetected),

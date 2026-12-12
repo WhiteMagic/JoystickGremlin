@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Converts a Joystick Gremlin R13 profile (version 9) to the current R16 format.
+"""Converts a Joystick Gremlin R13 profile (version 9) to the current format.
 
-The profile is rebuilt using R16's own classes and written by Profile.to_xml(),
-so the output is always in exactly the shape R16 itself would save.
+The converter writes a profile in the R14 format (profile version 14) as plain
+XML and lets profile_migration bring it up to the current version. It does not
+use any action or profile class, so changes to those cannot break it, a new
+profile version only needs a migration step.
 
 R13 shape: mappings live inside each device/mode, a control holds one or more
 <container>, each with one or more <action-set>:
@@ -18,15 +20,18 @@ R13 shape: mappings live inside each device/mode, a control holds one or more
                 </container>
             </button>
 
-R16 shape: one flat <input> per (device, mode, input) whose <root-action>
-entries point at "root" actions in a shared <library>; each root is one action
-sequence and lists its child actions by id, containers (tempo, chain, ...) list
-theirs in named sub-lists. Modes are a single global tree:
+R14 shape: one flat <input> per (device, mode, input) whose
+<action-configuration> entries point at "root" actions in a shared <library>;
+each root is one action sequence and lists its child actions by id, containers
+(tempo, chain, ...) list theirs in named sub-lists. Modes are a single global
+tree:
 
     <inputs><input>
         <device-id>0010ffd0-...</device-id><input-type>button</input-type>
         <mode>BSB</mode><input-id>7</input-id>
-        <root-action>{uuid}</root-action>
+        <action-configuration>
+            <root-action>{uuid}</root-action><behavior>button</behavior>
+        </action-configuration>
     </input></inputs>
     <library><action id="{uuid}" type="root">...</action>...</library>
     <modes><mode>BSB</mode><mode parent="BSB">AA</mode></modes>
@@ -35,90 +40,103 @@ Mapping of R13 constructs:
 
     container basic / tempo / smart_toggle / hat_buttons / chain
                                 -> one action sequence each; non-basic containers
-                                   become the matching R16 container action
+                                   become the matching container action
     remap                       -> map-to-vjoy
     switch-mode / temporary-mode-switch / previous-mode / cycle-modes
                                 -> change-mode (Switch / Temporary / Previous / Cycle)
     macro, map-to-keyboard, map-to-mouse, response-curve, play-sound,
     text-to-speech, load-profile, pause / resume / toggle-pause
-                                -> the R16 action of the same name
+                                -> the action of the same name
     activation-condition        -> "action" pressed/released becomes the
                                    action's activation mode; joystick / vjoy /
                                    keyboard conditions wrap the action in a
                                    condition action
-    virtual-button              -> virtual button action under the root, holding
-                                   the sequence's actions
-    control description         -> description action at the top of the root
+    virtual-button              -> virtual button of the action configuration
+    control description         -> description action at the top of the sequence
     noop-only container         -> empty action sequence (still overrides
                                    inheritance)
 
 R13 runs response curves before everything else in an action-set regardless
-of where they appear; R16 runs a sequence in order, so curves are moved to the
+of where they appear; a sequence runs in order, so curves are moved to the
 front. Anything that cannot be converted is listed in the report rather than
 dropped silently.
+
+Text to speech did not exist in R14, its action is written in the current
+format.
 """
 
 from __future__ import annotations
 
 import collections
-import contextlib
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from xml.dom import minidom
 from xml.etree import ElementTree
 
-import gremlin.ui.backend  # noqa: F401  (resolves action plugin import cycles)
-from action_plugins.chain import ChainData
-from action_plugins.change_mode import ChangeModeData, ChangeType
-from action_plugins.condition import ConditionData
-from action_plugins.condition import comparator as cmp
-from action_plugins.condition import condition as cond
-from action_plugins.description import DescriptionData
-from action_plugins.hat_buttons import HatButtonsData
-from action_plugins.load_profile import LoadProfileData
-from action_plugins.macro import MacroData, MacroRepeatModes
-from action_plugins.map_to_keyboard import MapToKeyboardData
-from action_plugins.map_to_mouse import MapToMouseData, MapToMouseMode
-from action_plugins.map_to_vjoy import MapToVjoyData
-from action_plugins.pause_resume import PauseResumeData, PauseResumeType
-from action_plugins.play_sound import PlaySoundData
-from action_plugins.response_curve import ResponseCurveData
-from action_plugins.root import RootData
-from action_plugins.smart_toggle import SmartToggleData
-from action_plugins.tempo import TempoData
-from action_plugins.text_to_speech import TextToSpeechData
-from action_plugins.virtual_button import VirtualButtonData
-from gremlin import (
-    error,
-    keyboard,
-    macro,
-    profile,
-    shared_state,
-    spline,
-)
-from gremlin.base_classes import AbstractActionData
-from gremlin.types import (
-    ActionActivationMode,
-    AxisButtonDirection,
-    AxisMode,
-    DataInsertionMode,
-    HatDirection,
-    InputType,
-    LogicalOperator,
-    MouseButton,
-)
+from gremlin import error, profile_migration, util
 
 LEGACY_VERSION = 9
+OUTPUT_VERSION = 14
 CONTROL_KINDS = ("axis", "button", "hat", "key")
 
-_KIND_TO_TYPE = {
-    "axis": InputType.JoystickAxis,
-    "button": InputType.JoystickButton,
-    "hat": InputType.JoystickHat,
-    "key": InputType.Keyboard,
+# Names used by the R14 format.
+_HAT_DIRECTIONS = (
+    "center",
+    "north",
+    "north-east",
+    "east",
+    "south-east",
+    "south",
+    "south-west",
+    "west",
+    "north-west",
+)
+_HAT_VALUES = {
+    (0, 0): "center",
+    (0, 1): "north",
+    (1, 1): "north-east",
+    (1, 0): "east",
+    (1, -1): "south-east",
+    (0, -1): "south",
+    (-1, -1): "south-west",
+    (-1, 0): "west",
+    (-1, 1): "north-west",
 }
-_TYPE_TO_KIND = {v: k for k, v in _KIND_TO_TYPE.items()}
+_AXIS_BUTTON_DIRECTIONS = ("anywhere", "below", "above")
+_MOUSE_BUTTONS = {
+    1: "Left",
+    2: "Right",
+    3: "Middle",
+    4: "Forward",
+    5: "Back",
+    10: "Wheel Up",
+    11: "Wheel Down",
+}
+_MACRO_REPEAT_MODES = {
+    "single": "Single",
+    "count": "Count",
+    "toggle": "Toggle",
+    "hold": "Hold",
+}
+_HAT_BUTTON_NAMES = {
+    4: ["North", "East", "South", "West", "Center"],
+    8: [
+        "North",
+        "North-East",
+        "East",
+        "South-East",
+        "South",
+        "South-West",
+        "West",
+        "North-West",
+        "Center",
+    ],
+}
+_DEFAULT_START_MODE = "Use Heuristic"
+_DEFAULT_MACRO_DELAY = 0.05
+_TTS_DEFAULT_QUEUE_MODE = "queue-back"
 
 
 def profile_version(fpath: Path) -> int:
@@ -137,9 +155,14 @@ def profile_version(fpath: Path) -> int:
     return 0
 
 
+def app_release() -> int:
+    """Returns the release of the running application, e.g. 16 for 16.2.0."""
+    return util.parse_version(util.get_code_version())[0]
+
+
 def converted_path(src: Path) -> Path:
     """Returns the path a converted copy of the given R13 profile is saved to."""
-    return src.with_name(f"{src.stem}-R16{src.suffix}")
+    return src.with_name(f"{src.stem}-R{app_release()}{src.suffix}")
 
 
 def report_path(dst: Path) -> Path:
@@ -148,11 +171,11 @@ def report_path(dst: Path) -> Path:
 
 
 def convert_file(src: Path, dst: Path, block_uninherited: bool = True) -> Report:
-    """Converts an R13 profile into an R16 one.
+    """Converts an R13 profile into one of the current version.
 
     Args:
         src: R13 profile to convert
-        dst: path to write the R16 profile to
+        dst: path to write the converted profile to
         block_uninherited: add empty action sequences where R13's per-device
             inheritance did not inherit but the global mode tree would
 
@@ -167,25 +190,15 @@ def convert_file(src: Path, dst: Path, block_uninherited: bool = True) -> Report
         )
 
     report = Report()
-    new_profile = Converter(src_root, report).convert(block_uninherited)
-    with _current_profile(new_profile):
-        new_profile.to_xml(dst)
+    root = Converter(src_root, report).convert(block_uninherited)
+    # The converted file is not a user's profile to back up.
+    profile_migration.migrate_profile(root, dst, backup=False)
+
+    ugly_xml = ElementTree.tostring(root, encoding="utf-8")
+    dom_xml = minidom.parseString(ugly_xml)
+    with open(dst, "w", encoding="utf-8-sig") as out:
+        out.write(dom_xml.toprettyxml(indent="    "))
     return report
-
-
-@contextlib.contextmanager
-def _current_profile(target: profile.Profile) -> Iterator[None]:
-    """Temporarily makes the given profile the current one.
-
-    Some actions look at the current profile when they are created, this
-    keeps that from touching the profile loaded in the UI.
-    """
-    previous = shared_state.current_profile
-    shared_state.current_profile = target
-    try:
-        yield
-    finally:
-        shared_state.current_profile = previous
 
 
 def guid(text: str) -> uuid.UUID:
@@ -194,6 +207,72 @@ def guid(text: str) -> uuid.UUID:
 
 def as_bool(text: str | None) -> bool:
     return str(text).lower() == "true"
+
+
+def hat_name(text: str) -> str:
+    """Returns the R14 name of a hat direction given by name or as "(x, y)"."""
+    name = text.strip().lower()
+    if name in _HAT_DIRECTIONS:
+        return name
+    try:
+        x, y = (int(v) for v in name.strip("()").split(","))
+        return _HAT_VALUES[x, y]
+    except (ValueError, KeyError):
+        raise error.ProfileError(f"Invalid hat direction '{text}'") from None
+
+
+# -- XML building blocks of the R14 format ----------------------------------
+
+
+def _text_element(name: str, text: str) -> ElementTree.Element:
+    elem = ElementTree.Element(name)
+    elem.text = text
+    return elem
+
+
+def _prop(name: str, value: object, type_name: str) -> ElementTree.Element:
+    node = ElementTree.Element("property", {"type": type_name})
+    node.append(_text_element("name", name))
+    node.append(_text_element("value", str(value)))
+    return node
+
+
+def _str(name: str, value: str) -> ElementTree.Element:
+    return _prop(name, value, "string")
+
+
+def _int(name: str, value: int) -> ElementTree.Element:
+    return _prop(name, int(value), "int")
+
+
+def _float(name: str, value: float) -> ElementTree.Element:
+    return _prop(name, float(value), "float")
+
+
+def _bool(name: str, value: bool) -> ElementTree.Element:
+    return _prop(name, bool(value), "bool")
+
+
+def _hat(name: str, value: str) -> ElementTree.Element:
+    return _prop(name, hat_name(value), "hat_direction")
+
+
+def _kind(name: str, kind: str) -> ElementTree.Element:
+    return _prop(name, kind, "input_type")
+
+
+def _node(name: str, *children: ElementTree.Element) -> ElementTree.Element:
+    node = ElementTree.Element(name)
+    node.extend(children)
+    return node
+
+
+def _ids(name: str, ids: list[uuid.UUID]) -> ElementTree.Element:
+    return _node(name, *(_text_element("action-id", str(i)) for i in ids))
+
+
+def _axis_mode(step: ElementTree.Element) -> str:
+    return "relative" if step.get("axis-type") == "relative" else "absolute"
 
 
 @dataclass
@@ -230,104 +309,94 @@ class Ctx:
 
 
 @dataclass
-class AxisButtonSpec:
-    """Settings of a virtual button on an axis."""
-
-    lower_limit: float
-    upper_limit: float
-    direction: AxisButtonDirection
-
-
-@dataclass
-class HatButtonSpec:
-    """Settings of a virtual button on a hat."""
-
-    directions: list[HatDirection]
-
-
-type VirtualButtonSpec = AxisButtonSpec | HatButtonSpec
-
-
-@dataclass
 class Sequence:
-    """An action sequence under construction.
+    """An action sequence under construction."""
 
-    Actions are added to target, which is the root itself or, for virtual
-    buttons, the virtual button action directly below the root.
-    """
-
-    root: RootData
-    target: RootData | VirtualButtonData
+    children: list[uuid.UUID] = field(default_factory=list)
+    virtual_button: ElementTree.Element | None = None
 
 
-def _input_id(ctrl: ElementTree.Element) -> int | tuple[int, bool]:
+def _input_id(ctrl: ElementTree.Element) -> int:
+    """Returns the id of an input as stored in the R14 <input-id> element."""
     if ctrl.tag == "key":
-        return (int(ctrl.get("id", "0")), as_bool(ctrl.get("extended")))
+        scan_code = int(ctrl.get("id", "0"))
+        return (int(as_bool(ctrl.get("extended"))) << 8) | scan_code
     return int(ctrl.get("id", "0"))
 
 
 class Converter:
-    """Builds an R16 profile from the root element of an R13 profile."""
+    """Builds the R14 profile XML from the root element of an R13 profile."""
 
     def __init__(self, src: ElementTree.Element, report: Report) -> None:
         self.src = src
         self.report = report
-        self.profile = profile.Profile()
-        self.library = self.profile.library
+        self.library = ElementTree.Element("library")
+        self.actions: dict[uuid.UUID, ElementTree.Element] = {}
+        self.items: dict[tuple[uuid.UUID, str, str, int], ElementTree.Element] = {}
 
-    # -- action factory -----------------------------------------------------
+    # -- XML factories ------------------------------------------------------
 
-    def new[T: AbstractActionData](self, cls: type[T], behavior: InputType) -> T:
-        """Create an action the way PluginManager.create_instance does."""
-        action = cls(behavior)
-        action.action_label = cls.name
-        self.library.add_action(action)
-        self.report.counts[cls.tag] += 1
-        return action
-
-    def new_sequence(
+    def new_action(
         self,
-        item: profile.InputItem,
-        virtual_button: VirtualButtonSpec | None = None,
-    ) -> Sequence:
-        """Add an action sequence to the item, the shape profile_migration
-        gives virtual buttons."""
-        assert item.input_type is not None
-        root = self.new(RootData, item.input_type)
-        item.action_sequences.append(root)
-        if virtual_button is None:
-            return Sequence(root, root)
+        tag: str,
+        label: str,
+        activation: str,
+        *content: ElementTree.Element,
+    ) -> uuid.UUID:
+        """Adds an action to the library.
 
-        vb = self.new(VirtualButtonData, item.input_type)
-        if isinstance(virtual_button, AxisButtonSpec):
-            vb.lower_limit = virtual_button.lower_limit
-            vb.upper_limit = virtual_button.upper_limit
-            vb.direction = virtual_button.direction
-        else:
-            vb.hat_directions = list(virtual_button.directions)
-        root.insert_action(vb, "children")
-        return Sequence(root, vb)
+        Args:
+            tag: type of the action
+            label: label the UI gives a freshly created action of this type
+            activation: activation mode a freshly created action of this type has
+            content: type specific child nodes, the shared ones are appended
+        """
+        action_id = uuid.uuid4()
+        node = ElementTree.Element("action", {"id": str(action_id), "type": tag})
+        node.extend(content)
+        node.append(_str("action-label", label))
+        node.append(_prop("activation-mode", activation, "activation-mode"))
+        self.library.append(node)
+        self.actions[action_id] = node
+        self.report.counts[tag] += 1
+        return action_id
+
+    def set_activation(self, action_id: uuid.UUID, activation: str) -> None:
+        for prop in self.actions[action_id].findall("property"):
+            if prop.findtext("name") == "activation-mode":
+                value = prop.find("value")
+                assert value is not None
+                value.text = activation
 
     def input_item(
-        self,
-        dev_id: uuid.UUID,
-        input_type: InputType,
-        input_id: int | tuple[int, bool],
-        mode: str,
-    ) -> profile.InputItem:
-        item = self.profile.get_input_item(
-            dev_id, input_type, input_id, mode, create_if_missing=True
-        )
-        assert item is not None
-        return item
+        self, dev_id: uuid.UUID, kind: str, input_id: int, mode: str
+    ) -> ElementTree.Element:
+        key = (dev_id, mode, kind, input_id)
+        if key not in self.items:
+            self.items[key] = _node(
+                "input",
+                _text_element("device-id", str(dev_id)),
+                _text_element("input-type", kind),
+                _text_element("mode", mode),
+                _text_element("input-id", str(input_id)),
+            )
+        return self.items[key]
 
-    @staticmethod
-    def add_child(
-        seq: Sequence,
-        action: AbstractActionData,
-        mode: DataInsertionMode = DataInsertionMode.Append,
-    ) -> None:
-        seq.target.insert_action(action, "children", mode)
+    def add_sequence(self, item: ElementTree.Element, kind: str, seq: Sequence) -> None:
+        """Adds the sequence to the item, with its root action."""
+        root_id = self.new_action(
+            "root", "Root", "disallowed", _ids("actions", seq.children)
+        )
+        config = _node(
+            "action-configuration",
+            _text_element("root-action", str(root_id)),
+            _text_element(
+                "behavior", "button" if seq.virtual_button is not None else kind
+            ),
+        )
+        if seq.virtual_button is not None:
+            config.append(seq.virtual_button)
+        item.append(config)
 
     # -- modes / settings / devices -----------------------------------------
 
@@ -349,33 +418,54 @@ class Converter:
             for name in order
         }
 
-    def setup_modes(self, tree: dict[str, str | None]) -> None:
-        modes = self.profile.modes
-        for name in tree:
-            if not modes.mode_exists(name):
-                modes.add_mode(name)
+    def modes_node(self, tree: dict[str, str | None]) -> ElementTree.Element:
+        parents: dict[str, str | None] = {}
         for name, parent in tree.items():
-            if parent:
-                modes.set_parent(name, parent)
-        if "Default" not in tree and modes.mode_exists("Default"):
-            modes.delete_mode("Default")
+            if parent and parent not in tree:
+                self.report.add(name, f"inherits from unknown mode '{parent}'")
+                parent = None
+            parents[name] = parent
 
-    def setup_settings(self) -> None:
-        s = self.src.find("settings")
-        if s is None:
-            return
-        if startup_mode := s.findtext("startup-mode"):
-            self.profile.settings.startup_mode = startup_mode
-        if default_delay := s.findtext("default-delay"):
-            self.profile.settings.macro_default_delay = float(default_delay)
+        # Parents come before their children.
+        node = ElementTree.Element("modes")
 
-    def setup_devices(self) -> None:
+        def add(parent: str | None) -> None:
+            for name, mode_parent in parents.items():
+                if mode_parent != parent:
+                    continue
+                mode = _text_element("mode", name)
+                if parent:
+                    mode.set("parent", parent)
+                node.append(mode)
+                add(name)
+
+        add(None)
+        return node
+
+    def settings_node(self) -> ElementTree.Element:
+        startup_mode = _DEFAULT_START_MODE
+        macro_delay = _DEFAULT_MACRO_DELAY
+        if (s := self.src.find("settings")) is not None:
+            startup_mode = s.findtext("startup-mode") or startup_mode
+            if default_delay := s.findtext("default-delay"):
+                macro_delay = float(default_delay)
+        return _node(
+            "settings",
+            _text_element("startup-mode", startup_mode),
+            _text_element("macro-default-delay", str(macro_delay)),
+        )
+
+    def devices_node(self) -> ElementTree.Element:
+        node = ElementTree.Element("devices")
         for dev in self._devices():
-            dev_id = guid(dev.get("device-guid", ""))
-            name = dev.get("name", "").strip()
-            self.profile.device_database.devices[dev_id] = profile.DeviceInfo(
-                dev_id, name
+            node.append(
+                _node(
+                    "device",
+                    _text_element("device-id", str(guid(dev.get("device-guid", "")))),
+                    _text_element("device-name", dev.get("name", "").strip()),
+                )
             )
+        return node
 
     def _devices(self) -> list[ElementTree.Element]:
         devices = self.src.find("devices")
@@ -383,16 +473,8 @@ class Converter:
 
     # -- main loop ----------------------------------------------------------
 
-    def convert(self, block_uninherited: bool) -> profile.Profile:
-        with _current_profile(self.profile):
-            self._convert(block_uninherited)
-        return self.profile
-
-    def _convert(self, block_uninherited: bool) -> None:
+    def convert(self, block_uninherited: bool) -> ElementTree.Element:
         tree = self.mode_tree()
-        self.setup_modes(tree)
-        self.setup_settings()
-        self.setup_devices()
 
         for dev in self._devices():
             dev_id = guid(dev.get("device-guid", ""))
@@ -413,8 +495,8 @@ class Converter:
                     self.convert_control(dev_id, ctrl, ctx)
             self.check_inheritance(dev, dev_id, dev_name, tree, block_uninherited)
 
-        # vJoy-as-input mappings; R16 configures those differently, so only
-        # list them.
+        # vJoy-as-input mappings; the current format configures those
+        # differently, so only list them.
         vjoy_devices = self.src.find("vjoy-devices")
         for dev in vjoy_devices if vjoy_devices is not None else []:
             for m in dev.findall("mode"):
@@ -434,28 +516,43 @@ class Converter:
                         f"vJoy-as-input mapping not converted: {', '.join(tags)}",
                     )
 
+        root = ElementTree.Element("profile", {"version": str(OUTPUT_VERSION)})
+        inputs = ElementTree.SubElement(root, "inputs")
+        inputs.extend(
+            item
+            for item in self.items.values()
+            if item.find("action-configuration") is not None
+        )
+        root.append(self.settings_node())
+        root.append(ElementTree.Element("logical-device"))
+        root.append(self.library)
+        root.append(self.modes_node(tree))
+        root.append(self.devices_node())
+        return root
+
     def convert_control(
         self, dev_id: uuid.UUID, ctrl: ElementTree.Element, ctx: Ctx
     ) -> None:
-        input_type = _KIND_TO_TYPE[ctrl.tag]
-        item = self.input_item(dev_id, input_type, _input_id(ctrl), ctx.mode)
+        item = self.input_item(dev_id, ctrl.tag, _input_id(ctrl), ctx.mode)
         first = True
         for container in ctrl.findall("container"):
-            seq = self.convert_container(item, input_type, container, ctx)
+            seq = self.convert_container(container, ctx)
             if seq is not None and first and ctx.description:
-                desc = self.new(DescriptionData, input_type)
-                desc.description = ctx.description
-                seq.root.insert_action(desc, "children", DataInsertionMode.Prepend)
+                desc = self.new_action(
+                    "description",
+                    "Description",
+                    "disallowed",
+                    _str("description", ctx.description),
+                )
+                seq.children.insert(0, desc)
+            if seq is not None:
+                self.add_sequence(item, ctrl.tag, seq)
             first = first and seq is None
 
     # -- containers ---------------------------------------------------------
 
     def convert_container(
-        self,
-        item: profile.InputItem,
-        input_type: InputType,
-        container: ElementTree.Element,
-        ctx: Ctx,
+        self, container: ElementTree.Element, ctx: Ctx
     ) -> Sequence | None:
         ctype = container.get("type", "basic")
         sets = container.findall("action-set")
@@ -464,94 +561,114 @@ class Converter:
                 str(ctx), f"container-level activation-condition on '{ctype}' ignored"
             )
 
-        behavior = input_type
-        virtual_button: VirtualButtonSpec | None = None
-        vb = container.find("virtual-button")
-        if vb is not None and input_type == InputType.JoystickAxis:
-            lo, hi = sorted(
-                (float(vb.get("lower-limit", "-1")), float(vb.get("upper-limit", "1")))
-            )
-            virtual_button = AxisButtonSpec(
-                lo,
-                hi,
-                {
-                    "anywhere": AxisButtonDirection.Anywhere,
-                    "below": AxisButtonDirection.Below,
-                    "above": AxisButtonDirection.Above,
-                }.get(vb.get("direction", "anywhere"), AxisButtonDirection.Anywhere),
-            )
-            behavior = InputType.JoystickButton
-        elif vb is not None and input_type == InputType.JoystickHat:
-            dirs = [
-                HatDirection.to_enum(d.get("direction") or d.text or "") for d in vb
-            ]
-            # Drop repeated directions, keeping their order.
-            virtual_button = HatButtonSpec(list(dict.fromkeys(dirs)))
-            behavior = InputType.JoystickButton
+        seq = Sequence(virtual_button=self.virtual_button(container, ctx))
 
         def first_set(index: int) -> ElementTree.Element | None:
             return sets[index] if len(sets) > index else None
 
         if ctype == "basic":
-            actions = self.convert_set(first_set(0), behavior, ctx)
+            actions = self.convert_set(first_set(0), ctx)
             only_noop = sets and all(a.tag == "noop" for s in sets for a in s)
             if not actions and not only_noop:
                 return None
-            seq = self.new_sequence(item, virtual_button)
-            for a in actions:
-                self.add_child(seq, a)
+            seq.children = actions
             return seq
 
         if ctype == "tempo":
-            tempo = self.new(TempoData, behavior)
-            tempo.short_actions = self.convert_set(first_set(0), behavior, ctx)
-            tempo.long_actions = self.convert_set(first_set(1), behavior, ctx)
-            tempo.threshold = round(float(container.get("delay", "0.5")), 4)
-            tempo.activate_on = container.get("activate-on", "release")
-            return self.wrap(item, virtual_button, tempo)
+            seq.children = [
+                self.new_action(
+                    "tempo",
+                    "Tempo",
+                    "disallowed",
+                    _ids("short-actions", self.convert_set(first_set(0), ctx)),
+                    _ids("long-actions", self.convert_set(first_set(1), ctx)),
+                    _float("threshold", round(float(container.get("delay", "0.5")), 4)),
+                    _str("activate-on", container.get("activate-on", "release")),
+                )
+            ]
+            return seq
 
         if ctype == "smart_toggle":
-            toggle = self.new(SmartToggleData, behavior)
-            toggle.children = self.convert_set(first_set(0), behavior, ctx)
-            toggle.delay = round(float(container.get("delay", "0.5")), 4)
-            return self.wrap(item, virtual_button, toggle)
+            seq.children = [
+                self.new_action(
+                    "smart-toggle",
+                    "Smart Toggle",
+                    "disallowed",
+                    _ids("actions", self.convert_set(first_set(0), ctx)),
+                    _float("delay", round(float(container.get("delay", "0.5")), 4)),
+                )
+            ]
+            return seq
 
         if ctype == "hat_buttons":
             count = int(container.get("button-count", "4"))
-            hb = self.new(HatButtonsData, input_type)
-            hb.button_count = count
-            names = HatButtonsData.name_list[count]
-            hb.direction = {n: [] for n in names}
+            names = _HAT_BUTTON_NAMES[count]
+            directions = {n: [] for n in names}
             for name, s in zip(names, sets, strict=False):
-                hb.direction[name] = self.convert_set(s, InputType.JoystickButton, ctx)
-            return self.wrap(item, None, hb)
+                directions[name] = self.convert_set(s, ctx)
+            seq.virtual_button = None
+            seq.children = [
+                self.new_action(
+                    "hat-buttons",
+                    "Hat as Buttons",
+                    "disallowed",
+                    _int("button-count", count),
+                    *(_ids(name, ids) for name, ids in directions.items()),
+                )
+            ]
+            return seq
 
         if ctype == "chain":
-            chain = self.new(ChainData, behavior)
-            chain.chain_sequences = [
-                self.convert_set(s, behavior, ctx) for s in sets
-            ] or [[]]
-            chain.timeout = float(container.get("timeout", "0.0"))
-            return self.wrap(item, virtual_button, chain)
+            chains = [self.convert_set(s, ctx) for s in sets] or [[]]
+            seq.children = [
+                self.new_action(
+                    "chain",
+                    "Chain",
+                    "disallowed",
+                    *(_ids(f"chain-{i}", ids) for i, ids in enumerate(chains)),
+                    _float("timeout", float(container.get("timeout", "0.0"))),
+                )
+            ]
+            return seq
 
         self.report.add(str(ctx), f"container type '{ctype}' not supported, skipped")
         return None
 
-    def wrap(
-        self,
-        item: profile.InputItem,
-        virtual_button: VirtualButtonSpec | None,
-        action: AbstractActionData,
-    ) -> Sequence:
-        seq = self.new_sequence(item, virtual_button)
-        self.add_child(seq, action)
-        return seq
+    def virtual_button(
+        self, container: ElementTree.Element, ctx: Ctx
+    ) -> ElementTree.Element | None:
+        """Returns the <virtual-button> node for the container's virtual button."""
+        vb = container.find("virtual-button")
+        if vb is None:
+            return None
+
+        if ctx.kind == "axis":
+            lo, hi = sorted(
+                (float(vb.get("lower-limit", "-1")), float(vb.get("upper-limit", "1")))
+            )
+            direction = vb.get("direction", "anywhere")
+            if direction not in _AXIS_BUTTON_DIRECTIONS:
+                direction = "anywhere"
+            return _node(
+                "virtual-button",
+                _text_element("lower-limit", str(lo)),
+                _text_element("upper-limit", str(hi)),
+                _text_element("axis-button-direction", direction),
+            )
+        if ctx.kind == "hat":
+            names = [hat_name(d.get("direction") or d.text or "") for d in vb]
+            # Drop repeated directions, keeping their order.
+            return _node(
+                "virtual-button",
+                *(_text_element("hat-direction", n) for n in dict.fromkeys(names)),
+            )
+        return None
 
     # -- action sets --------------------------------------------------------
 
     def convert_set(
-        self, aset: ElementTree.Element | None, behavior: InputType, ctx: Ctx
-    ) -> list[AbstractActionData]:
+        self, aset: ElementTree.Element | None, ctx: Ctx
+    ) -> list[uuid.UUID]:
         if aset is None:
             return []
         # R13 applies response curves first regardless of their position.
@@ -560,28 +677,24 @@ class Converter:
         ]
         out = []
         for elem in elems:
-            fn: Callable[..., AbstractActionData | None] | None = getattr(
+            fn: Callable[..., uuid.UUID | None] | None = getattr(
                 self, "a_" + elem.tag.replace("-", "_"), None
             )
             if fn is None:
                 self.report.add(str(ctx), f"action '{elem.tag}' not supported, skipped")
                 continue
-            action = fn(elem, behavior, ctx)
-            if action is None:
+            action_id = fn(elem, ctx)
+            if action_id is None:
                 continue
-            out.append(self.apply_condition(elem, action, behavior, ctx))
+            out.append(self.apply_condition(elem, action_id, ctx))
         return out
 
     def apply_condition(
-        self,
-        elem: ElementTree.Element,
-        action: AbstractActionData,
-        behavior: InputType,
-        ctx: Ctx,
-    ) -> AbstractActionData:
+        self, elem: ElementTree.Element, action_id: uuid.UUID, ctx: Ctx
+    ) -> uuid.UUID:
         ac = elem.find("activation-condition")
         if ac is None or len(ac) == 0:
-            return action
+            return action_id
 
         conds = list(ac)
         action_conds = [c for c in conds if c.get("condition-type") == "action"]
@@ -590,9 +703,9 @@ class Converter:
         if action_conds:
             comps = {c.get("comparison") for c in action_conds}
             if comps == {"pressed"}:
-                action.activation_mode = ActionActivationMode.Press
+                self.set_activation(action_id, "press")
             elif comps == {"released"}:
-                action.activation_mode = ActionActivationMode.Release
+                self.set_activation(action_id, "release")
             else:
                 self.report.add(
                     str(ctx),
@@ -601,290 +714,381 @@ class Converter:
                 )
 
         if not other:
-            return action
+            return action_id
 
-        wrapper = self.new(ConditionData, behavior)
-        wrapper.logical_operator = (
-            LogicalOperator.Any if ac.get("rule") == "any" else LogicalOperator.All
+        built = [self.build_condition(c, ctx) for c in other]
+        return self.new_action(
+            "condition",
+            "Condition",
+            "both",
+            _str("logical-operator", "any" if ac.get("rule") == "any" else "all"),
+            *(node for node in built if node is not None),
+            _ids("true-actions", [action_id]),
+            _ids("false-actions", []),
         )
-        for c in other:
-            built = self.build_condition(c, ctx)
-            if built is not None:
-                wrapper.conditions.append(built)
-        wrapper.true_actions = [action]
-        return wrapper
 
     def build_condition(
         self, c: ElementTree.Element, ctx: Ctx
-    ) -> cond.AbstractCondition | None:
+    ) -> ElementTree.Element | None:
         ctype = c.get("condition-type")
         input_kind = c.get("input", "")
         comparison = c.get("comparison")
 
-        comp: cmp.AbstractComparator | None = None
+        comparator: ElementTree.Element | None = None
         if input_kind == "button" or ctype == "keyboard":
-            comp = cmp.PressedComparator(comparison == "pressed")
+            comparator = _node(
+                "comparator",
+                _str("comparator-type", "pressed"),
+                _bool("is-pressed", comparison == "pressed"),
+            )
         elif input_kind == "axis":
-            comp = cmp.RangeComparator(
-                float(c.get("range-low", -1.0)), float(c.get("range-high", 1.0))
+            lo, hi = sorted(
+                (float(c.get("range-low", -1.0)), float(c.get("range-high", 1.0)))
+            )
+            comparator = _node(
+                "comparator",
+                _str("comparator-type", "range"),
+                _float("lower-limit", lo),
+                _float("upper-limit", hi),
             )
         elif input_kind == "hat":
-            comp = cmp.DirectionComparator([HatDirection.to_enum(comparison or "")])
-        if comp is None:
+            comparator = _node(
+                "comparator",
+                _str("comparator-type", "direction"),
+                _hat("direction", comparison or ""),
+            )
+        if comparator is None:
             self.report.add(
                 str(ctx), f"condition on '{input_kind}' input not converted"
             )
             return None
 
-        obj: cond.AbstractCondition
+        condition = _node("condition")
         if ctype == "joystick":
-            obj = cond.JoystickCondition()
-            obj._states = [
-                cond.JoystickCondition.State(
-                    guid(c.get("device-guid", "")),
-                    _KIND_TO_TYPE[input_kind],
-                    int(c.get("id", "0")),
+            condition.append(_str("condition-type", "joystick"))
+            condition.append(comparator)
+            condition.append(
+                _node(
+                    "input",
+                    _prop("device-guid", guid(c.get("device-guid", "")), "uuid"),
+                    _kind("input-type", input_kind),
+                    _int("input-id", int(c.get("id", "0"))),
                 )
-            ]
+            )
         elif ctype == "vjoy":
-            obj = cond.VJoyCondition()
-            obj._states = [
-                cond.VJoyCondition.State(
-                    int(c.get("vjoy-id", "1")),
-                    _KIND_TO_TYPE[input_kind],
-                    int(c.get("id", "0")),
-                )
-            ]
+            condition.append(_str("condition-type", "vjoy"))
+            condition.append(comparator)
+            condition.extend(
+                [
+                    _int("vjoy-id", int(c.get("vjoy-id", "1"))),
+                    _kind("input-type", input_kind),
+                    _int("input-id", int(c.get("id", "0"))),
+                ]
+            )
         elif ctype == "keyboard":
-            obj = cond.KeyboardCondition()
-            obj._states = [
-                cond.KeyboardCondition.State(
-                    int(c.get("scan-code", "0")), as_bool(c.get("extended"))
+            condition.append(_str("condition-type", "keyboard"))
+            condition.append(comparator)
+            condition.append(
+                _node(
+                    "input",
+                    _int("scan-code", int(c.get("scan-code", "0"))),
+                    _bool("is-extended", as_bool(c.get("extended"))),
                 )
-            ]
+            )
         else:
             self.report.add(str(ctx), f"condition type '{ctype}' not converted")
             return None
-        obj._comparator = comp
-        return obj
+        return condition
 
     # -- individual actions (a_<r13 tag>) -----------------------------------
 
-    def a_noop(self, e: ElementTree.Element, behavior: InputType, ctx: Ctx) -> None:
+    def a_noop(self, e: ElementTree.Element, ctx: Ctx) -> None:
         return None
 
-    def a_remap(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> MapToVjoyData:
-        a = self.new(MapToVjoyData, behavior)
-        a.vjoy_device_id = int(e.get("vjoy", "1"))
+    def a_remap(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        content = [_int("vjoy-device-id", int(e.get("vjoy", "1")))]
         if (axis := e.get("axis")) is not None:
-            a.vjoy_input_type = InputType.JoystickAxis
-            a.vjoy_input_id = int(axis)
-            a.axis_mode = (
-                AxisMode.Relative
-                if e.get("axis-type") == "relative"
-                else AxisMode.Absolute
-            )
-            a.axis_scaling = float(e.get("axis-scaling", "1.0"))
+            content += [
+                _int("vjoy-input-id", int(axis)),
+                _kind("vjoy-input-type", "axis"),
+                _prop("axis-mode", _axis_mode(e), "axis_mode"),
+                _float("axis-scaling", float(e.get("axis-scaling", "1.0"))),
+            ]
         elif (hat := e.get("hat")) is not None:
-            a.vjoy_input_type = InputType.JoystickHat
-            a.vjoy_input_id = int(hat)
+            content += [
+                _int("vjoy-input-id", int(hat)),
+                _kind("vjoy-input-type", "hat"),
+            ]
         else:
-            a.vjoy_input_type = InputType.JoystickButton
-            a.vjoy_input_id = int(e.get("button", "1"))
-        return a
+            content += [
+                _int("vjoy-input-id", int(e.get("button", "1"))),
+                _kind("vjoy-input-type", "button"),
+                _bool("button-inverted", False),
+            ]
+        return self.new_action("map-to-vjoy", "Map to vJoy", "both", *content)
 
-    def _change_mode(
-        self, behavior: InputType, change_type: ChangeType, targets: list[str]
-    ) -> ChangeModeData:
-        a = self.new(ChangeModeData, behavior)
-        a._change_type = change_type
-        a._target_modes = list(targets)
-        return a
-
-    def a_switch_mode(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> ChangeModeData:
-        return self._change_mode(behavior, ChangeType.Switch, [e.get("name", "")])
-
-    def a_temporary_mode_switch(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> ChangeModeData:
-        return self._change_mode(behavior, ChangeType.Temporary, [e.get("name", "")])
-
-    def a_previous_mode(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> ChangeModeData:
-        return self._change_mode(behavior, ChangeType.Previous, [])
-
-    def a_cycle_modes(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> ChangeModeData:
-        return self._change_mode(
-            behavior, ChangeType.Cycle, [m.get("name", "") for m in e.iter("mode")]
+    def _change_mode(self, change_type: str, targets: list[str]) -> uuid.UUID:
+        return self.new_action(
+            "change-mode",
+            "Change Mode",
+            "press",
+            _str("change-type", change_type),
+            *(_node("target-mode", _str("name", name)) for name in targets),
         )
 
-    def a_play_sound(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> PlaySoundData:
-        a = self.new(PlaySoundData, behavior)
-        a.sound_filename = e.get("file", "")
-        a.sound_volume = int(e.get("volume", "50"))
-        return a
+    def a_switch_mode(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        return self._change_mode("Switch", [e.get("name", "")])
 
-    def a_text_to_speech(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> TextToSpeechData:
-        a = self.new(TextToSpeechData, behavior)
-        a.text = e.get("text", "")
-        return a
+    def a_temporary_mode_switch(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        return self._change_mode("Temporary", [e.get("name", "")])
 
-    def a_load_profile(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> LoadProfileData:
-        a = self.new(LoadProfileData, behavior)
-        a.profile_filename = e.get("file", "")
-        return a
+    def a_previous_mode(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        return self._change_mode("Previous", [])
 
-    def _pause_resume(self, behavior: InputType, op: str) -> PauseResumeData:
-        a = self.new(PauseResumeData, behavior)
-        a.operation = getattr(PauseResumeType, op)
-        return a
+    def a_cycle_modes(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        return self._change_mode("Cycle", [m.get("name", "") for m in e.iter("mode")])
 
-    def a_pause(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> PauseResumeData:
-        return self._pause_resume(behavior, "Pause")
+    def a_play_sound(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID | None:
+        filename = e.get("file", "")
+        # A profile with a missing sound file does not load.
+        if not util.file_exists_and_is_accessible(filename):
+            self.report.add(str(ctx), f"sound file {filename!r} not found, skipped")
+            return None
+        return self.new_action(
+            "play-sound",
+            "Play Sound",
+            "press",
+            _str("filename", filename),
+            _int("volume", int(e.get("volume", "50"))),
+        )
 
-    def a_resume(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> PauseResumeData:
-        return self._pause_resume(behavior, "Resume")
+    def a_text_to_speech(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID | None:
+        if not e.get("text", "").strip():
+            self.report.add(str(ctx), "text to speech without text, skipped")
+            return None
+        return self.new_action(
+            "text-to-speech",
+            "Text to Speech",
+            "press",
+            _str("text", e.get("text", "")),
+            _str("queue-mode", _TTS_DEFAULT_QUEUE_MODE),
+            _float("playback-rate", 0.0),
+            _float("playback-volume", 1.0),
+            _float("playback-pitch", 0.0),
+        )
 
-    def a_toggle_pause(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> PauseResumeData:
-        return self._pause_resume(behavior, "Toggle")
+    def a_load_profile(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID | None:
+        filename = e.get("file", "")
+        if not util.file_exists_and_is_accessible(filename):
+            self.report.add(str(ctx), f"profile {filename!r} not found, skipped")
+            return None
+        return self.new_action(
+            "load-profile",
+            "Load Profile",
+            "press",
+            _str("load-profile", filename),
+        )
 
-    def a_map_to_keyboard(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> MapToKeyboardData:
-        a = self.new(MapToKeyboardData, behavior)
-        a.keys = [
-            keyboard.key_from_code(
-                int(k.get("scan-code", "0")), as_bool(k.get("extended"))
-            )
-            for k in e.iter("key")
-        ]
-        return a
+    def _pause_resume(self, operation: str) -> uuid.UUID:
+        return self.new_action(
+            "pause-resume",
+            "Pause and Resume",
+            "press",
+            _str("operation", operation),
+        )
 
-    def a_map_to_mouse(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> MapToMouseData:
-        a = self.new(MapToMouseData, behavior)
+    def a_pause(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        return self._pause_resume("Pause")
+
+    def a_resume(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        return self._pause_resume("Resume")
+
+    def a_toggle_pause(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        return self._pause_resume("Toggle")
+
+    def a_map_to_keyboard(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID | None:
+        if e.find(".//key") is None:
+            self.report.add(str(ctx), "map to keyboard without keys, skipped")
+            return None
+        return self.new_action(
+            "map-to-keyboard",
+            "Map to Keyboard",
+            "both",
+            *(
+                _node(
+                    "input",
+                    _int("scan-code", int(k.get("scan-code", "0"))),
+                    _bool("is-extended", as_bool(k.get("extended"))),
+                )
+                for k in e.iter("key")
+            ),
+        )
+
+    def a_map_to_mouse(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
         if as_bool(e.get("motion-input")):
-            a.mode = MapToMouseMode.Motion
-            a.direction = int(float(e.get("direction", "0")))
-            a.min_speed = int(float(e.get("min-speed", "5")))
-            a.max_speed = int(float(e.get("max-speed", "15")))
-            a.time_to_max_speed = float(e.get("time-to-max-speed", "1.0"))
+            content = [
+                _str("mode", "Motion"),
+                _int("direction", int(float(e.get("direction", "0")))),
+                _int("min-speed", int(float(e.get("min-speed", "5")))),
+                _int("max-speed", int(float(e.get("max-speed", "15")))),
+                _float("time-to-max-speed", float(e.get("time-to-max-speed", "1.0"))),
+            ]
         else:
-            a.mode = MapToMouseMode.Button
-            a.button = MouseButton(int(e.get("button-id", "1")))
-        return a
+            button = int(e.get("button-id", "1"))
+            if button not in _MOUSE_BUTTONS:
+                raise error.ProfileError(f"Invalid mouse button {button}")
+            content = [_str("mode", "Button"), _str("button", _MOUSE_BUTTONS[button])]
+        return self.new_action("map-to-mouse", "Map to Mouse", "both", *content)
 
-    def a_response_curve(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> ResponseCurveData:
-        a = self.new(ResponseCurveData, behavior)
-        dz = e.find("deadzone")
-        if dz is not None:
-            a.deadzone = [
+    def a_response_curve(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        deadzone = [-1.0, 0.0, 0.0, 1.0]
+        if (dz := e.find("deadzone")) is not None:
+            deadzone = [
                 float(dz.get(k, "0"))
                 for k in ("low", "center-low", "center-high", "high")
             ]
-        mapping = e.find("mapping")
-        if mapping is None:
-            return a
-        points = [
-            (float(p.get("x", "0")), float(p.get("y", "0")))
-            for p in mapping.iter("control-point")
-        ]
-        mtype = mapping.get("type")
-        if mtype == "cubic-bezier-spline":
-            a.curve = spline.CubicBezierSpline(points)
-        elif mtype == "cubic-spline":
-            a.curve = spline.CubicSpline(sorted(points))
-        elif mtype in ("piecewise-linear", "linear"):
-            a.curve = spline.PiecewiseLinear(sorted(points))
-        else:
-            self.report.add(
-                str(ctx), f"response curve type '{mtype}' unknown, kept as linear"
-            )
-        return a
 
-    def a_macro(
-        self, e: ElementTree.Element, behavior: InputType, ctx: Ctx
-    ) -> MacroData:
-        a = self.new(MacroData, behavior)
-        props = e.find("properties")
-        if props is not None:
-            a.is_exclusive = props.find("exclusive") is not None
-            rep = props.find("repeat")
-            if rep is not None:
-                a.repeat_mode = MacroRepeatModes.lookup(rep.get("type", "single"))
-                a.repeat_data.delay = float(rep.get("delay", "0.1"))
+        points = [(-1.0, -1.0), (1.0, 1.0)]
+        curve_type = "PiecewiseLinear"
+        if (mapping := e.find("mapping")) is not None:
+            raw = [
+                (float(p.get("x", "0")), float(p.get("y", "0")))
+                for p in mapping.iter("control-point")
+            ]
+            mtype = mapping.get("type")
+            if mtype == "cubic-bezier-spline":
+                curve_type = "CubicBezierSpline"
+                points = _sorted_bezier_points(raw)
+            elif mtype == "cubic-spline":
+                curve_type = "CubicSpline"
+                points = sorted(raw)
+            elif mtype in ("piecewise-linear", "linear"):
+                points = sorted(raw)
+            else:
+                self.report.add(
+                    str(ctx), f"response curve type '{mtype}' unknown, kept as linear"
+                )
+
+        return self.new_action(
+            "response-curve",
+            "Response Curve",
+            "disallowed",
+            _node(
+                "deadzone",
+                *(
+                    _float(name, value)
+                    for name, value in zip(
+                        ("low", "center-low", "center-high", "high"),
+                        deadzone,
+                        strict=True,
+                    )
+                ),
+            ),
+            _node(
+                "control-points",
+                *(_prop("point", f"{x},{y}", "point2d") for x, y in points),
+            ),
+            _str("curve-type", curve_type),
+        )
+
+    def a_macro(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID:
+        exclusive = False
+        repeat_mode = "Single"
+        repeat_delay = 0.1
+        repeat_count = 1
+        if (props := e.find("properties")) is not None:
+            exclusive = props.find("exclusive") is not None
+            if (rep := props.find("repeat")) is not None:
+                rtype = rep.get("type", "single").lower()
+                if rtype not in _MACRO_REPEAT_MODES:
+                    raise error.ProfileError(f"Invalid macro repeat mode: {rtype}")
+                repeat_mode = _MACRO_REPEAT_MODES[rtype]
+                repeat_delay = float(rep.get("delay", "0.1"))
                 if count := rep.get("count"):
-                    a.repeat_data.count = int(count)
+                    repeat_count = int(count)
+
+        steps = []
         actions = e.find("actions")
         for step in actions if actions is not None else []:
-            tag = step.tag
-            if tag == "key":
-                key = keyboard.key_from_code(
-                    int(step.get("scan-code", "0")), as_bool(step.get("extended"))
-                )
-                a.actions.append(macro.KeyAction(key, as_bool(step.get("press"))))
-            elif tag == "pause":
-                a.actions.append(macro.PauseAction(float(step.get("duration", "0"))))
-            elif tag == "vjoy":
-                itype = _KIND_TO_TYPE[step.get("input-type", "")]
-                a.actions.append(
-                    macro.VJoyAction(
-                        int(step.get("vjoy-id", "1")),
-                        itype,
-                        int(step.get("input-id", "1")),
-                        _macro_value(itype, step),
-                        _axis_mode(step),
-                    )
-                )
-            elif tag == "joystick":
-                itype = _KIND_TO_TYPE[step.get("input-type", "")]
-                a.actions.append(
-                    macro.JoystickAction(
-                        guid(step.get("device-guid", "")),
-                        itype,
-                        int(step.get("input-id", "1")),
-                        _macro_value(itype, step),
-                        _axis_mode(step),
-                    )
-                )
-            elif tag == "mouse":
-                if (button := step.get("button")) is not None:
-                    a.actions.append(
-                        macro.MouseButtonAction(
-                            MouseButton(int(button)), as_bool(step.get("press"))
-                        )
-                    )
-                else:
-                    a.actions.append(
-                        macro.MouseMotionAction(
-                            float(step.get("dx", 0)), float(step.get("dy", 0))
-                        )
-                    )
+            if (node := self.macro_step(step, ctx)) is not None:
+                steps.append(node)
+
+        return self.new_action(
+            "macro",
+            "Macro",
+            "press",
+            _bool("is-exclusive", exclusive),
+            _str("repeat-mode", repeat_mode),
+            _int("repeat-count", repeat_count),
+            _float("repeat-delay", repeat_delay),
+            *steps,
+        )
+
+    def macro_step(
+        self, step: ElementTree.Element, ctx: Ctx
+    ) -> ElementTree.Element | None:
+        tag = step.tag
+        node = ElementTree.Element("macro-action")
+        if tag == "key":
+            node.set("type", "key")
+            node.extend(
+                [
+                    _int("scan-code", int(step.get("scan-code", "0"))),
+                    _bool("is-extended", as_bool(step.get("extended"))),
+                    _bool("is-pressed", as_bool(step.get("press"))),
+                ]
+            )
+        elif tag == "pause":
+            node.set("type", "pause")
+            node.append(_float("duration", float(step.get("duration", "0"))))
+        elif tag in ("vjoy", "joystick"):
+            node.set("type", tag)
+            kind = step.get("input-type", "")
+            if kind not in ("axis", "button", "hat"):
+                raise error.ProfileError(f"Invalid macro input type '{kind}'")
+            if tag == "vjoy":
+                node.append(_int("vjoy-id", int(step.get("vjoy-id", "1"))))
             else:
-                self.report.add(str(ctx), f"macro step '{tag}' not supported, skipped")
-        return a
+                node.append(
+                    _prop("device-guid", guid(step.get("device-guid", "")), "uuid")
+                )
+            node.extend(
+                [
+                    _kind("input-type", kind),
+                    _int("input-id", int(step.get("input-id", "1"))),
+                ]
+            )
+            raw = step.get("value", "")
+            if kind == "axis":
+                node.append(_float("value", float(raw)))
+                node.append(_prop("axis-mode", _axis_mode(step), "axis_mode"))
+            elif kind == "hat":
+                node.append(_hat("value", raw))
+            else:
+                node.append(_bool("value", as_bool(raw)))
+        elif tag == "mouse":
+            if (button := step.get("button")) is not None:
+                if int(button) not in _MOUSE_BUTTONS:
+                    raise error.ProfileError(f"Invalid mouse button {button}")
+                node.set("type", "mouse-button")
+                node.extend(
+                    [
+                        _str("button", _MOUSE_BUTTONS[int(button)]),
+                        _bool("is-pressed", as_bool(step.get("press"))),
+                    ]
+                )
+            else:
+                node.set("type", "mouse-motion")
+                node.extend(
+                    [
+                        _int("dx", int(float(step.get("dx", 0)))),
+                        _int("dy", int(float(step.get("dy", 0)))),
+                    ]
+                )
+        else:
+            self.report.add(str(ctx), f"macro step '{tag}' not supported, skipped")
+            return None
+        return node
 
     # -- inheritance differences --------------------------------------------
 
@@ -950,116 +1154,27 @@ class Converter:
                 for kind, cid in leaks:
                     item = self.input_item(
                         dev_id,
-                        _KIND_TO_TYPE[kind],
+                        kind,
                         _input_id(ElementTree.Element(kind, id=cid)),
                         name,
                     )
-                    if not item.action_sequences:
-                        self.new_sequence(item)
+                    if item.find("action-configuration") is None:
+                        self.add_sequence(item, kind, Sequence())
 
 
-def _macro_value(
-    itype: InputType, step: ElementTree.Element
-) -> float | tuple[int, int] | bool:
-    raw = step.get("value", "")
-    if itype == InputType.JoystickAxis:
-        return float(raw)
-    if itype == InputType.JoystickHat:
-        x, y = (int(v) for v in raw.strip("()").split(","))
-        return (x, y)
-    return as_bool(raw)
+def _sorted_bezier_points(
+    points: list[tuple[float, float]],
+) -> list[tuple[float, float]]:
+    """Returns bezier points ordered by the x of their knots.
 
-
-def _axis_mode(step: ElementTree.Element) -> AxisMode:
-    return (
-        AxisMode.Relative if step.get("axis-type") == "relative" else AxisMode.Absolute
-    )
-
-
-# ---------------------------------------------------------------------------
-# Verification
-
-type RemapKey = tuple[uuid.UUID, str, str, str, int, str, int]
-
-
-def r13_remaps(src: ElementTree.Element) -> collections.Counter[RemapKey]:
-    """Counts every vJoy remap in an R13 profile."""
-    out: collections.Counter[RemapKey] = collections.Counter()
-    devices = src.find("devices")
-    for dev in devices if devices is not None else []:
-        dev_id = guid(dev.get("device-guid", ""))
-        for m in dev.findall("mode"):
-            for ctrl in m:
-                if ctrl.tag not in CONTROL_KINDS:
-                    continue
-                for r in ctrl.iter("remap"):
-                    kind = (
-                        "axis" if r.get("axis") else "hat" if r.get("hat") else "button"
-                    )
-                    key = (
-                        dev_id,
-                        m.get("name", ""),
-                        ctrl.tag,
-                        ctrl.get("id", ""),
-                        int(r.get("vjoy", "1")),
-                        kind,
-                        int(r.get(kind, "0")),
-                    )
-                    out[key] += 1
-    return out
-
-
-def r16_remaps(
-    prof: profile.Profile,
-) -> tuple[collections.Counter[RemapKey], collections.Counter[str]]:
-    """Counts every vJoy remap, and every action by tag, in an R16 profile."""
-    remaps: collections.Counter[RemapKey] = collections.Counter()
-    tags: collections.Counter[str] = collections.Counter()
-
-    def walk(action: AbstractActionData, key: tuple[uuid.UUID, str, str, str]) -> None:
-        tags[action.tag] += 1
-        if isinstance(action, MapToVjoyData):
-            remaps[
-                key
-                + (
-                    action.vjoy_device_id,
-                    _TYPE_TO_KIND[action.vjoy_input_type],
-                    action.vjoy_input_id,
-                )
-            ] += 1
-        for sel in action._valid_selectors():
-            for child in action.get_actions(sel)[0]:
-                walk(child, key)
-
-    for dev_id, items in prof.inputs.items():
-        for item in items:
-            iid = (
-                item.input_id[0] if isinstance(item.input_id, tuple) else item.input_id
-            )
-            kind = _TYPE_TO_KIND.get(item.input_type, "") if item.input_type else ""
-            key = (dev_id, item.mode or "", kind, str(iid))
-            for root in item.action_sequences:
-                walk(root, key)
-    return remaps, tags
-
-
-def verify(
-    src: ElementTree.Element, dst: Path, report: Report
-) -> tuple[bool, collections.Counter[str]]:
-    """Reloads a converted profile and checks every R13 remap survived.
-
-    Returns:
-        Whether all remaps match, and the action count by tag of the output
+    The points are a flat list of knots and their handles, left handle, knot,
+    right handle, the first knot has no left and the last no right handle.
     """
-    prof = profile.Profile()
-    with _current_profile(prof):
-        prof.from_xml(dst)
-    want = r13_remaps(src)
-    got, tags = r16_remaps(prof)
-    missing = want - got
-    extra = got - want
-    for k in missing:
-        report.add("verify", f"remap missing in output: {k}")
-    for k in extra:
-        report.add("verify", f"unexpected remap in output: {k}")
-    return not (missing or extra), tags
+    groups = [points[0:2]]
+    groups.extend(points[i - 1 : i + 2] for i in range(3, len(points) - 2, 3))
+    groups.append(points[-2:])
+    # The knot is the first point of the first group, the last of the final
+    # group and the middle one of the others.
+    knots = [groups[0][0]] + [g[1] for g in groups[1:-1]] + [groups[-1][-1]]
+    order = sorted(range(len(groups)), key=lambda i: knots[i][0])
+    return [p for i in order for p in groups[i]]

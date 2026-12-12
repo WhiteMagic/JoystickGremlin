@@ -26,6 +26,9 @@ ApplicationWindow {
     color: Theme.bg
     id: _root
 
+    // Allows automated tests to suppress the modal profile conversion dialogs.
+    property bool showDialogs: true
+
     Component.onCompleted: () => {
         _geom = ModelFactory.windowGeometry(
             _root, "main-window-geometry", Metrics.windowWidth, Metrics.windowHeight,
@@ -592,6 +595,9 @@ ApplicationWindow {
         }
 
         function onLegacyProfileDetected(path) {
+            if (!_root.showDialogs) {
+                return
+            }
             _convertLegacyProfileDialog.profilePath = path
             _convertLegacyProfileDialog.open()
         }
@@ -606,6 +612,9 @@ ApplicationWindow {
         }
 
         function onShowNotification(title, message) {
+            if (!_root.showDialogs) {
+                return
+            }
             _notificationDialog.title = title
             _notificationDialog.text = message
             _notificationDialog.open()

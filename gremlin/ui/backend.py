@@ -704,7 +704,6 @@ class Backend(QtCore.QObject):
                 user agrees, otherwise it is converted right away
             record_use: if True a successful load is added to the recent profiles
         """
-        # Imported here as the converter pulls in all action plugins.
         from gremlin import profile_converter
 
         if _is_legacy_profile(path):

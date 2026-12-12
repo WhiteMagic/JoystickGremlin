@@ -185,7 +185,9 @@ _UPGRADES = [
 ]
 
 
-def migrate_profile(root: ElementTree.Element, fpath: Path) -> None:
+def migrate_profile(
+    root: ElementTree.Element, fpath: Path, backup: bool = True
+) -> None:
     """Upgrades a profile's XML document to the current format in place.
 
     Profiles of a version without an upgrade path are left unchanged.
@@ -193,9 +195,11 @@ def migrate_profile(root: ElementTree.Element, fpath: Path) -> None:
     Args:
         root: root element of the profile's XML document
         fpath: path of the profile file, used in the upgrade log message
+        backup: whether to back up the profile file before upgrading it
     """
     version = int(root.get("version", "0"))
-    _create_backup_on_migration(Path(fpath), version)
+    if backup:
+        _create_backup_on_migration(Path(fpath), version)
     for source_version, target_version, upgrade in _UPGRADES:
         if version == source_version:
             upgrade(root)
