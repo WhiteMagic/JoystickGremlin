@@ -20,7 +20,10 @@ from PySide6 import (
 
 import dill
 import gremlin.ui.backend
-from gremlin import common
+from gremlin import (
+    common,
+    keyboard,
+)
 from gremlin.logical_device import LogicalDevice
 from gremlin.types import (
     HatDirection,
@@ -29,6 +32,7 @@ from gremlin.types import (
 from gremlin.ui.util import InputListenerModel
 from test.application.fakes import (
     STICK,
+    KeyboardInjector,
     PhysicalInjector,
 )
 from test.application.ui_driver import UiDriver
@@ -132,6 +136,51 @@ def select_physical_input(
         f"listing physical input '{input_name}'",
     )
     ui.click(row)
+    wait_for_input_debounce(ui, is_selected)
+
+
+def add_keyboard_input(
+    ui: UiDriver, inject_keyboard: KeyboardInjector, key_name: str
+) -> None:
+    """Adds the key called key_name through the keyboard tab's Add Key button."""
+    ui.click(ui.find_item("keyboardDeviceTab"))
+
+    def tap_key() -> None:
+        inject_keyboard.key(key_name, True)
+        inject_keyboard.key(key_name, False)
+
+    record_inputs(ui, ui.find_item("addKeyButton"), tap_key)
+    find_keyboard_input(ui, key_name)
+
+
+def find_keyboard_input(ui: UiDriver, key_name: str) -> QtQuick.QQuickItem:
+    """Returns the keyboard tab's row of the key called key_name."""
+    name = keyboard.key_from_name(key_name).name
+    return ui.find_one_where(
+        lambda item: (
+            item.objectName() == "keyboardInput" and item.property("name") == name
+        ),
+        f"listing key '{name}'",
+    )
+
+
+def select_keyboard_input(ui: UiDriver, key_name: str) -> None:
+    """Selects the key called key_name in the keyboard tab."""
+    key = keyboard.key_from_name(key_name)
+    ui_state = gremlin.ui.backend.Backend().ui_state
+
+    def is_selected() -> bool:
+        return (
+            ui_state.currentTab == "keyboard"
+            and ui_state.currentInput.input_type == InputType.Keyboard
+            and ui_state.currentInput.input_id == (key.scan_code, key.is_extended)
+        )
+
+    if is_selected():
+        return
+
+    ui.click(ui.find_item("keyboardDeviceTab"))
+    ui.click(find_keyboard_input(ui, key_name))
     wait_for_input_debounce(ui, is_selected)
 
 

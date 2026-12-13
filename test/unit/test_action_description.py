@@ -24,10 +24,7 @@ from gremlin.profile import (
     Profile,
 )
 from gremlin.ui.action_model import SequenceIndex
-from gremlin.ui.profile import (
-    ActionSequenceModel,
-    InputItemModel,
-)
+from gremlin.ui.profile import ActionSequenceModel
 
 _ACTION_DESCRIPTION_SIMPLE = "action_description_simple.xml"
 
@@ -67,8 +64,6 @@ def test_model_setter_getter() -> None:
     p = Profile()
     ii = InputItem(p.library)
     sequence_model = ActionSequenceModel(ii, RootData())
-    owner = InputItemModel(ii, 0)
-    sequence_model.setParent(owner)
     a = DescriptionData()
     m = DescriptionModel(
         a,
@@ -106,8 +101,6 @@ def test_model_to_xml() -> None:
     p = Profile()
     ii = InputItem(p.library)
     sequence_model = ActionSequenceModel(ii, RootData())
-    owner = InputItemModel(ii, 0)
-    sequence_model.setParent(owner)
     a = DescriptionData()
     m = DescriptionModel(
         a,

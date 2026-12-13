@@ -153,22 +153,9 @@ class InputIdentifier(QtCore.QObject):
         device_info = dill.DILL.get_device_information_by_guid(
             dill.GUID.from_uuid(self.device_guid)
         )
-        match self.input_type:
-            case InputType.JoystickAxis:
-                for i, axis in enumerate(device_info.axis_map):
-                    if axis.axis_index == self.input_id:
-                        return i
-                raise GremlinError("Invalid axis id for device")
-            case InputType.JoystickButton:
-                return device_info.axis_count + (self.input_id - 1)
-            case InputType.JoystickHat:
-                return (
-                    device_info.axis_count
-                    + device_info.button_count
-                    + (self.input_id - 1)
-                )
-            case _:
-                raise GremlinError("Invalid input type for device")
+        return input_row(
+            device_info, cast(InputType, self.input_type), cast(int, self.input_id)
+        )
 
     def __eq__(self, other: InputIdentifier) -> bool:
         return (
@@ -176,6 +163,35 @@ class InputIdentifier(QtCore.QObject):
             and self.input_type == other.input_type
             and self.input_id == other.input_id
         )
+
+
+def input_row(
+    device_info: dill.DeviceSummary, input_type: InputType, input_id: int
+) -> int:
+    """Returns the row of an input in the listing of a device's inputs.
+
+    Axes come first in axis_map order, then buttons, then hats.
+
+    Args:
+        device_info: device the input belongs to
+        input_type: type of the input
+        input_id: id of the input
+
+    Returns:
+        Row of the input
+    """
+    match input_type:
+        case InputType.JoystickAxis:
+            for i, axis in enumerate(device_info.axis_map):
+                if axis.axis_index == input_id:
+                    return i
+            raise GremlinError("Invalid axis id for device")
+        case InputType.JoystickButton:
+            return device_info.axis_count + (input_id - 1)
+        case InputType.JoystickHat:
+            return device_info.axis_count + device_info.button_count + (input_id - 1)
+        case _:
+            raise GremlinError("Invalid input type for device")
 
 
 def reuse_or_replace_identifier(
@@ -370,17 +386,26 @@ class Device(QtCore.QAbstractListModel):
         )
 
         signal.profileChanged.connect(self._profile_changed_cb)
-        signal.inputItemChanged.connect(self.refreshInput)
+        signal.inputItemChanged.connect(self._input_item_changed_cb)
         signal.configChanged.connect(self._config_changed_cb)
 
-    @QtCore.Slot(int)
-    def refreshInput(self, index: int) -> None:
-        """Refreshes the input at the given index.
-
-        Args:
-            index: linear index of the device's inputs to refresh
-        """
-        self.dataChanged.emit(self.createIndex(index, 0), self.createIndex(index, 0))
+    @QtCore.Slot(object)
+    def _input_item_changed_cb(self, input_item: InputItem) -> None:
+        if (
+            self._device is None
+            or input_item.device_id != self._device.device_guid.uuid
+            or input_item.mode != self._mode
+        ):
+            return
+        try:
+            row = input_row(
+                self._device,
+                cast(InputType, input_item.input_type),
+                cast(int, input_item.input_id),
+            )
+        except GremlinError:
+            return
+        self.dataChanged.emit(self.createIndex(row, 0), self.createIndex(row, 0))
 
     @QtCore.Slot(str)
     def setMode(self, mode: str) -> None:
@@ -398,6 +423,8 @@ class Device(QtCore.QAbstractListModel):
         self._refresh_all_rows()
 
     def _refresh_all_rows(self) -> None:
+        if self.rowCount() == 0:
+            return
         self.dataChanged.emit(
             self.createIndex(0, 0), self.createIndex(self.rowCount() - 1, 0)
         )
@@ -532,7 +559,7 @@ class LogicalDeviceManagementModel(QtCore.QAbstractListModel):
         )
 
         signal.profileChanged.connect(self._profile_changed_cb)
-        signal.inputItemChanged.connect(self.refreshInput)
+        signal.inputItemChanged.connect(self._input_item_changed_cb)
         signal.logicalDeviceModified.connect(self._full_refresh)
         signal.configChanged.connect(self._config_changed_cb)
 
@@ -574,14 +601,18 @@ class LogicalDeviceManagementModel(QtCore.QAbstractListModel):
         self._mode = mode
         self._refresh_all_rows()
 
-    @QtCore.Slot(int)
-    def refreshInput(self, index: int) -> None:
-        """Refreshes the input at the given index.
-
-        Args:
-            index: linear index of the input to refresh
-        """
-        self.dataChanged.emit(self.createIndex(index, 0), self.createIndex(index, 0))
+    @QtCore.Slot(object)
+    def _input_item_changed_cb(self, input_item: InputItem) -> None:
+        if (
+            input_item.device_id != self._logical.device_guid
+            or input_item.mode != self._mode
+        ):
+            return
+        row = self._input_to_index(
+            cast(InputType, input_item.input_type), cast(int, input_item.input_id)
+        )
+        if row is not None:
+            self.dataChanged.emit(self.createIndex(row, 0), self.createIndex(row, 0))
 
     @QtCore.Slot()
     def _full_refresh(self) -> None:
@@ -599,6 +630,8 @@ class LogicalDeviceManagementModel(QtCore.QAbstractListModel):
         self._refresh_all_rows()
 
     def _refresh_all_rows(self) -> None:
+        if self.rowCount() == 0:
+            return
         self.dataChanged.emit(
             self.createIndex(0, 0), self.createIndex(self.rowCount() - 1, 0)
         )
@@ -692,6 +725,22 @@ class LogicalDeviceManagementModel(QtCore.QAbstractListModel):
             The input corresponding to the given index
         """
         return self._logical[self._logical.labels_of_type()[index]]
+
+    def _input_to_index(self, input_type: InputType, input_id: int) -> int | None:
+        """Returns the index of the input with the given type and id, if any.
+
+        Args:
+            input_type: type of the input
+            input_id: id of the input
+
+        Returns:
+            Index of the input in the backend data storage, None if there is none
+        """
+        for index, label in enumerate(self._logical.labels_of_type()):
+            logical_input = self._logical[label]
+            if logical_input.type == input_type and logical_input.id == input_id:
+                return index
+        return None
 
     def _label_to_index(self, label: str) -> int:
         """Returns the index corresponding to the given label.
@@ -842,7 +891,7 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
             "global", "appearance", "action-sequence-visualization"
         )
         signal.profileChanged.connect(self._profile_changed_cb)
-        signal.inputItemChanged.connect(self.refreshInput)
+        signal.inputItemChanged.connect(self._input_item_changed_cb)
         signal.configChanged.connect(self._config_changed_cb)
 
     @QtCore.Slot()
@@ -859,6 +908,11 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
         if mode == self._action_sequence_display_mode:
             return
         self._action_sequence_display_mode = mode
+        self._refresh_all_rows()
+
+    def _refresh_all_rows(self) -> None:
+        if self.rowCount() == 0:
+            return
         self.dataChanged.emit(
             self.createIndex(0, 0), self.createIndex(self.rowCount() - 1, 0)
         )
@@ -901,14 +955,14 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
         )
         self.endResetModel()
 
-    @QtCore.Slot(int)
-    def refreshInput(self, index: int) -> None:
-        """Refreshes the input at the given index.
-
-        Args:
-            index: linear index of the input to refresh
-        """
-        self.dataChanged.emit(self.createIndex(index, 0), self.createIndex(index, 0))
+    @QtCore.Slot(object)
+    def _input_item_changed_cb(self, input_item: InputItem) -> None:
+        for row, keyboard_input in enumerate(self._all_keyboard_inputs()):
+            if keyboard_input is input_item:
+                self.dataChanged.emit(
+                    self.createIndex(row, 0), self.createIndex(row, 0)
+                )
+                return
 
     def _all_keyboard_inputs(self) -> list[InputItem]:
         return sorted(

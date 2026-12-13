@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import time
 import uuid
 from typing import (
     TYPE_CHECKING,
@@ -38,6 +37,7 @@ from gremlin.ui.action_model import (
     ActionModel,
     SequenceIndex,
 )
+from gremlin.ui.input_item_notifier import notify_input_item_changed
 
 if TYPE_CHECKING:
     from action_plugins.root import (
@@ -157,7 +157,11 @@ class ActionSequenceModel(QtCore.QObject):
         self._input_item = input_item
         self._root_action = root_action
 
-        self._last_feedback_check = 0.0
+        # Rate limits user feedback updates while still delivering the final state.
+        self._user_feedback_timer = QtCore.QTimer(self)
+        self._user_feedback_timer.setSingleShot(True)
+        self._user_feedback_timer.setInterval(100)
+        self._user_feedback_timer.timeout.connect(self.userFeedbackChanged)
         signal.inputItemChanged.connect(self._check_user_feedback)
 
         self._action_models = {}
@@ -169,6 +173,7 @@ class ActionSequenceModel(QtCore.QObject):
     def dispose(self) -> None:
         """Disconnects from global signals and disposes all action models."""
         signal.inputItemChanged.disconnect(self._check_user_feedback)
+        self._user_feedback_timer.stop()
         for model in self._action_models.values():
             model.dispose()
 
@@ -486,15 +491,10 @@ class ActionSequenceModel(QtCore.QObject):
             for entry in data
         ]
 
-    @QtCore.Slot(int)
-    def _check_user_feedback(self, index: int) -> None:
-        if getattr(self.parent(), "enumeration_index", None) != index:
-            return
-
-        # Rate limit updates on user feedback.
-        if time.time() - self._last_feedback_check > 0.1:
-            self._last_feedback_check = time.time()
-            self.userFeedbackChanged.emit()
+    @QtCore.Slot(object)
+    def _check_user_feedback(self, input_item: gremlin.profile.InputItem) -> None:
+        if input_item is self._input_item and not self._user_feedback_timer.isActive():
+            self._user_feedback_timer.start()
 
     @property
     def root_action(self) -> RootData:
@@ -526,26 +526,18 @@ class InputItemModel(QtCore.QAbstractListModel):
     def __init__(
         self,
         input_item: gremlin.profile.InputItem,
-        enumeration_index: int,
         parent: ta.OQO = None,
     ) -> None:
         """Exposes the list of all action sequences to the UI.
 
         Args:
             input_item: Profile InputItem instance to expose
-            enumeration_index: Linear index reflecting the position in the
-                list of device inputs
             parent: Widget to which this model is parented to
         """
         super().__init__(parent)
 
         self._input_item = input_item
-        self._enumeration_index = enumeration_index
         self._sequence_cache: dict[RootData, ActionSequenceModel] = {}
-
-    @property
-    def enumeration_index(self) -> int:
-        return self._enumeration_index
 
     @property
     def input_item(self) -> gremlin.profile.InputItem:
@@ -563,7 +555,7 @@ class InputItemModel(QtCore.QAbstractListModel):
         self._input_item.add_action_sequence()
         self.endInsertRows()
         self.sequencesChanged.emit()
-        signal.inputItemChanged.emit(self._enumeration_index)
+        notify_input_item_changed(self._input_item)
 
     @QtCore.Slot(ActionSequenceModel)
     def deleteActionSequence(self, sequence: ActionSequenceModel) -> None:
@@ -578,7 +570,7 @@ class InputItemModel(QtCore.QAbstractListModel):
                 cached.dispose()
                 cached.deleteLater()
             self.sequencesChanged.emit()
-            signal.inputItemChanged.emit(self._enumeration_index)
+            notify_input_item_changed(self._input_item)
         except ValueError:
             pass
 
@@ -648,7 +640,7 @@ class InputItemModel(QtCore.QAbstractListModel):
         sequences.insert(insertion_index, sequences.pop(source_index))
 
         signal.reloadCurrentInputItem.emit()
-        signal.inputItemChanged.emit(self._enumeration_index)
+        notify_input_item_changed(self._input_item)
 
     def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
         return len(self._input_item.action_sequences)

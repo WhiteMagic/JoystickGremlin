@@ -27,10 +27,7 @@ Item {
 
         interval: 10
         onTriggered: () => {
-            _root.inputItemModel = backend.getInputItem(
-                uiState.currentInput,
-                uiState.currentInputIndex
-            )
+            _root.inputItemModel = backend.getInputItem(uiState.currentInput)
         }
     }
 
@@ -49,10 +46,7 @@ Item {
         function onReloadCurrentInputItem() {
             // Sidestep the debounce timer when reloading an item.
             _debounceTimer.stop()
-            _root.inputItemModel = backend.getInputItem(
-                uiState.currentInput,
-                uiState.currentInputIndex
-            )
+            _root.inputItemModel = backend.getInputItem(uiState.currentInput)
         }
     }
 

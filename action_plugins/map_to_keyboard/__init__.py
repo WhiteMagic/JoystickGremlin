@@ -23,7 +23,6 @@ from gremlin.base_classes import (
 )
 from gremlin.error import GremlinError
 from gremlin.profile import Library
-from gremlin.signal import signal
 from gremlin.types import (
     ActionProperty,
     InputType,
@@ -110,7 +109,7 @@ class MapToKeyboardModel(ActionModel):
         self._data.keys = modifier_keys + normal_keys
         self.changed.emit()
         super().actionChanged.emit()
-        signal.inputItemChanged.emit(self._sequence_model.parent().enumeration_index)
+        self._notify_input_item_changed()
 
 
 class MapToKeyboardData(AbstractActionData):

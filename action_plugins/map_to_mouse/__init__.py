@@ -26,7 +26,6 @@ from gremlin.base_classes import (
 )
 from gremlin.error import GremlinError
 from gremlin.profile import Library
-from gremlin.signal import signal
 from gremlin.types import (
     ActionProperty,
     HatDirection,
@@ -243,9 +242,7 @@ class MapToMouseModel(ActionModel):
         if mode != self._data.mode:
             self._data.mode = mode
             self.changed.emit()
-            signal.inputItemChanged.emit(
-                self._sequence_model.parent().enumeration_index
-            )
+            self._notify_input_item_changed()
 
     def _get_direction(self) -> int:
         return self._data.direction
@@ -295,7 +292,7 @@ class MapToMouseModel(ActionModel):
         """
         self._data.button = data[0].identifier
         self.changed.emit()
-        signal.inputItemChanged.emit(self._sequence_model.parent().enumeration_index)
+        self._notify_input_item_changed()
 
     mode = QtCore.Property(str, fget=_get_mode, fset=_set_mode, notify=changed)
 
