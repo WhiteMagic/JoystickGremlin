@@ -83,23 +83,28 @@ exclude_imports = [
     "pywin.dialogs",
 ]
 
-a = Analysis(
-    ["joystick_gremlin.py"],
-    pathex=[],
-    binaries=binaries,
-    datas=datas,
-    hiddenimports=hidden_imports,
-    excludes=exclude_imports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    noarchive=False,
-    optimize=0,
-)
+def analyze(script):
+    return Analysis(
+        [script],
+        pathex=[],
+        binaries=binaries,
+        datas=datas,
+        hiddenimports=hidden_imports,
+        excludes=exclude_imports,
+        hookspath=[],
+        hooksconfig={},
+        runtime_hooks=[],
+        noarchive=False,
+        optimize=0,
+    )
+
+
+a = analyze("joystick_gremlin.py")
+# Command line R13 profile converter, shipped next to the main executable.
+a_convert = analyze("convert_r13_profile.py")
 
 # Implementation of a library exclusion system to remove huge and unneeded
 # Qt libraries.
-to_keep = []
 to_exclude = [
     "opengl32sw.dll",
     "Qt6DataVisualization.dll",
@@ -196,29 +201,32 @@ directory_excludes = [
     "PySide6\\qml\\QtWebView",
 ]
 
-# Only keep binaries we actually want, excluding a bunch of Qt libraries.
-for (dest, source, kind) in a.binaries:
-    skip_file = False
-    # Skip directories we want to exclude entirely.
-    for directory in directory_excludes:
-        if dest.lower().startswith(directory.lower()):
-            skip_file = True
-    # Only add files not on the exclude list.
-    if not skip_file and os.path.split(dest)[1] not in to_exclude:
-        to_keep.append((dest, source, kind))
-a.binaries = to_keep
+def filter_toc(analysis):
+    """Only keep binaries and data we actually want, excluding a bunch of Qt
+    libraries."""
 
-datas_to_keep = []
-for (dest, source, kind) in a.datas:
-    skip_file = False
-    # Skip directories we want to exclude entirely.
-    for directory in directory_excludes:
-        if dest.lower().startswith(directory.lower()):
-            skip_file = True
-    # Only add files not on the exclude list.
-    if not skip_file:
-        datas_to_keep.append((dest, source, kind))
-a.datas = datas_to_keep
+    def skip(dest):
+        # Skip directories we want to exclude entirely.
+        return any(
+            dest.lower().startswith(directory.lower())
+            for directory in directory_excludes
+        )
+
+    analysis.binaries = [
+        (dest, source, kind)
+        for (dest, source, kind) in analysis.binaries
+        # Only add files not on the exclude list.
+        if not skip(dest) and os.path.split(dest)[1] not in to_exclude
+    ]
+    analysis.datas = [
+        (dest, source, kind)
+        for (dest, source, kind) in analysis.datas
+        if not skip(dest)
+    ]
+
+
+filter_toc(a)
+filter_toc(a_convert)
 
 pyz = PYZ(a.pure)
 
@@ -247,10 +255,26 @@ exe = EXE(
     icon="gfx\\icon.ico",
 )
 if single_folder:
+    exe_convert = EXE(
+        PYZ(a_convert.pure),
+        a_convert.scripts,
+        [],
+        exclude_binaries=True,
+        name="convert_r13_profile",
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=True,
+        console=True,
+        icon="gfx\\icon.ico",
+    )
     coll = COLLECT(
         exe,
         a.binaries,
         a.datas,
+        exe_convert,
+        a_convert.binaries,
+        a_convert.datas,
         strip=False,
         upx=True,
         upx_exclude=[],

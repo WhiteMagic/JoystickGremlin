@@ -1,0 +1,1218 @@
+<?xml version="1.0" ?>
+<profile version="9">
+    <devices>
+        <device device-guid="{111CC860-725D-11F1-8001-444553540000}" label="" name="MOZA AB9 FFB Base" type="joystick">
+            <mode inherit="BSB" name="AA">
+                <button description="=&gt; AG" id="38">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="3" />
+                                    <pause duration="0.01" />
+                                    <key extended="False" press="False" scan-code="3" />
+                                </actions>
+                            </macro>
+                            <previous-mode />
+                            <switch-mode name="AG" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="" id="56">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="65" vjoy="2" />
+                            <play-sound file="E:/games/DCS/sounds/zapsplat_multimedia_button_press_plastic_click_001_36868.wav" volume="100" />
+                            <previous-mode />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="" id="57">
+                    <container type="basic">
+                        <action-set>
+                            <play-sound file="E:/games/DCS/sounds/zapsplat_multimedia_button_click_fast_plastic_49161.wav" volume="100" />
+                            <remap button="66" vjoy="2" />
+                            <previous-mode />
+                            <switch-mode name="AG" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="AA_OVRD_DOG" />
+            <mode inherit="BSB" name="AA_OVRD_MIS" />
+            <mode inherit="BSB" name="AG">
+                <button description="=&gt; AG_CFG" id="2">
+                    <container type="basic">
+                        <action-set>
+                            <play-sound file="C:/Users/leonk/joystick gremlin/sounds/kbd-tap5.wav" volume="100" />
+                            <switch-mode name="AG_CFG" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="=&gt; AG_IN" id="3">
+                    <container type="basic">
+                        <action-set>
+                            <temporary-mode-switch name="AG_IN" />
+                        </action-set>
+                    </container>
+                </button>
+                <axis description="TGT POD ZOOM" id="8">
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="2" axis-scaling="10.0" axis-type="relative" vjoy="2" />
+                        </action-set>
+                    </container>
+                </axis>
+                <button description="" id="58">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="65" vjoy="2" />
+                            <play-sound file="E:/games/DCS/sounds/zapsplat_multimedia_button_click_fast_plastic_49161.wav" volume="100" />
+                            <previous-mode />
+                            <switch-mode name="AA" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="AG" name="AG_CFG">
+                <button description="=&gt; BACK" id="4">
+                    <container type="basic">
+                        <action-set>
+                            <previous-mode>
+                                <activation-condition rule="all">
+                                    <condition comparison="released" condition-type="action" input="action" />
+                                </activation-condition>
+                            </previous-mode>
+                            <play-sound file="E:/games/DCS/sounds/back.wav" volume="100">
+                                <activation-condition rule="all" />
+                            </play-sound>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="=&gt; AA" id="39">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="65" vjoy="2" />
+                        </action-set>
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <switch-mode name="AA" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="" id="40">
+                    <container type="basic">
+                        <action-set>
+                            <noop />
+                        </action-set>
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <play-sound file="C:/Users/leonk/joystick gremlin/sounds/error.wav" volume="100" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB_IN" name="AG_IN" />
+            <mode inherit="BSB" name="AIR_REFUEL">
+                <axis description="ROLL SLOW" id="1">
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="4" axis-scaling="1.0" axis-type="absolute" vjoy="2">
+                                <activation-condition rule="all" />
+                            </remap>
+                            <response-curve>
+                                <mapping type="cubic-bezier-spline">
+                                    <control-point x="-1.0" y="-1.0" />
+                                    <control-point x="-0.8" y="-0.8" />
+                                    <control-point x="-0.504" y="0.0" />
+                                    <control-point x="0.0" y="0.0" />
+                                    <control-point x="0.504" y="-0.0" />
+                                    <control-point x="0.8" y="0.8" />
+                                    <control-point x="1.0" y="1.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                                <activation-condition rule="any" />
+                            </response-curve>
+                            <response-curve>
+                                <mapping type="cubic-spline">
+                                    <control-point x="-1.0" y="-0.25" />
+                                    <control-point x="1.0" y="0.25" />
+                                    <control-point x="0.0" y="0.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                                <activation-condition rule="all">
+                                    <condition comparison="pressed" condition-type="joystick" device-guid="{BE105300-9A1E-11EC-8002-444553540000}" device-name="WINWING F18 TAKEOFF PANEL" id="11" input="button" />
+                                </activation-condition>
+                            </response-curve>
+                            <response-curve>
+                                <mapping type="cubic-bezier-spline">
+                                    <control-point x="-1.0" y="-0.4" />
+                                    <control-point x="-0.8" y="-0.20000000000000007" />
+                                    <control-point x="-0.05" y="0.0" />
+                                    <control-point x="0.0" y="0.0" />
+                                    <control-point x="0.05" y="0.0" />
+                                    <control-point x="0.8" y="0.20000000000000007" />
+                                    <control-point x="1.0" y="0.4" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                                <activation-condition rule="all">
+                                    <condition comparison="pressed" condition-type="joystick" device-guid="{BE105300-9A1E-11EC-8002-444553540000}" device-name="WINWING F18 TAKEOFF PANEL" id="10" input="button" />
+                                </activation-condition>
+                            </response-curve>
+                        </action-set>
+                    </container>
+                </axis>
+                <axis description="PITCH SLOW" id="2">
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="5" axis-scaling="1.0" axis-type="absolute" vjoy="2">
+                                <activation-condition rule="all" />
+                            </remap>
+                            <response-curve>
+                                <mapping type="cubic-bezier-spline">
+                                    <control-point x="-1.0" y="-1.0" />
+                                    <control-point x="-0.8" y="-0.8" />
+                                    <control-point x="-0.608" y="0.0" />
+                                    <control-point x="0.0" y="0.0" />
+                                    <control-point x="0.608" y="-0.0" />
+                                    <control-point x="0.8" y="0.8" />
+                                    <control-point x="1.0" y="1.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                                <activation-condition rule="all" />
+                            </response-curve>
+                            <response-curve>
+                                <mapping type="cubic-spline">
+                                    <control-point x="-1.0" y="-0.25" />
+                                    <control-point x="1.0" y="0.25" />
+                                    <control-point x="0.0" y="0.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                                <activation-condition rule="all">
+                                    <condition comparison="pressed" condition-type="joystick" device-guid="{BE105300-9A1E-11EC-8002-444553540000}" device-name="WINWING F18 TAKEOFF PANEL" id="11" input="button" />
+                                </activation-condition>
+                            </response-curve>
+                            <response-curve>
+                                <mapping type="cubic-bezier-spline">
+                                    <control-point x="-1.0" y="-0.4" />
+                                    <control-point x="-0.8" y="-0.20000000000000007" />
+                                    <control-point x="-0.05" y="0.0" />
+                                    <control-point x="0.0" y="0.0" />
+                                    <control-point x="0.05" y="0.0" />
+                                    <control-point x="0.8" y="0.20000000000000007" />
+                                    <control-point x="1.0" y="0.4" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                                <activation-condition rule="all">
+                                    <condition comparison="pressed" condition-type="joystick" device-guid="{BE105300-9A1E-11EC-8002-444553540000}" device-name="WINWING F18 TAKEOFF PANEL" id="10" input="button" />
+                                </activation-condition>
+                            </response-curve>
+                        </action-set>
+                    </container>
+                </axis>
+                <button description="H3R - Air Refuel Open" id="5">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <exclusive />
+                                </properties>
+                                <actions>
+                                    <key extended="True" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="47" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="False" scan-code="47" />
+                                    <key extended="True" press="False" scan-code="29" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="H3D - Air Refueling Abort" id="6">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <exclusive />
+                                </properties>
+                                <actions>
+                                    <key extended="False" press="True" scan-code="60" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="False" scan-code="60" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="H4D =&gt; BSB" id="7">
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set />
+                        <action-set>
+                            <previous-mode />
+                            <play-sound file="E:/games/DCS/sounds/back.wav" volume="100" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode name="BSB">
+                <axis description="ROLL" id="3">
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="4" axis-scaling="1.0" axis-type="absolute" vjoy="2" />
+                            <response-curve>
+                                <mapping type="cubic-bezier-spline">
+                                    <control-point x="-1.0" y="-1.0" />
+                                    <control-point x="-0.8" y="-0.8" />
+                                    <control-point x="-0.788" y="0.0" />
+                                    <control-point x="0.0" y="0.0" />
+                                    <control-point x="0.788" y="-0.0" />
+                                    <control-point x="0.8" y="0.8" />
+                                    <control-point x="1.0" y="1.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                            </response-curve>
+                        </action-set>
+                    </container>
+                </axis>
+                <axis description="VR ZOOM" id="5">
+                    <container delay="0.5" type="smart_toggle">
+                        <action-set>
+                            <remap button="5" vjoy="4" />
+                        </action-set>
+                        <virtual-button direction="anywhere" lower-limit="-0.5" upper-limit="-1.0" />
+                    </container>
+                    <container delay="0.5" type="smart_toggle">
+                        <action-set>
+                            <remap button="6" vjoy="4" />
+                        </action-set>
+                        <virtual-button direction="anywhere" lower-limit="0.5" upper-limit="1.0" />
+                    </container>
+                </axis>
+                <button description="TRIGGER S1 /  CAMERA" id="8">
+                    <container type="basic">
+                        <action-set>
+                            <map-to-keyboard>
+                                <key extended="False" scan-code="47" />
+                            </map-to-keyboard>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="S3 - EXPAND/FOV" id="9">
+                    <container type="basic">
+                        <action-set>
+                            <map-to-keyboard>
+                                <key extended="True" scan-code="56" />
+                                <key extended="False" scan-code="33" />
+                            </map-to-keyboard>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="H2 BUTTON - COMMS MENU" id="10">
+                    <container type="basic">
+                        <action-set>
+                            <play-sound file="E:/games/DCS/sounds/KY-58-TX-1600.wav" volume="100" />
+                            <switch-mode name="COMMS" />
+                            <remap button="22" vjoy="4" />
+                        </action-set>
+                    </container>
+                </button>
+                <hat description="DOPPLER" id="1">
+                    <container button-count="4" type="hat_buttons">
+                        <action-set>
+                            <remap button="16" vjoy="1" />
+                        </action-set>
+                        <action-set>
+                            <remap button="15" vjoy="1" />
+                        </action-set>
+                        <action-set>
+                            <remap button="17" vjoy="1" />
+                        </action-set>
+                        <action-set>
+                            <remap button="14" vjoy="1" />
+                        </action-set>
+                    </container>
+                </hat>
+                <axis description="Mouse X" id="4">
+                    <container type="basic">
+                        <action-set>
+                            <map-to-mouse button-id="1" direction="90" max-speed="2400" min-speed="0" motion-input="True" time-to-max-speed="1.0" />
+                        </action-set>
+                    </container>
+                </axis>
+                <axis description="MOUSE WHEEL / CCW AND CW" id="6">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <repeat delay="0.1" type="hold" />
+                                </properties>
+                                <actions>
+                                    <mouse button="11" press="True" />
+                                </actions>
+                                <activation-condition rule="all" />
+                            </macro>
+                        </action-set>
+                        <virtual-button direction="anywhere" lower-limit="-1.0" upper-limit="-0.1" />
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <repeat delay="0.1" type="hold" />
+                                </properties>
+                                <actions>
+                                    <mouse button="10" press="True" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                        <virtual-button direction="anywhere" lower-limit="0.1" upper-limit="1.0" />
+                    </container>
+                </axis>
+                <button description="" id="19">
+                    <container activate-on="release" delay="0.1" type="tempo">
+                        <action-set />
+                        <action-set />
+                    </container>
+                </button>
+                <button description="Repair" id="20">
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set />
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="43" />
+                                    <key extended="False" press="False" scan-code="43" />
+                                    <key extended="False" press="True" scan-code="66" />
+                                    <key extended="False" press="False" scan-code="66" />
+                                    <key extended="False" press="True" scan-code="61" />
+                                    <key extended="False" press="False" scan-code="61" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="Show Coordinates / Game Menu" id="21">
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set>
+                            <remap button="9" vjoy="4" />
+                        </action-set>
+                        <action-set>
+                            <map-to-keyboard>
+                                <key extended="False" scan-code="1" />
+                            </map-to-keyboard>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="Mouse Button Left Double Click" id="22">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <mouse button="1" press="True" />
+                                    <mouse button="1" press="False" />
+                                    <mouse button="1" press="True" />
+                                    <mouse button="1" press="False" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="Map Zoom In" id="23">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <repeat delay="0.05" type="hold" />
+                                </properties>
+                                <actions>
+                                    <mouse button="10" press="True" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="Mouse Button Left" id="24">
+                    <container type="basic">
+                        <action-set>
+                            <map-to-mouse button-id="1" direction="0" max-speed="15" min-speed="5" motion-input="False" time-to-max-speed="1.0" />
+                        </action-set>
+                    </container>
+                </button>
+                <axis description="RDR CURSOR X" id="9">
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="1" axis-scaling="1.0" axis-type="absolute" vjoy="1" />
+                        </action-set>
+                    </container>
+                </axis>
+                <button description="DOGFIGHT/MISSILE OVERRIDE: DOGFIGHT" id="29">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="24" vjoy="2" />
+                            <temporary-mode-switch name="AA_OVRD_DOG" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="ZOOM OUT" id="30">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <repeat delay="0.1" type="hold" />
+                                </properties>
+                                <actions>
+                                    <vjoy axis-type="relative" input-id="2" input-type="axis" value="-0.1" vjoy-id="2" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="ZOOM RESET" id="31">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <vjoy axis-type="absolute" input-id="2" input-type="axis" value="-1.0" vjoy-id="2" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="HMCS ON" id="32">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <vjoy axis-type="relative" input-id="7" input-type="axis" value="0.001" vjoy-id="1" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="HMCS BRIGHT RESET" id="33">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <vjoy axis-type="relative" input-id="7" input-type="axis" value="0.001" vjoy-id="1" />
+                                    <pause duration="0.01" />
+                                    <vjoy axis-type="relative" input-id="7" input-type="axis" value="-0.001" vjoy-id="1" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="SETUP CMDS PROGRAMS" id="37">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <pause duration="39.07510209083557" />
+                                    <joystick device-guid="{D6696950-5ACE-11EF-8001-444553540000}" input-id="4" input-type="button" value="True" />
+                                    <pause duration="0.24691343307495117" />
+                                    <joystick device-guid="{D6696950-5ACE-11EF-8001-444553540000}" input-id="4" input-type="button" value="False" />
+                                    <pause duration="1.5172779560089111" />
+                                    <joystick device-guid="{D6696950-5ACE-11EF-8001-444553540000}" input-id="15" input-type="button" value="True" />
+                                    <pause duration="0.3215665817260742" />
+                                    <joystick device-guid="{D6696950-5ACE-11EF-8001-444553540000}" input-id="15" input-type="button" value="False" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="Master Caution Depress / Emergency Eject" id="41">
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="True" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="74" />
+                                    <pause duration="0.3" />
+                                    <key extended="False" press="False" scan-code="74" />
+                                    <key extended="True" press="False" scan-code="29" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="42" />
+                                    <key extended="True" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="2" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="False" scan-code="2" />
+                                    <key extended="False" press="False" scan-code="42" />
+                                    <key extended="True" press="False" scan-code="29" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="ARM - ON" id="42">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <vjoy input-id="27" input-type="button" value="True" vjoy-id="1" />
+                                    <pause duration="0.1" />
+                                    <vjoy input-id="27" input-type="button" value="False" vjoy-id="1" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="DISPENSER ON - LASER ON" id="43">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <exclusive />
+                                </properties>
+                                <actions>
+                                    <vjoy input-id="25" input-type="button" value="True" vjoy-id="1" />
+                                    <pause duration="0.1" />
+                                    <vjoy input-id="25" input-type="button" value="False" vjoy-id="1" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="ALR-67 PWR - Master Caution Button" id="44">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="True" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="50" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="False" scan-code="50" />
+                                    <key extended="True" press="False" scan-code="56" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="RI" id="45">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="45" />
+                                </actions>
+                                <activation-condition rule="all">
+                                    <condition comparison="pressed" condition-type="action" input="action" />
+                                </activation-condition>
+                            </macro>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="False" scan-code="45" />
+                                    <key extended="False" press="False" scan-code="29" />
+                                    <key extended="False" press="False" scan-code="56" />
+                                </actions>
+                                <activation-condition rule="all">
+                                    <condition comparison="released" condition-type="action" input="action" />
+                                </activation-condition>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="FUEL QTY SEL CCW" id="49">
+                    <container activate-on="press" delay="0.5" type="tempo">
+                        <action-set>
+                            <remap button="67" vjoy="3" />
+                        </action-set>
+                        <action-set>
+                            <remap button="17" vjoy="4" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="FLASHLIGHT" id="50">
+                    <container type="basic">
+                        <action-set />
+                    </container>
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set>
+                            <remap button="101" vjoy="1" />
+                        </action-set>
+                        <action-set>
+                            <remap button="122" vjoy="1" />
+                        </action-set>
+                    </container>
+                </button>
+                <axis description="SAI GROUND / HMCS AIR" id="12">
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="4" axis-scaling="1.0" axis-type="absolute" vjoy="1">
+                                <activation-condition rule="all">
+                                    <condition comparison="released" condition-type="joystick" device-guid="{BE105300-9A1E-11EC-8002-444553540000}" device-name="WINWING F18 TAKEOFF PANEL" id="1" input="button" />
+                                </activation-condition>
+                            </remap>
+                        </action-set>
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="7" axis-scaling="1.0" axis-type="absolute" vjoy="1">
+                                <activation-condition rule="all">
+                                    <condition comparison="pressed" condition-type="joystick" device-guid="{BE105300-9A1E-11EC-8002-444553540000}" device-name="WINWING F18 TAKEOFF PANEL" id="1" input="button" />
+                                </activation-condition>
+                            </remap>
+                        </action-set>
+                    </container>
+                </axis>
+                <button description="GEAR UP" id="51">
+                    <container type="basic">
+                        <action-set>
+                            <switch-mode name="BSB" />
+                            <remap button="38" vjoy="2" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="GEAR DOWN" id="52">
+                    <container type="basic">
+                        <action-set>
+                            <previous-mode />
+                            <switch-mode name="GND" />
+                            <remap button="37" vjoy="2" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="HOOK BYPASS - MWS Source Switch ON" id="53">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="True" press="True" scan-code="54" />
+                                    <key extended="True" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="44" />
+                                    <key extended="False" press="False" scan-code="44" />
+                                    <key extended="True" press="False" scan-code="56" />
+                                    <key extended="True" press="False" scan-code="54" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="FULL ANTI SKID ON" id="54">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="True" press="True" scan-code="54" />
+                                    <key extended="True" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="36" />
+                                    <key extended="False" press="False" scan-code="36" />
+                                    <key extended="True" press="False" scan-code="54" />
+                                    <key extended="True" press="False" scan-code="56" />
+                                </actions>
+                            </macro>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="True" press="True" scan-code="54" />
+                                    <key extended="True" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="37" />
+                                    <key extended="False" press="False" scan-code="37" />
+                                    <key extended="True" press="False" scan-code="54" />
+                                    <key extended="True" press="False" scan-code="56" />
+                                </actions>
+                            </macro>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="True" press="True" scan-code="54" />
+                                    <key extended="True" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="38" />
+                                    <key extended="False" press="False" scan-code="38" />
+                                    <key extended="True" press="False" scan-code="56" />
+                                    <key extended="True" press="False" scan-code="54" />
+                                </actions>
+                            </macro>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="True" press="True" scan-code="54" />
+                                    <key extended="True" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="39" />
+                                    <key extended="False" press="False" scan-code="39" />
+                                    <key extended="True" press="False" scan-code="54" />
+                                    <key extended="True" press="False" scan-code="56" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="A/A" id="59">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="65" vjoy="2" />
+                            <play-sound file="E:/games/DCS/sounds/zapsplat_multimedia_button_click_fast_plastic_49161.wav" volume="100" />
+                            <switch-mode name="AA" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="1" id="60">
+                    <container activate-on="release" delay="0.1" type="tempo">
+                        <action-set />
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="79" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="False" scan-code="79" />
+                                    <key extended="False" press="False" scan-code="29" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="" id="63">
+                    <container type="basic">
+                        <action-set />
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <remap button="72" vjoy="1" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="BSB_IN">
+                <button description="TMS U - ICP DED INCR" id="11">
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set>
+                            <remap button="115" vjoy="1" />
+                        </action-set>
+                        <action-set />
+                    </container>
+                </button>
+                <button description="TMS R - ICP ENTR / MARK" id="12">
+                    <container activate-on="release" delay="0.30000000000000004" type="tempo">
+                        <action-set>
+                            <remap button="114" vjoy="1" />
+                        </action-set>
+                        <action-set>
+                            <remap button="111" vjoy="1" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="DMS U - ICP DRIFT C/O&lt;&gt;NORM" id="13">
+                    <container delay="0.20000000000000004" type="smart_toggle">
+                        <action-set>
+                            <remap button="67" vjoy="2" />
+                        </action-set>
+                    </container>
+                </button>
+                <axis description="SPEED: INCREASE" id="7">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="44" />
+                                    <pause duration="0.01" />
+                                    <key extended="False" press="False" scan-code="44" />
+                                    <key extended="False" press="False" scan-code="29" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                        <virtual-button direction="below" lower-limit="0.5" upper-limit="1.0" />
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="56" />
+                                    <key extended="False" press="True" scan-code="44" />
+                                    <pause duration="0.01" />
+                                    <key extended="False" press="False" scan-code="44" />
+                                    <key extended="False" press="False" scan-code="56" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                        <virtual-button direction="above" lower-limit="-0.5" upper-limit="-1.0" />
+                    </container>
+                </axis>
+                <button description="F1" id="25">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="59" />
+                                    <pause duration="0.01" />
+                                    <key extended="False" press="False" scan-code="59" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="Map" id="26">
+                    <container type="basic">
+                        <action-set>
+                            <map-to-keyboard>
+                                <key extended="False" scan-code="68" />
+                            </map-to-keyboard>
+                            <switch-mode name="MAP_F10" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="Map Zoom In Fast" id="27">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <repeat count="10" delay="0.01" type="count" />
+                                </properties>
+                                <actions>
+                                    <mouse button="10" press="True" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <axis description="AZIMUTH, BARS" id="10">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="88" vjoy="1" />
+                        </action-set>
+                        <virtual-button direction="anywhere" lower-limit="0.5" upper-limit="1.0" />
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <remap button="87" vjoy="1" />
+                        </action-set>
+                        <virtual-button direction="anywhere" lower-limit="-0.5" upper-limit="-1.0" />
+                    </container>
+                </axis>
+                <button description="DISCORD PTT / VAD SWITCH" id="34">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="128" vjoy="1" />
+                            <play-sound file="E:/games/DCS/sounds/mixkit-arcade-game-jump-coin-216.wav" volume="100" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="HMCS OFF" id="35">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <vjoy axis-type="absolute" input-id="8" input-type="axis" value="-0.999" vjoy-id="2" />
+                                    <pause duration="0.01" />
+                                    <vjoy axis-type="absolute" input-id="8" input-type="axis" value="-1.0" vjoy-id="2" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="JETT - EJECT" id="46">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties>
+                                    <repeat count="3" delay="0.1" type="count" />
+                                </properties>
+                                <actions>
+                                    <key extended="False" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="18" />
+                                    <key extended="False" press="False" scan-code="18" />
+                                    <key extended="False" press="False" scan-code="29" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+                <button description="=&gt; OPENXR" id="47">
+                    <container type="basic">
+                        <action-set>
+                            <switch-mode name="OPENXR" />
+                            <play-sound file="E:/games/DCS/sounds/Menu-Button-Press-D-www.fesliyanstudios.com.wav" volume="100" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="WARN RESET - CMDS CONFIG" id="61">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <vjoy input-id="21" input-type="button" value="True" vjoy-id="3" />
+                                    <pause duration="0.1" />
+                                    <vjoy input-id="21" input-type="button" value="False" vjoy-id="3" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="True" scan-code="29" />
+                                    <key extended="False" press="True" scan-code="71" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="False" scan-code="71" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="COMMS">
+                <button description="H2 BUTTON =&gt; BACK" id="14">
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set>
+                            <remap button="22" vjoy="4" />
+                        </action-set>
+                        <action-set>
+                            <previous-mode />
+                            <play-sound file="E:/games/DCS/sounds/back.wav" volume="100" />
+                            <remap button="12" vjoy="4" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="EXT_LIGHT_CTRL">
+                <button description="H4D =&gt; BSB" id="15">
+                    <container type="basic">
+                        <action-set>
+                            <play-sound file="E:/games/DCS/sounds/back.wav" volume="100">
+                                <activation-condition rule="all" />
+                            </play-sound>
+                            <previous-mode>
+                                <activation-condition rule="all" />
+                            </previous-mode>
+                            <previous-mode>
+                                <activation-condition rule="all" />
+                            </previous-mode>
+                        </action-set>
+                    </container>
+                </button>
+                <axis description="EXT LIGHTS AIR REFUELING" id="11">
+                    <container type="basic">
+                        <action-set>
+                            <remap axis="3" axis-scaling="1.0" axis-type="absolute" vjoy="1" />
+                            <response-curve>
+                                <mapping type="cubic-spline">
+                                    <control-point x="-1.0" y="1.0" />
+                                    <control-point x="1.0" y="-1.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="0.1" low="-0.1" />
+                            </response-curve>
+                        </action-set>
+                    </container>
+                </axis>
+            </mode>
+            <mode inherit="EXT_LIGHT_CTRL" name="EXT_LIGHT_CTRL_IN" />
+            <mode inherit="BSB" name="GND" />
+            <mode inherit="BSB_IN" name="GND_IN">
+                <button description="=&gt; LOAD PROFILE" id="55">
+                    <container type="basic">
+                        <action-set>
+                            <text-to-speech text="Load profile." />
+                            <switch-mode name="LOAD.PROFILE" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="LEFT_LIGHTING_PANEL">
+                <button description="H4D =&gt; BSB" id="16">
+                    <container activate-on="release" delay="0.5" type="tempo">
+                        <action-set>
+                            <play-sound file="E:/games/DCS/sounds/back.wav" volume="100" />
+                            <previous-mode />
+                        </action-set>
+                        <action-set>
+                            <switch-mode name="BSB" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="LEFT_LIGHTING_PANEL" name="LEFT_LIGHTING_PANEL_IN">
+                <button description="HDG - INTERCOM ON/OFF" id="36">
+                    <container timeout="0.0" type="chain">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <vjoy axis-type="relative" input-id="6" input-type="axis" value="0.1" vjoy-id="3" />
+                                    <pause duration="0.01" />
+                                    <vjoy axis-type="absolute" input-id="6" input-type="axis" value="-1.0" vjoy-id="3" />
+                                </actions>
+                            </macro>
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="LOAD.PROFILE">
+                <button description="P-51" id="62">
+                    <container type="basic">
+                        <action-set>
+                            <text-to-speech text="P-51" />
+                            <load-profile file="C:/Users/leonk/joystick gremlin/DCS/P-51.xml" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="MAP_F10">
+                <button description="EXIT MAP =&gt; BSB" id="28">
+                    <container type="basic">
+                        <action-set>
+                            <macro>
+                                <properties />
+                                <actions>
+                                    <key extended="False" press="True" scan-code="59" />
+                                    <pause duration="0.1" />
+                                    <key extended="False" press="False" scan-code="59" />
+                                </actions>
+                            </macro>
+                            <previous-mode />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="OPENXR">
+                <button description="=&gt; PREV" id="48">
+                    <container type="basic">
+                        <action-set>
+                            <previous-mode />
+                            <play-sound file="E:/games/DCS/sounds/Menu-Button-Press-D-www.fesliyanstudios.com.wav" volume="100" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="BSB" name="RIGHT_PANEL">
+                <button description="=&gt; RIGHT_PANEL_LINE_2" id="17">
+                    <container type="basic">
+                        <action-set>
+                            <previous-mode />
+                        </action-set>
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <play-sound file="E:/games/DCS/sounds/Menu-Selection-Change-A-www.fesliyanstudios.com.wav" volume="100" />
+                            <switch-mode name="RIGHT_PANEL_LINE_2" />
+                        </action-set>
+                    </container>
+                </button>
+                <button description="H3D =&gt; BSB" id="18">
+                    <container type="basic">
+                        <action-set>
+                            <play-sound file="E:/games/DCS/sounds/back.wav" volume="100" />
+                        </action-set>
+                    </container>
+                    <container type="basic">
+                        <action-set>
+                            <previous-mode />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="RIGHT_PANEL" name="RIGHT_PANEL_LINE_2">
+                <button description="" id="1">
+                    <container type="basic">
+                        <action-set>
+                            <noop />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode inherit="RIGHT_PANEL" name="RIGHT_PANEL_LINE_3" />
+            <mode name="UI_MODE" />
+        </device>
+        <device device-guid="{9F3B3110-BB36-11F0-8001-444553540000}" label="" name="Front Panel" type="joystick">
+            <mode name="AA" />
+            <mode name="AA_OVRD_DOG" />
+            <mode name="AA_OVRD_MIS" />
+            <mode name="AG" />
+            <mode name="AG_CFG" />
+            <mode name="AG_IN" />
+            <mode name="AIR_REFUEL" />
+            <mode name="BSB">
+                <button description="FUEL QTY SEL CW" id="20">
+                    <container type="basic">
+                        <action-set>
+                            <remap button="68" vjoy="3" />
+                        </action-set>
+                    </container>
+                </button>
+            </mode>
+            <mode name="BSB_IN" />
+            <mode inherit="BSB" name="COMMS" />
+            <mode name="EXT_LIGHT_CTRL" />
+            <mode name="EXT_LIGHT_CTRL_IN" />
+            <mode name="GND" />
+            <mode name="GND_IN" />
+            <mode name="LEFT_LIGHTING_PANEL" />
+            <mode name="LEFT_LIGHTING_PANEL_IN" />
+            <mode name="LOAD.PROFILE" />
+            <mode name="MAP_F10" />
+            <mode name="OPENXR" />
+            <mode name="RIGHT_PANEL" />
+            <mode name="RIGHT_PANEL_LINE_2" />
+            <mode name="RIGHT_PANEL_LINE_3" />
+            <mode name="UI_MODE" />
+        </device>
+    </devices>
+    <vjoy-devices>
+        <vjoy-device device-guid="{DE000C80-6182-11EB-8002-444553540000}" label="5" name="vJoy Device" type="vjoy">
+            <mode name="BSB_IN">
+                <axis description="" id="1">
+                    <container type="basic">
+                        <action-set>
+                            <response-curve>
+                                <mapping type="cubic-spline">
+                                    <control-point x="-1.0" y="-0.4" />
+                                    <control-point x="1.0" y="0.4" />
+                                    <control-point x="0.0" y="0.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                            </response-curve>
+                        </action-set>
+                    </container>
+                </axis>
+            </mode>
+            <mode name="LEFT_LIGHTING_PANEL">
+                <axis description="" id="3">
+                    <container type="basic">
+                        <action-set>
+                            <response-curve>
+                                <mapping type="cubic-bezier-spline">
+                                    <control-point x="-1.0" y="-1.0" />
+                                    <control-point x="0.128" y="-0.996" />
+                                    <control-point x="-0.10399999999999981" y="-0.992" />
+                                    <control-point x="0.0" y="0.0" />
+                                    <control-point x="0.07199999999999998" y="1.0" />
+                                    <control-point x="-0.152" y="1.0" />
+                                    <control-point x="1.0" y="1.0" />
+                                </mapping>
+                                <deadzone center-high="0.0" center-low="0.0" high="1.0" low="-1.0" />
+                            </response-curve>
+                        </action-set>
+                    </container>
+                </axis>
+            </mode>
+        </vjoy-device>
+    </vjoy-devices>
+    <settings>
+        <startup-mode>GND</startup-mode>
+        <default-delay>0.05</default-delay>
+    </settings>
+    <plugins />
+</profile>

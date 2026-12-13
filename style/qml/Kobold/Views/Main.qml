@@ -26,6 +26,9 @@ ApplicationWindow {
     color: Theme.bg
     id: _root
 
+    // Allows automated tests to suppress the modal profile conversion dialogs.
+    property bool showDialogs: true
+
     Component.onCompleted: () => {
         _geom = ModelFactory.windowGeometry(
             _root, "main-window-geometry", Metrics.windowWidth, Metrics.windowHeight,
@@ -128,6 +131,26 @@ ApplicationWindow {
                     break
                 case MessageDialog.Cancel:
                     break
+            }
+        }
+    }
+
+    MessageDialog {
+        id: _convertLegacyProfileDialog
+
+        title: "Convert Profile?"
+        modality: Qt.ApplicationModal
+        buttons: MessageDialog.Yes | MessageDialog.No
+
+        property string profilePath: ""
+
+        text: `${profilePath} is a Joystick Gremlin R13 profile. Do you want to ` +
+              "convert it to the current format? The original file is kept " +
+              "and the converted profile is saved next to it with an -R16 suffix."
+
+        onButtonClicked: (button, role) => {
+            if (button === MessageDialog.Yes) {
+                backend.convertLegacyProfile(profilePath)
             }
         }
     }
@@ -570,6 +593,14 @@ ApplicationWindow {
         function onQuitRequested() {
             _root.quitGremlin()
         }
+
+        function onLegacyProfileDetected(path) {
+            if (!_root.showDialogs) {
+                return
+            }
+            _convertLegacyProfileDialog.profilePath = path
+            _convertLegacyProfileDialog.open()
+        }
     }
     Connections {
         target: signal
@@ -581,6 +612,9 @@ ApplicationWindow {
         }
 
         function onShowNotification(title, message) {
+            if (!_root.showDialogs) {
+                return
+            }
             _notificationDialog.title = title
             _notificationDialog.text = message
             _notificationDialog.open()
