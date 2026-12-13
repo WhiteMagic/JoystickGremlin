@@ -472,15 +472,12 @@ class Backend(QtCore.QObject):
         except error.ProfileError:
             return 0
 
-    @QtCore.Slot(InputIdentifier, int, result=InputItemModel)
-    def getInputItem(
-        self, identifier: InputIdentifier, enumeration_index: int
-    ) -> InputItemModel | None:
+    @QtCore.Slot(InputIdentifier, result=InputItemModel)
+    def getInputItem(self, identifier: InputIdentifier) -> InputItemModel | None:
         """Returns a model for a specified InputItem.
 
         Args:
             identifier: Identifier of a specific InputItem
-            enumeration_index: Index of the model in the device input listing
 
         Returns:
             Model instance representing the specified InputItem
@@ -498,7 +495,7 @@ class Backend(QtCore.QObject):
             if self._current_input_item_model is not None:
                 self._current_input_item_model.dispose()
                 self._current_input_item_model.deleteLater()
-            model = InputItemModel(item, enumeration_index, self)
+            model = InputItemModel(item, self)
             self._current_input_item_model = model
             return model
         except error.ProfileError:

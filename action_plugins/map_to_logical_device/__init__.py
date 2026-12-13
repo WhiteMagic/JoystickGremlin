@@ -254,9 +254,7 @@ class MapToLogicalDeviceModel(ActionModel):
             self._data.logical_input_id = identifier.input_id
             self._data.logical_input_type = identifier.input_type
             self.logicalInputIdentifierChanged.emit()
-            signal.inputItemChanged.emit(
-                self._sequence_model.parent().enumeration_index
-            )
+            self._notify_input_item_changed()
 
     def _get_logical_input_type(self) -> str:
         return InputType.to_string(self._data.logical_input_type)

@@ -39,21 +39,10 @@ Button {
         function onWidthChanged() { _updateShownChipCount() }
     }
 
-    // Update the widget's content when the input it represents has its configuration
-    // changed.
-    Connections {
-        target: signal
-
-        function onInputItemChanged(itemIndex) {
-            if (itemIndex === index) {
-                _delayedUpdate.start()
-            }
-        }
-    }
-
     Component.onCompleted: () => { _updateShownChipCount() }
     onActionSequenceDisplayModeChanged: () => { _updateShownChipCount() }
-    onActionLabelsChanged: () => { _updateShownChipCount() }
+    // Delayed so chip widths are measured once the new labels are laid out.
+    onActionLabelsChanged: () => { _delayedUpdate.start() }
 
     Timer {
         id: _delayedUpdate

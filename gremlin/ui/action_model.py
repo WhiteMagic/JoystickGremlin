@@ -26,6 +26,7 @@ from gremlin.types import (
     ActionActivationMode,
     InputType,
 )
+from gremlin.ui.input_item_notifier import notify_input_item_changed
 from gremlin.util import resource_path
 
 if TYPE_CHECKING:
@@ -35,16 +36,6 @@ if TYPE_CHECKING:
 
 QML_IMPORT_NAME = "Gremlin.Profile"
 QML_IMPORT_MAJOR_VERSION = 1
-
-
-def _emit_input_item_changed_later(enumeration_index: int) -> None:
-    """Emits inputItemChanged once control has returned to the event loop.
-
-    Args:
-        enumeration_index: linear index of the input item that changed
-    """
-    # Emitting from inside a slot on a model the rebuild discarded crashed shiboken.
-    QtCore.QTimer.singleShot(0, lambda: signal.inputItemChanged.emit(enumeration_index))
 
 
 def action_icon_uri(action_type: type[AbstractActionData]) -> str:
@@ -145,6 +136,10 @@ class ActionModel(QtCore.QObject):
         self._sequence_model.expansionChanged.disconnect(
             self._expansion_changed_connection
         )
+
+    def _notify_input_item_changed(self) -> None:
+        """Notifies listeners that a label or parameter of this action was edited."""
+        notify_input_item_changed(self._sequence_model.input_item, debounce=True)
 
     def _qml_path_impl(self) -> str:
         raise MissingImplementationError(
@@ -279,11 +274,9 @@ class ActionModel(QtCore.QObject):
             action_name, InputType.to_enum(self._action_behavior())
         )
         if action:
-            # Read before sync_data replaces every ActionModel behind this sequence.
-            enumeration_index = self._sequence_model.parent().enumeration_index
             self._data.insert_action(action, selector)
             self._sequence_model.sync_data()
-            _emit_input_item_changed_later(enumeration_index)
+            notify_input_item_changed(self._sequence_model.input_item)
         else:
             logging.getLogger("system").error(
                 f"Failed to create action of type {action_name}"
@@ -298,9 +291,6 @@ class ActionModel(QtCore.QObject):
             container: name of this action's container to move it into
             position: boundary index within that container
         """
-        # Read before the move, everything below runs after move_action has replaced
-        # every ActionModel behind this sequence, self included.
-        enumeration_index = self._sequence_model.parent().enumeration_index
         try:
             self._sequence_model.move_action(
                 source, self._sequence_index.index, container, position
@@ -312,7 +302,7 @@ class ActionModel(QtCore.QObject):
             signal.reloadUi.emit()
             return
 
-        _emit_input_item_changed_later(enumeration_index)
+        notify_input_item_changed(self._sequence_model.input_item)
 
     @QtCore.Slot(int)
     def removeAction(self, index: int) -> None:
@@ -321,10 +311,8 @@ class ActionModel(QtCore.QObject):
         Args:
             index: sequence index corresponding to the action to remove
         """
-        # Read before remove_action replaces every ActionModel behind this sequence.
-        enumeration_index = self._sequence_model.parent().enumeration_index
         self._sequence_model.remove_action(index)
-        _emit_input_item_changed_later(enumeration_index)
+        notify_input_item_changed(self._sequence_model.input_item)
 
     @property
     def action_data(self) -> AbstractActionData:
@@ -356,9 +344,7 @@ class ActionModel(QtCore.QObject):
             # If the label of a root action is changed update the input button as well
             # as those labels are displayed on it.
             if self._data == self._sequence_model.root_action:
-                signal.inputItemChanged.emit(
-                    self._sequence_model.parent().enumeration_index
-                )
+                self._notify_input_item_changed()
 
     def _get_activate_on_press(self) -> bool:
         return self._activation_to_tuple()[0]

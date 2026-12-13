@@ -22,7 +22,9 @@ class Signal(QtCore.QObject):
 
     reloadCurrentInputItem = QtCore.Signal()
 
-    inputItemChanged = QtCore.Signal(int)
+    # Payload is the gremlin.profile.InputItem whose actions changed. Emit through
+    # gremlin.ui.input_item_notifier.
+    inputItemChanged = QtCore.Signal(object)
 
     actionTextChanged = QtCore.Signal()
 

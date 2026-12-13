@@ -18,7 +18,6 @@ from gremlin import (
     device_initialization,
     error,
     shared_state,
-    signal,
     types,
     util,
 )
@@ -223,9 +222,7 @@ class MapToVjoyModel(ActionModel):
             return
         self._data.vjoy_device_id = vjoy_device_id
         self.vjoyDeviceIdChanged.emit()
-        signal.signal.inputItemChanged.emit(
-            self._sequence_model.parent().enumeration_index
-        )
+        self._notify_input_item_changed()
 
     def _get_vjoy_input_id(self) -> int:
         return self._data.vjoy_input_id
@@ -235,9 +232,7 @@ class MapToVjoyModel(ActionModel):
             return
         self._data.vjoy_input_id = vjoy_input_id
         self.vjoyInputIdChanged.emit()
-        signal.signal.inputItemChanged.emit(
-            self._sequence_model.parent().enumeration_index
-        )
+        self._notify_input_item_changed()
 
     def _get_vjoy_input_type(self) -> str:
         return InputType.to_string(self._data.vjoy_input_type)
@@ -248,9 +243,7 @@ class MapToVjoyModel(ActionModel):
             return
         self._data.vjoy_input_type = input_type_tmp
         self.inputTypeChanged.emit()
-        signal.signal.inputItemChanged.emit(
-            self._sequence_model.parent().enumeration_index
-        )
+        self._notify_input_item_changed()
 
     def _get_axis_mode(self) -> str:
         return AxisMode.to_string(self._data.axis_mode)

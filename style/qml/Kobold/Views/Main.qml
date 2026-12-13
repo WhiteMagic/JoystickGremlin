@@ -780,10 +780,7 @@ ApplicationWindow {
                 visible: !["scripts", "settings"].includes(uiState.currentTab)
 
                 Component.onCompleted: () => {
-                    inputItemModel = backend.getInputItem(
-                        uiState.currentInput,
-                        uiState.currentInputIndex
-                    )
+                    inputItemModel = backend.getInputItem(uiState.currentInput)
                 }
             }
         }
