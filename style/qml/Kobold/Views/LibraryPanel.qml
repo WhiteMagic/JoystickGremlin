@@ -24,8 +24,11 @@ Item {
     // readonly property int _maxIndentDepth: 4
     readonly property real _wheelStep: Metrics.inputRowPitch * 3
     readonly property LibraryModel _libraryModel: ModelFactory.libraryModel(_root)
+    // Rows the user expanded, applied by each row's _restoreExpansion().
+    property var _expandedPathDescriptors: new Set()
 
     signal closeRequested()
+    signal _restoreExpansionRequested()
 
     implicitWidth: _panelWidth
 
@@ -47,66 +50,24 @@ Item {
         _libraryModel.filterText = ""
     }
 
-    // // Expands every row, then collapses the rows the model holds as collapsed.
-    // function _syncExpansion() {
-    //     _treeView.expandRecursively()
-    //     if (_libraryModel.filterText === "") {
-    //         // Reverse, so collapsing never shifts the rows still to be visited.
-    //         for (const index of _collapsedIndices().reverse()) {
-    //             _treeView.collapse(_treeView.rowAtIndex(index))
-    //         }
-    //     }
-    // }
-
-    // // Walks the model, as the view's row count lags behind a reset until its next layout.
-    // function _collapsedIndices() {
-    //     const view = _libraryModel.view
-    //     const pending = []
-    //     for (let row = view.rowCount() - 1; row >= 0; --row) {
-    //         pending.push(view.index(row, 0))
-    //     }
-    //     const collapsed = []
-    //     while (pending.length > 0) {
-    //         const index = pending.pop()
-    //         if (_libraryModel.isCollapsed(index)) {
-    //             collapsed.push(index)
-    //         }
-    //         for (let row = view.rowCount(index) - 1; row >= 0; --row) {
-    //             pending.push(view.index(row, 0, index))
-    //         }
-    //     }
-    //     return collapsed
-    // }
-
-    // Connections {
-    //     target: _root._libraryModel.view
-
-    //     function onModelReset() {
-    //         // The TreeView has to process the reset first.
-    //         Qt.callLater(_root._syncExpansion)
-    //     }
-
-    //     // The TreeView adds rows that reappear after a filter change collapsed.
-    //     function onRowsInserted() {
-    //         Qt.callLater(_root._syncExpansion)
-    //     }
-    // }
-
     Connections {
         target: _root._libraryModel.filteredLibraryView
 
+        // Only a profile change resets the model, collapsing every row.
         function onModelReset() {
-            // The TreeView has to process the reset first.
-            Qt.callLater(_treeView.expandRecursively)
+            _root._expandedPathDescriptors.clear()
         }
+    }
 
-        // Rows a filter change brings back arrive collapsed.
-        function onRowsInserted() {
-            Qt.callLater(_treeView.expandRecursively)
-        }
+    Connections {
+        target: _root._libraryModel
 
-        function onLayoutChanged() {
-            Qt.callLater(_treeView.expandRecursively)
+        function onFilterTextChanged() {
+            if (_root._libraryModel.filterText === "") {
+                _treeView.collapseRecursively()
+            }
+            // Filter model is updated after this signal.
+            Qt.callLater(() => { _root._restoreExpansionRequested() })
         }
     }
 
@@ -268,7 +229,6 @@ Item {
             columnWidthProvider: () => _treeView.width - _scrollBar.width
 
             onWidthChanged: () => { forceLayout() }
-            Component.onCompleted: () => { expandRecursively() }
 
             ScrollBar.vertical: ScrollBar {
                 id: _scrollBar
@@ -293,12 +253,6 @@ Item {
                 }
             }
 
-            // delegate: TreeViewDelegate {
-            //     contentItem: Text {
-            //         text: "Some stupid test"
-            //     }
-            // }
-
             delegate: Item {
                 id: _row
                 objectName: "libraryRow"
@@ -309,12 +263,17 @@ Item {
                 required property bool hasChildren
                 required property bool expanded
 
-            //     // required property string entryType
                 required property string label
                 required property bool isContainer
                 required property string iconPath
                 required property bool typeMatchesCurrentInput
                 required property string inputPath
+                required property bool isHeader
+                required property bool canRemoveAction
+                required property bool canDeleteAction
+                required property int descendantCount
+                required property int occurrenceCount
+                required property string pathDescriptor
 
                 // Undescribed sequences already show the input path as their label.
                 readonly property bool _showsInputPath: inputPath !== "" && inputPath !== label
@@ -324,54 +283,73 @@ Item {
                     : /^\d+$/.test(label)
                         ? "#" + (Number(label) + 1)
                         : label.charAt(0).toUpperCase() + label.slice(1)
-            //     // required property string entryPathDescriptor
-            //     // required property int actionDepth
-            //     // required property string actionId
-            //     // required property string slotPrefix
-            //     // required property int descendantCount
-            //     // required property int parentCount
-            //     // required property bool isValid
-            //     // required property string invalidReason
-            //     // required property bool collapsed
-            //     // required property bool canDelete
-
-            //     // readonly property bool _isSequence: entryType === "sequence"
-            //     // readonly property bool _isAction: entryType === "action"
-            //     // readonly property bool _isNotAssigned: entryType === "notAssigned"
-            //     // readonly property bool _hasPathDescriptor: entryPathDescriptor !== ""
-            //     // readonly property int _indentDepth:
-            //     //     Math.min(actionDepth, _root._maxIndentDepth)
-            //     // readonly property color _actionColor: isValid ? Theme.fg : Theme.fgDisabled
 
                 implicitHeight: Metrics.rowAction
+
+                // The view stores the expansion state of each row based on the path
+                // descriptor.
+                // TODO: There is a slight visual quirk when scrolling as only visible
+                // rows exist and are expanded, thus entries may visually jump slightly.
+                function _restoreExpansion() {
+                    const shouldExpand = _root._libraryModel.filterText !== ""
+                        ? _row.hasChildren
+                        : _root._expandedPathDescriptors.has(_row.pathDescriptor)
+                    if (shouldExpand && !_row.expanded) {
+                        _row.treeView.expand(_row.row)
+                    }
+                }
+
+                // Expanding while the view lays out its rows is not allowed.
+                Component.onCompleted: () => {
+                    Qt.callLater(() => { if (_row) { _row._restoreExpansion() } })
+                }
+
+                Connections {
+                    target: _root
+
+                    function on_RestoreExpansionRequested() {
+                        _row._restoreExpansion()
+                    }
+                }
 
                 TapHandler {
                     enabled: _row.hasChildren
 
-                    onTapped: () => { _row.treeView.toggleExpanded(_row.row) }
+                    onTapped: () => {
+                        // Expanding or collapsing rows while filtering entries are not persisted.
+                        if (_root._libraryModel.filterText === "") {
+                            if (_row.expanded) {
+                                _root._expandedPathDescriptors.delete(_row.pathDescriptor)
+                            } else {
+                                _root._expandedPathDescriptors.add(_row.pathDescriptor)
+                            }
+                        }
+                        _row.treeView.toggleExpanded(_row.row)
+                    }
                 }
 
-            //     HoverHandler {
-            //         id: _hover
-            //     }
+                HoverHandler {
+                    id: _hover
+                }
 
-            //     Rectangle {
-            //         anchors.fill: parent
-            //         radius: Metrics.radius
-            //         color: _hover.hovered ? Theme.bgHover : "transparent"
-            //         border.width: Metrics.hairline
-            //         border.color: _hover.hovered ? Theme.line : "transparent"
-            //     }
+                // Highlight row being hovered over.
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Metrics.radius
+                    color: _hover.hovered ? Theme.bgHover : "transparent"
+                    border.width: Metrics.hairline
+                    border.color: _hover.hovered ? Theme.line : "transparent"
+                }
 
-            //     // Rule above the Not Assigned row, unless it is the only row.
-            //     Rectangle {
-            //         anchors.top: parent.top
-            //         anchors.left: parent.left
-            //         anchors.right: parent.right
-            //         height: Metrics.hairline
-            //         visible: _row._isNotAssigned && _row.row > 0
-            //         color: Theme.line
-            //     }
+                // Rule above header rows to set them apart.
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: Metrics.hairline
+                    visible: _row.isHeader && _row.row > 0
+                    color: Theme.line
+                }
 
             //     // Indent guides, aligned with the icons of the row's ancestors.
             //     Repeater {
@@ -387,23 +365,10 @@ Item {
             //         }
             //     }
 
-            //     MouseArea {
-            //         anchors.fill: parent
-
-            //         onClicked: () => {
-            //             if (_row.hasChildren && _root._libraryModel.filterText === "") {
-            //                 _root._libraryModel.toggleCollapsed(
-            //                     _row.treeView.index(_row.row, 0)
-            //                 )
-            //                 _row.treeView.toggleExpanded(_row.row)
-            //             }
-            //         }
-            //     }
-
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: Metrics.gapS + _row.depth * Metrics.gapL
-                    // anchors.rightMargin: Metrics.gapS
+                    anchors.rightMargin: Metrics.gapS
                     spacing: Metrics.gapS
 
             //         Label {
@@ -435,14 +400,10 @@ Item {
                         color: !_row.typeMatchesCurrentInput ? Theme.fgDisabled
                             : _row.isContainer ? Theme.fgMuted
                             : Theme.fg
-                        font.pixelSize: Metrics.textBody
-                        // color: _row._isNotAssigned ? Theme.fg : _row._actionColor
-                        // font.pixelSize: _row._isNotAssigned
-                        //     ? Metrics.textDetail : Metrics.textBody
-                        // font.weight: _row._isNotAssigned
-                        //     ? FontType.semiBold : FontType.regular
-                        // font.capitalization: _row._isNotAssigned
-                        //     ? Font.AllUppercase : Font.MixedCase
+                        font.pixelSize: _row.isHeader ? Metrics.textDetail : Metrics.textBody
+                        font.weight: _row.isHeader ? FontType.semiBold : FontType.regular
+                        font.capitalization: _row.isHeader
+                            ? Font.AllUppercase : Font.MixedCase
                     }
 
                     Label {
@@ -464,49 +425,71 @@ Item {
             //             font.pixelSize: Metrics.textDetail
             //         }
 
-            //         Label {
-            //             visible: _row.collapsed
-            //             text: "+" + _row.descendantCount
-            //             color: Theme.fgMuted
-            //             font.pixelSize: Metrics.textDetail
-            //         }
+                    // Number of actions hidden by collapsing the row.
+                    Label {
+                        visible: _row.hasChildren && !_row.expanded
+                        text: "+" + _row.descendantCount
+                        color: Theme.fgMuted
+                        font.pixelSize: Metrics.textDetail
+                    }
 
-            //         Label {
-            //             visible: _row._isAction && _row.parentCount > 1
-            //             text: "shared · " + _row.parentCount
-            //             color: Theme.fgMuted
-            //             font.pixelSize: Metrics.textDetail
-            //         }
+                    // Number of actions that reference this action.
+                    Label {
+                        visible: _row.occurrenceCount > 1
+                        text: "shared · " + _row.occurrenceCount
+                        color: Theme.fgMuted
+                        font.pixelSize: Metrics.textDetail
+                    }
 
-            //         Label {
-            //             visible: !_row._isNotAssigned && !_row.isValid
-            //                 && _row.invalidReason !== ""
-            //             text: _row.invalidReason
-            //             color: Theme.fgDisabled
-            //             font.pixelSize: Metrics.textDetail
-            //         }
+                    // Button to remove an action.
+                    Item {
+                        Layout.preferredWidth: Metrics.controlHeight
+                        Layout.preferredHeight: Metrics.controlHeight
 
-            //         // Always present on deletable rows, so hovering never moves the layout.
-            //         Item {
-            //             Layout.preferredWidth: Metrics.controlHeight
-            //             Layout.preferredHeight: Metrics.controlHeight
+                        visible: _row.canRemoveAction
 
-            //             visible: _row.canDelete
+                        ToolButton {
+                            objectName: "libraryRemoveButton"
 
-            //             ToolButton {
-            //                 objectName: "libraryDeleteButton"
+                            anchors.fill: parent
+                            visible: _hover.hovered
+                            icon.name: "minus"
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            ToolTip.text: qsTr("Remove from its parent, keeping it in the library")
 
-            //                 anchors.fill: parent
-            //                 visible: _hover.hovered
-            //                 icon.name: "delete"
+                            onClicked: () => {
+                                _root._libraryModel.removeAction(
+                                    _row.treeView.index(_row.row, 0)
+                                )
+                            }
+                        }
+                    }
 
-            //                 onClicked: () => {
-            //                     _root._libraryModel.deleteAction(
-            //                         _row.treeView.index(_row.row, 0)
-            //                     )
-            //                 }
-            //             }
-            //         }
+                    // Button to delete an action.
+                    Item {
+                        Layout.preferredWidth: Metrics.controlHeight
+                        Layout.preferredHeight: Metrics.controlHeight
+
+                        visible: _row.canDeleteAction
+
+                        ToolButton {
+                            objectName: "libraryDeleteButton"
+
+                            anchors.fill: parent
+                            visible: _hover.hovered
+                            icon.name: "delete"
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            ToolTip.text: qsTr("Delete everywhere it is used")
+
+                            onClicked: () => {
+                                _root._libraryModel.deleteAction(
+                                    _row.treeView.index(_row.row, 0)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

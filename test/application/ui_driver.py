@@ -106,7 +106,7 @@ class UiDriver:
         """Clicks the item at its center or the given position."""
         self.wait_until(lambda: item.isVisible() and item.isEnabled())
         window = self._window_of(item)
-        self._wait_for_frame(window)
+        self.wait_for_frame(item)
         QTest.mouseClick(
             window,
             QtCore.Qt.MouseButton.LeftButton,
@@ -120,7 +120,7 @@ class UiDriver:
         """Double-clicks the item at its center or the given position."""
         self.wait_until(lambda: item.isVisible() and item.isEnabled())
         window = self._window_of(item)
-        self._wait_for_frame(window)
+        self.wait_for_frame(item)
         QTest.mouseDClick(
             window,
             QtCore.Qt.MouseButton.LeftButton,
@@ -128,13 +128,23 @@ class UiDriver:
             self._scene_point(item, position),
         )
 
+    def hover(
+        self, item: QtQuick.QQuickItem, position: QtCore.QPointF | None = None
+    ) -> None:
+        """Moves the mouse onto the item's center or the given position."""
+        self.wait_until(lambda: item.isVisible())
+        window = self._window_of(item)
+        self.wait_for_frame(item)
+        QTest.mouseMove(window, self._scene_point(item, position))
+        self.wait_for_frame(item)
+
     def press(
         self, item: QtQuick.QQuickItem, position: QtCore.QPointF | None = None
     ) -> None:
         """Presses the left button on the item at its center or the given position."""
         self.wait_until(lambda: item.isVisible() and item.isEnabled())
         window = self._window_of(item)
-        self._wait_for_frame(window)
+        self.wait_for_frame(item)
         point = self._scene_point(item, position)
         QTest.mousePress(
             window,
@@ -161,7 +171,7 @@ class UiDriver:
         window, _ = self._mouse_press_location
         QTest.mouseMove(window, point)
         self._mouse_press_location = (window, point)
-        self._wait_for_frame(window)
+        self.wait_for_frame(window)
 
     def release(self) -> None:
         """Releases the held mouse button where the mouse is."""
@@ -273,7 +283,7 @@ class UiDriver:
             "listing the popup's entries",
             overlay,
         )
-        self._wait_for_frame(self._window_of(popup_list))
+        self.wait_for_frame(popup_list)
 
         def shown_entries() -> list[QtQuick.QQuickItem]:
             # Delegates exist a little beyond the list's edges.
@@ -325,7 +335,7 @@ class UiDriver:
             False,
         )
         QtCore.QCoreApplication.sendEvent(window, event)
-        self._wait_for_frame(window)
+        self.wait_for_frame(item)
 
     def choose_menu_item(self, button: QtQuick.QQuickItem, entry: str) -> None:
         """Opens an AddActionMenuButton's menu and clicks the given entry."""
@@ -382,10 +392,15 @@ class UiDriver:
             position = QtCore.QPointF(item.width() / 2, item.height() / 2)
         return item.mapToScene(position).toPoint()
 
-    def _wait_for_frame(self, window: QtQuick.QQuickWindow) -> None:
-        """Waits for a frame to be drawn."""
-        # Views cull new delegates, which then would not any input. They are only drawn
-        # once the next "polish" phase has happened.
+    def wait_for_frame(self, target: QtQuick.QQuickItem | QtQuick.QQuickWindow) -> None:
+        """Waits for a frame to be drawn the target window, or the target's window."""
+        window = (
+            target
+            if isinstance(target, QtQuick.QQuickWindow)
+            else self._window_of(target)
+        )
+        # Views cull new delegates, which then would not receive any input. They are
+        # only drawn once the next "polish" phase has happened.
         with self._qtbot.waitSignal(window.frameSwapped):
             window.update()
 

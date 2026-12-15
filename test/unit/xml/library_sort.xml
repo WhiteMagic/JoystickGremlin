@@ -39,6 +39,34 @@
             <mode>Default</mode>
             <root-action>5a1d0000-0000-4000-8000-000000000015</root-action>
         </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>5</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000016</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>6</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000017</root-action>
+        </input>
+        <input>
+            <device-id>00000000-0000-4000-8000-0000000000b2</device-id>
+            <input-type>button</input-type>
+            <input-id>1</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000018</root-action>
+        </input>
+        <input>
+            <device-id>00000000-0000-4000-8000-0000000000b1</device-id>
+            <input-type>button</input-type>
+            <input-id>2</input-id>
+            <mode>Default</mode>
+            <root-action>5a1d0000-0000-4000-8000-000000000019</root-action>
+        </input>
     </inputs>
 
     <modes>
@@ -130,6 +158,73 @@
             </property>
         </action>
         <action id="5a1d0000-0000-4000-8000-000000000015" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000016" type="root">
+            <actions>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000017" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Weapons</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000018" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000019" type="root">
             <actions>
                 <action-id>5a1d0000-0000-4000-8000-000000000001</action-id>
             </actions>

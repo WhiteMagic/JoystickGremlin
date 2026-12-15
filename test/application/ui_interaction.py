@@ -197,6 +197,51 @@ def open_dialog(
         ui.close_window(dialog)
 
 
+@contextlib.contextmanager
+def library_panel(ui: UiDriver) -> Generator[QtQuick.QQuickItem]:
+    """Opens the library panel, closing it afterward."""
+    ui.click(ui.find_item("libraryButton"))
+    panel = ui.find_item("libraryPanel")
+    # Opening resets the model, the tree rebuilds its rows on the next polish.
+    ui.wait_for_frame(panel)
+    try:
+        yield panel
+    finally:
+        ui.click(ui.find_item("libraryCloseButton", panel))
+        ui.wait_until(lambda: not panel.isVisible())
+
+
+def find_library_row(
+    ui: UiDriver, panel: QtQuick.QQuickItem, label: str
+) -> QtQuick.QQuickItem:
+    """Returns the library panel's row with the given label."""
+    return ui.find_one_where(
+        lambda item: (
+            item.objectName() == "libraryRow" and item.property("label") == label
+        ),
+        f"listing library row '{label}'",
+        panel,
+    )
+
+
+def expand_library_row(ui: UiDriver, panel: QtQuick.QQuickItem, label: str) -> None:
+    """Expands the library panel's row with the given label."""
+    ui.click(find_library_row(ui, panel, label))
+    # A pending rebuild can replace the clicked row.
+    ui.wait_until(
+        lambda: any(
+            row.property("expanded")
+            for row in ui.find_where(
+                lambda item: (
+                    item.objectName() == "libraryRow"
+                    and item.property("label") == label
+                ),
+                panel,
+            )
+        )
+    )
+
+
 def manage_modes(ui: UiDriver) -> contextlib.AbstractContextManager[QtQuick.QQuickItem]:
     return open_dialog(ui, "Manage Modes", "manageModesContent")
 
@@ -267,6 +312,18 @@ def _add_action(
     else:
         header = ui.find_item(f"slotHeader_{slot}", parent)
         ui.choose_menu_item(ui.find_item("slotAddActionButton", header), name)
+
+
+def remove_action(ui: UiDriver, action: QtQuick.QQuickItem) -> None:
+    """Removes the action, ignoring the remove buttons of its children."""
+    ui.click(
+        ui.find_one_where(
+            lambda item: item.objectName() == "removeActionButton",
+            "removing the action",
+            action,
+            stop_at=_is_action_list,
+        )
+    )
 
 
 def find_child_action(

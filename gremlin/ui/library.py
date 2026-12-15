@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from abc import (
     ABC,
     abstractmethod,
@@ -26,6 +27,7 @@ from gremlin.signal import signal
 from gremlin.types import are_types_compatible
 from gremlin.ui.action_model import action_icon_uri
 from gremlin.ui.device import device_and_input_names
+from gremlin.ui.input_item_notifier import notify_input_item_changed
 from gremlin.ui.profile import InputItemModel
 
 if TYPE_CHECKING:
@@ -41,11 +43,13 @@ if TYPE_CHECKING:
 QML_IMPORT_NAME = "Gremlin.Profile"
 QML_IMPORT_MAJOR_VERSION = 1
 
+NOT_ASSIGNED_IDENTITY = "not_assigned"
+
 
 def _build_node_from_action(
     action: AbstractActionData,
     parent_node: LibraryNode | None,
-    action_behavior_type: InputType,
+    action_behavior_type: InputType | None,
     input_item: InputItem | None = None,
 ) -> ActionNode:
     """Returns the node of an action including its entire subtree.
@@ -56,7 +60,7 @@ def _build_node_from_action(
     Args:
         action: action represented by the node
         parent_node: node the new node is a child of, None for root nodes
-        action_behavior_type: behavior type of the action
+        action_behavior_type: behavior type of the action, None if unknown
         input_item: input item the action is assigned to, only set for root nodes
 
     Returns:
@@ -92,7 +96,7 @@ def _child_nodes(node: ActionNode) -> list[LibraryNode]:
 
 
 def _build_container_node(
-    selector: str, parent_node: ActionNode, input_type: InputType
+    selector: str, parent_node: ActionNode, input_type: InputType | None
 ) -> ContainerNode:
     node = ContainerNode(parent_node, [], input_type, selector)
     node.children = [
@@ -102,14 +106,77 @@ def _build_container_node(
     return node
 
 
-def _build_root_nodes(profile: Profile) -> list[ActionNode]:
-    return [
+def _build_root_nodes(profile: Profile) -> list[LibraryNode]:
+    """Returns a node per non-empty sequence followed by node holding all
+    unassigned actions."""
+    nodes: list[LibraryNode] = [
         _build_node_from_action(root_action, None, root_action.input_type, input_item)
         for input_items in profile.inputs.values()
         for input_item in input_items
         for root_action in input_item.action_sequences
         if root_action.children
     ]
+    orphaned_actions = HeaderNode("Not Assigned", NOT_ASSIGNED_IDENTITY)
+    orphaned_actions.children = [
+        _build_node_from_action(action, orphaned_actions, None)
+        for action in _top_level_not_assigned_actions(profile)
+    ]
+    nodes.append(orphaned_actions)
+    return nodes
+
+
+def _top_level_not_assigned_actions(profile: Profile) -> list[AbstractActionData]:
+    """Returns the actions no sequence uses and no other action holds.
+
+    Args:
+        profile: profile whose library is searched
+
+    Returns:
+        Not assigned actions sorted by their label.
+    """
+    assigned_ids = {
+        action.id for action in profile.assigned_actions_by_type(AbstractActionData)
+    }
+    # Unbound Root actions are ignored as they are not meant to be reused.
+    orphaned_actions = profile.library.actions_by_predicate(
+        lambda action: (
+            action.id not in assigned_ids and not isinstance(action, RootData)
+        )
+    )
+    orphaned_child_ids = {
+        child.id for action in orphaned_actions for child in action.get_actions()[0]
+    }
+    return sorted(
+        (action for action in orphaned_actions if action.id not in orphaned_child_ids),
+        key=lambda action: natural_key(action.action_label),
+    )
+
+
+def _count_action_occurrences(profile: Profile) -> dict[uuid.UUID, int]:
+    """Returns the number of container slots holding each action.
+
+    An action listed twice by one container counts twice. Unbound sequences are
+    skipped, they hold nothing the panel shows.
+
+    Args:
+        profile: profile whose library is counted
+
+    Returns:
+        Number of occurrences per action id, absent for actions nothing holds.
+    """
+    bound_root_ids = {
+        root_action.id
+        for input_items in profile.inputs.values()
+        for input_item in input_items
+        for root_action in input_item.action_sequences
+    }
+    counts: dict[uuid.UUID, int] = {}
+    for holder in profile.library.actions_by_predicate(
+        lambda action: not isinstance(action, RootData) or action.id in bound_root_ids
+    ):
+        for child in holder.get_actions()[0]:
+            counts[child.id] = counts.get(child.id, 0) + 1
+    return counts
 
 
 def _get_compatible_input_types_of_actions(input_item: InputItem) -> set[InputType]:
@@ -128,11 +195,13 @@ def _get_compatible_input_types_of_actions(input_item: InputItem) -> set[InputTy
 
 
 def _nodes_by_input_item(
-    root_nodes: list[ActionNode],
-) -> dict[InputItem | None, list[ActionNode]]:
-    nodes_by_input_item: dict[InputItem | None, list[ActionNode]] = {}
+    root_nodes: list[LibraryNode],
+) -> dict[InputItem | None, list[LibraryNode]]:
+    """Groups the root nodes by input item, using None for unknown types."""
+    nodes_by_input_item: dict[InputItem | None, list[LibraryNode]] = {}
     for node in root_nodes:
-        nodes_by_input_item.setdefault(node.input_item, []).append(node)
+        input_item = node.input_item if isinstance(node, ActionNode) else None
+        nodes_by_input_item.setdefault(input_item, []).append(node)
     return nodes_by_input_item
 
 
@@ -153,8 +222,14 @@ def _input_item_label(input_item: InputItem) -> str:
     return f"{device_name} - {input_name} - {input_item.mode}"
 
 
-def _root_action_sort_key(node: ActionNode) -> tuple:
-    """Returns the display order key of a root node, described sequences first."""
+def _root_action_sort_key(node: LibraryNode) -> tuple:
+    """Returns the display order key of a root node.
+
+    Described sequences come first, then the others, then section headers.
+    """
+    if isinstance(node, HeaderNode):
+        return (2, natural_key(node.label))
+    assert isinstance(node, ActionNode)
     assert isinstance(node.action, RootData)
     assert node.input_item is not None
     if node.action.description:
@@ -168,8 +243,8 @@ def _root_action_sort_key(node: ActionNode) -> tuple:
         1,
         natural_key(node.input_item.mode),  # ty: ignore[invalid-argument-type]
         natural_key(device_name),
-        str(node.input_item.device_id),
         natural_key(input_name),
+        str(node.input_item.device_id),
     )
 
 
@@ -180,8 +255,9 @@ class LibraryNode(ABC):
 
     parent_node: LibraryNode | None
     children: list[LibraryNode]
-    # Behavior type of the node's action, or of a container's actions.
-    input_type: InputType
+    # Behavior type of the node's action, or of a container's actions. None for orphaned
+    # actions that have no way of knowing their type.
+    input_type: InputType | None
 
     @property
     @abstractmethod
@@ -190,6 +266,28 @@ class LibraryNode(ABC):
     @property
     @abstractmethod
     def identity(self) -> uuid.UUID | str: ...
+
+    @property
+    def descendant_count(self) -> int:
+        """Returns the number of action rows below the node, containers excluded."""
+        return sum(
+            isinstance(child, ActionNode) + child.descendant_count
+            for child in self.children
+        )
+
+    @property
+    def path_descriptor(self) -> str:
+        """Returns the identities from the root down to this node, joined by "/".
+
+        The panel's collapse key. Made of ids and selectors only, so it survives a
+        rebuild of the tree.
+        """
+        identities = []
+        node: LibraryNode | None = self
+        while node is not None:
+            identities.append(str(node.identity))
+            node = node.parent_node
+        return "/".join(reversed(identities))
 
     def matches_filter(self, text: str) -> bool:
         return False
@@ -259,6 +357,120 @@ class ContainerNode(LibraryNode):
         return self.selector
 
 
+class HeaderNode(LibraryNode):
+    """Section header, grouping the nodes below it."""
+
+    def __init__(self, label: str, identity: str) -> None:
+        super().__init__(None, [], None)
+        self._label = label
+        self._identity = identity
+
+    @property
+    def label(self) -> str:
+        return self._label
+
+    @property
+    def identity(self) -> str:
+        return self._identity
+
+
+def _is_node_orphaned(node: LibraryNode) -> bool:
+    """Returns whether the node sits below the Not Assigned node."""
+    ancestor = node.parent_node
+    while ancestor is not None:
+        if (
+            isinstance(ancestor, HeaderNode)
+            and ancestor.identity == NOT_ASSIGNED_IDENTITY
+        ):
+            return True
+        ancestor = ancestor.parent_node
+    return False
+
+
+def _get_node_behavior_types(node: LibraryNode) -> tuple[InputType, ...]:
+    """Returns the behavior types the node's actions can run as.
+
+    Without a known behavior type the types for which the action can be created for
+    is returned.
+
+    Args:
+        node: node whose behavior types are returned
+
+    Returns:
+        The node's behavior type, or every valid type if no type is specified unknown.
+    """
+    if node.input_type is not None:
+        return (node.input_type,)
+    match node:
+        case ActionNode():
+            return type(node.action).input_types
+        case ContainerNode(parent_node=ActionNode() as parent):
+            return _get_node_behavior_types(parent)
+        case _:
+            return ()
+
+
+def _get_node_container(node: ActionNode) -> tuple[AbstractActionData, str, int] | None:
+    """Returns the action holding the node's occurrence and where it holds it.
+
+    Args:
+        node: node for which to return the action and container
+
+    Returns:
+        Action that contains the node and the container selector and index. None for
+        root nodes and top-level Not Assigned nodes.
+    """
+    parent = node.parent_node
+    # Children are constructed sequentially in container order such that index()
+    # refers to the correct occurence index.
+    match parent:
+        case ContainerNode(parent_node=ActionNode() as owner):
+            return owner.action, parent.selector, parent.children.index(node)
+        case ActionNode():
+            return (
+                parent.action,
+                parent.action._valid_selectors()[0],
+                parent.children.index(node),
+            )
+        case _:
+            return None
+
+
+def _get_input_items_using_action(
+    profile: Profile, action: AbstractActionData
+) -> list[InputItem]:
+    """Returns every input item whose action sequences contain the action.
+
+    Args:
+        profile: profile whose input items are searched
+        action: action to look for
+
+    Returns:
+        Input items using the action
+    """
+    return [
+        input_item
+        for input_items in profile.inputs.values()
+        for input_item in input_items
+        if any(
+            entry is action
+            for entry in profile.library.depth_first_traversal(
+                input_item.action_sequences
+            )
+        )
+    ]
+
+
+def _can_delete_action(node: ActionNode) -> bool:
+    # Sequences are unbound in the input editor, not here.
+    return not isinstance(node.action, RootData)
+
+
+def _can_remove_action(node: ActionNode) -> bool:
+    # Not Assigned rows can only be deleted.
+    return _can_delete_action(node) and not _is_node_orphaned(node)
+
+
 @ta.QmlElement
 class LibraryFilterModel(QtCore.QSortFilterProxyModel):
     """Shows the rows matching the filter text, their ancestors and their subtrees."""
@@ -268,8 +480,14 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
 
         self._filter_text = ""
         self._hide_incompatible = True
+        self._library_model: LibraryModel | None = None
         # Keeps ancestors of accepted rows visible, incompatible ones included.
         self.setRecursiveFilteringEnabled(True)
+
+    def set_library_model(self, library_model: LibraryModel) -> None:
+        """Sets the model whose rows are filtered and sorted."""
+        self._library_model = library_model
+        self.setSourceModel(library_model)
 
     def set_filter_text(self, text: str) -> None:
         self.beginFilterChange()
@@ -286,10 +504,15 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
         self.endFilterChange(QtCore.QSortFilterProxyModel.Direction.Rows)
 
     def filterAcceptsRow(self, source_row: int, source_parent: ta.ModelIndex) -> bool:
-        library_model = cast("LibraryModel", self.sourceModel())
+        # Calling sourceModel() here gets the library model deleted.
+        library_model = self._library_model
+        assert library_model is not None
         node: LibraryNode = library_model.index(
             source_row, 0, source_parent
         ).internalPointer()
+        # Always shown the section for unassigned actions.
+        if isinstance(node, HeaderNode) and node.identity == NOT_ASSIGNED_IDENTITY:
+            return True
         if self._hide_incompatible and not library_model.type_matches_current_input(
             node
         ):
@@ -330,11 +553,17 @@ class LibraryModel(QtCore.QAbstractItemModel):
             b"typeMatchesCurrentInput"
         ),
         QtCore.Qt.ItemDataRole.UserRole + 5: QtCore.QByteArray(b"inputPath"),
+        QtCore.Qt.ItemDataRole.UserRole + 6: QtCore.QByteArray(b"isHeader"),
+        QtCore.Qt.ItemDataRole.UserRole + 7: QtCore.QByteArray(b"canRemoveAction"),
+        QtCore.Qt.ItemDataRole.UserRole + 8: QtCore.QByteArray(b"canDeleteAction"),
+        QtCore.Qt.ItemDataRole.UserRole + 9: QtCore.QByteArray(b"descendantCount"),
+        QtCore.Qt.ItemDataRole.UserRole + 10: QtCore.QByteArray(b"occurrenceCount"),
+        QtCore.Qt.ItemDataRole.UserRole + 11: QtCore.QByteArray(b"pathDescriptor"),
     }
 
     filterTextChanged = QtCore.Signal()
     viewOpenChanged = QtCore.Signal()
-    inputItemChanged = QtCore.Signal()
+    currentInputItemChanged = QtCore.Signal()
     hideIncompatibleChanged = QtCore.Signal()
 
     def __init__(self, parent: ta.OQO = None) -> None:
@@ -342,6 +571,9 @@ class LibraryModel(QtCore.QAbstractItemModel):
 
         assert gremlin.shared_state.current_profile
         self._root_nodes = _build_root_nodes(gremlin.shared_state.current_profile)
+        self._occurrence_counts = _count_action_occurrences(
+            gremlin.shared_state.current_profile
+        )
 
         # Track state of the panel to avoid performing updates when not visible.
         self._view_open = False
@@ -368,15 +600,15 @@ class LibraryModel(QtCore.QAbstractItemModel):
         self._accepted_input_types: set[InputType] = set()
         # Don't set a Qt parent to avoid a cycle that crashes during garbage collection.
         self._filtered_library_view = LibraryFilterModel()
-        self._filtered_library_view.setSourceModel(self)
+        self._filtered_library_view.set_library_model(self)
         self._filtered_library_view.sort(0)
 
     @QtCore.Slot()
     def _update_nodes(self) -> None:
+        profile = cast("Profile", gremlin.shared_state.current_profile)
         self.beginResetModel()
-        self._root_nodes = _build_root_nodes(
-            cast("Profile", gremlin.shared_state.current_profile)
-        )
+        self._root_nodes = _build_root_nodes(profile)
+        self._occurrence_counts = _count_action_occurrences(profile)
         self._needs_update = False
         self.endResetModel()
 
@@ -397,10 +629,9 @@ class LibraryModel(QtCore.QAbstractItemModel):
     @QtCore.Slot()
     def _update_changed_input_items(self) -> None:
         """Replaces the rows of every input item whose action tree changed."""
+        profile = cast("Profile", gremlin.shared_state.current_profile)
         old_nodes = _nodes_by_input_item(self._root_nodes)
-        new_nodes = _nodes_by_input_item(
-            _build_root_nodes(cast("Profile", gremlin.shared_state.current_profile))
-        )
+        new_nodes = _nodes_by_input_item(_build_root_nodes(profile))
         unmodified_nodes = {
             input_item
             for input_item, nodes in old_nodes.items()
@@ -429,7 +660,9 @@ class LibraryModel(QtCore.QAbstractItemModel):
                 self.endInsertRows()
             row += len(nodes)
 
-        # Configuration changes alter labels and accepted types without altering rows.
+        # Configuration changes alter labels and accepted types without altering rows,
+        # and linking changes the counts on rows of unchanged input items.
+        self._occurrence_counts = _count_action_occurrences(profile)
         self._update_accepted_input_types()
         self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
         self._filtered_library_view.refilter()
@@ -454,9 +687,87 @@ class LibraryModel(QtCore.QAbstractItemModel):
         if self._input_item_model is None:
             return True
         return any(
-            are_types_compatible(accepted_type, node.input_type)
+            are_types_compatible(accepted_type, behavior_type)
             for accepted_type in self._accepted_input_types
+            for behavior_type in _get_node_behavior_types(node)
         )
+
+    @QtCore.Slot(QtCore.QModelIndex)
+    def removeAction(self, index: ta.ModelIndex) -> None:
+        """Detaches the action occurrence shown by the row from actions containing it.
+
+        The action stays in the library, under Not Assigned if nothing else holds it.
+
+        Args:
+            index: row of the filtered library view
+        """
+        node = self._get_action_node_from_filtered_view(index)
+        action_containers = (
+            None
+            if node is None or not _can_remove_action(node)
+            else _get_node_container(node)
+        )
+        if action_containers is None:
+            logging.getLogger("system").warning(
+                f"Library: row {index.row()} holds no removable action"
+            )
+            return
+        action, selector, container_index = action_containers
+        # The container can be linked into several sequences, all of which change.
+        input_items = _get_input_items_using_action(
+            cast("Profile", gremlin.shared_state.current_profile), action
+        )
+        action.remove_action(container_index, selector)
+        signal.reloadCurrentInputItem.emit()
+        for input_item in input_items:
+            notify_input_item_changed(input_item)
+
+    @QtCore.Slot(QtCore.QModelIndex)
+    def deleteAction(self, index: ta.ModelIndex) -> None:
+        """Removes the row's action from every action referring to it and from the
+        library.
+
+        Descendants are deleted with it unless something else still uses them.
+
+        Args:
+            index: row of the filtered library view
+        """
+        node = self._get_action_node_from_filtered_view(index)
+        if node is None or not _can_delete_action(node):
+            logging.getLogger("system").warning(
+                f"Library: row {index.row()} holds no deletable action"
+            )
+            return
+        profile = cast("Profile", gremlin.shared_state.current_profile)
+        library = profile.library
+        action = node.action
+        # Cache input items that use the action being removed to notify them.
+        input_items = _get_input_items_using_action(profile, action)
+        # parents_of lists a container once per occurrence, visit each once.
+        containers = {
+            (parent_action.id, selector): (parent_action, selector)
+            for parent_action, selector in library.parents_of(action)
+        }
+        for parent_action, selector in containers.values():
+            container = parent_action.get_actions(selector)[0]
+            # Remove in reverse order to avoid invalidating indices.
+            for container_index in reversed(range(len(container))):
+                if container[container_index] is action:
+                    parent_action.remove_action(container_index, selector)
+        library.remove_unused(action, recursive=True)
+        signal.reloadCurrentInputItem.emit()
+        for input_item in input_items:
+            notify_input_item_changed(input_item)
+
+    def _get_action_node_from_filtered_view(
+        self, index: ta.ModelIndex
+    ) -> ActionNode | None:
+        """Returns the action node behind a row of the filtered view, if any."""
+        source_index = self._filtered_library_view.mapToSource(index)
+        if not source_index.isValid():
+            return None
+        node = source_index.internalPointer()
+        return node if isinstance(node, ActionNode) else None
 
     def _emit_data_changed(
         self, nodes: Sequence[LibraryNode], parent: ta.ModelIndex
@@ -489,9 +800,27 @@ class LibraryModel(QtCore.QAbstractItemModel):
                     else ""
                 )
             case "typeMatchesCurrentInput":
-                return self.type_matches_current_input(node)
+                return isinstance(node, HeaderNode) or self.type_matches_current_input(
+                    node
+                )
             case "inputPath":
                 return node.input_path if isinstance(node, ActionNode) else ""
+            case "isHeader":
+                return isinstance(node, HeaderNode)
+            case "canRemoveAction":
+                return isinstance(node, ActionNode) and _can_remove_action(node)
+            case "canDeleteAction":
+                return isinstance(node, ActionNode) and _can_delete_action(node)
+            case "descendantCount":
+                return node.descendant_count
+            case "occurrenceCount":
+                return (
+                    self._occurrence_counts.get(node.action.id, 0)
+                    if isinstance(node, ActionNode)
+                    else 0
+                )
+            case "pathDescriptor":
+                return node.path_descriptor
             case _:
                 return None
 
@@ -562,7 +891,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
     def _set_input_item(self, input_item_model: InputItemModel | None) -> None:
         if input_item_model != self._input_item_model:
             self._input_item_model = input_item_model
-            self.inputItemChanged.emit()
+            self.currentInputItemChanged.emit()
             self._update_accepted_input_types()
             self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
             self._filtered_library_view.refilter()
@@ -589,7 +918,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         InputItemModel,
         fget=_get_input_item,
         fset=_set_input_item,
-        notify=inputItemChanged,
+        notify=currentInputItemChanged,
     )
     hideIncompatible = QtCore.Property(
         bool,

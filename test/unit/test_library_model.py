@@ -7,6 +7,11 @@ import sys
 sys.path.append(".")
 
 import pathlib
+from collections.abc import (
+    Callable,
+    Iterator,
+)
+from typing import cast
 
 import pytest
 import pytestqt.modeltest
@@ -22,7 +27,11 @@ from gremlin.profile import (
     Profile,
 )
 from gremlin.signal import signal
-from gremlin.types import InputType
+from gremlin.types import (
+    DataInsertionMode,
+    InputType,
+)
+from gremlin.ui.input_item_notifier import InputItemNotifier
 from gremlin.ui.library import (
     LibraryFilterModel,
     LibraryModel,
@@ -30,203 +39,282 @@ from gremlin.ui.library import (
 from gremlin.ui.profile import InputItemModel
 from test.unit.conftest import get_fake_device_guid
 
-_ROLES = {name.data().decode(): role for role, name in LibraryModel.roles.items()}
+_MODEL_ROLES = {name.data().decode(): role for role, name in LibraryModel.roles.items()}
+
+# Rows of library_filter.xml while no input item is selected and no filter is set.
+_FILTER_PROFILE_ROWS = [
+    "Gear up",
+    "  Gear",
+    "Landing",
+    "  Lights · Keyboard",
+    "Shield control",
+    "  Shields",
+    "    Front",
+    "    Fire",
+    "Throttle",
+    "  Throttle curve",
+    "  Throttle detent",
+    "    Afterburner · vJoy 1 B3",
+    "Not Assigned",
+    "  Spare chain",
+    "    0",
+    "      Nested",
+    "    1",
+    "      Decoy",
+]
+
+LoadLibrary = Callable[[str], tuple[Profile, LibraryModel, LibraryFilterModel]]
+ProfileChange = Callable[[Profile], None]
 
 
-def _pjoy_input(profile: Profile, input_type: InputType, input_id: int) -> InputItem:
+def _get_physical_input(
+    profile: Profile, input_type: InputType, input_id: int
+) -> InputItem:
     return profile.get_input_item(
         get_fake_device_guid(is_virtual=False).uuid, input_type, input_id, "Default"
     )
 
 
-def _action_by_label(profile: Profile, label: str) -> AbstractActionData:
+def _get_action_with_label(profile: Profile, label: str) -> AbstractActionData:
+    """Returns the action with the given label."""
     (action,) = profile.library.actions_by_predicate(
         lambda action: action.action_label == label
     )
     return action
 
 
-def _button_10_root(profile: Profile) -> AbstractActionData:
-    return _pjoy_input(profile, InputType.JoystickButton, 10).action_sequences[0]
+def _get_role_data_for_index(
+    index: QtCore.QModelIndex | QtCore.QPersistentModelIndex, name: str
+) -> str | bool | int:
+    """Returns the value of a given role for a model index."""
+    return index.model().data(index, _MODEL_ROLES[name])
 
 
-def _labels(view: LibraryFilterModel, parent: QtCore.QModelIndex) -> list[str]:
-    return [
-        view.data(view.index(row, 0, parent), _ROLES["label"])
-        for row in range(view.rowCount(parent))
-    ]
-
-
-def _all_labels(
-    view: QtCore.QAbstractItemModel, parent: QtCore.QModelIndex = QtCore.QModelIndex()
+def _get_tree_representation(
+    model: QtCore.QAbstractItemModel,
+    parent: QtCore.QModelIndex = QtCore.QModelIndex(),
+    *,
+    depth: int | None = None,
+    role: str | None = None,
 ) -> list[str]:
-    """Returns the labels of every row below parent, depth first."""
-    labels = []
-    for row in range(view.rowCount(parent)):
-        index = view.index(row, 0, parent)
-        labels.extend([view.data(index, _ROLES["label"]), *_all_labels(view, index)])
-    return labels
+    """Returns the labels below parent depth first, indented two spaces per level.
 
-
-def _load_profile(xml_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Profile:
-    profile = Profile()
-    profile.from_xml(xml_path)
-    monkeypatch.setattr(shared_state, "current_profile", profile)
-    return profile
-
-
-def _open_library_model() -> LibraryModel:
-    model = LibraryModel()
-    model.viewOpen = True
-    return model
-
-
-@pytest.fixture
-def filter_profile(xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Profile:
-    return _load_profile(xml_dir / "library_filter.xml", monkeypatch)
-
-
-@pytest.fixture
-def filter_library_model(filter_profile: Profile) -> LibraryModel:
-    return _open_library_model()
-
-
-@pytest.fixture
-def compatibility_profile(
-    xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> Profile:
-    return _load_profile(xml_dir / "library_compatibility.xml", monkeypatch)
-
-
-@pytest.fixture
-def compatibility_library_model(compatibility_profile: Profile) -> LibraryModel:
-    return _open_library_model()
-
-
-@pytest.fixture
-def sort_profile(xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> Profile:
-    return _load_profile(xml_dir / "library_sort.xml", monkeypatch)
-
-
-@pytest.fixture
-def sort_library_model(sort_profile: Profile) -> LibraryModel:
-    return _open_library_model()
-
-
-def _labels_matching_current_input(
-    model: QtCore.QAbstractItemModel, parent: QtCore.QModelIndex = QtCore.QModelIndex()
-) -> list[str]:
-    """Returns the labels of every row below parent matching the selected input."""
+    Args:
+        model: item model whose rows are listed
+        parent: row whose descendants are listed, the top level if invalid
+        depth: number of levels listed, all if None
+        role: if given, only rows for which this role is true are listed
+    """
     labels = []
     for row in range(model.rowCount(parent)):
         index = model.index(row, 0, parent)
-        if model.data(index, _ROLES["typeMatchesCurrentInput"]):
-            labels.append(model.data(index, _ROLES["label"]))
-        labels.extend(_labels_matching_current_input(model, index))
+        if role is None or _get_role_data_for_index(index, role):
+            labels.append(model.data(index, _MODEL_ROLES["label"]))
+        if depth != 1:
+            child_depth = None if depth is None else depth - 1
+            labels.extend(
+                f"  {label}"
+                for label in _get_tree_representation(
+                    model, index, depth=child_depth, role=role
+                )
+            )
     return labels
 
 
+def _get_rows_at_path_end(
+    model: QtCore.QAbstractItemModel, *path: str
+) -> list[QtCore.QModelIndex]:
+    """Returns the rows reached by following the labels down from the top level.
+
+    Each label is searched at any depth below the row the previous label matched,
+    which has to be unique. The last label may match several rows. Without labels
+    the invalid index of the top level is returned.
+    """
+    rows = [QtCore.QModelIndex()]
+    for label in path:
+        (parent,) = rows
+        rows = model.match(
+            model.index(0, 0, parent),
+            _MODEL_ROLES["label"],
+            label,
+            -1,
+            QtCore.Qt.MatchFlag.MatchExactly | QtCore.Qt.MatchFlag.MatchRecursive,
+        )
+    return rows
+
+
+def _link_gear_into_landing(profile: Profile) -> None:
+    _get_action_with_label(profile, "Landing").insert_action(
+        _get_action_with_label(profile, "Gear"), "children"
+    )
+    signal.inputItemChanged.emit(
+        _get_physical_input(profile, InputType.JoystickButton, 3)
+    )
+
+
+def _empty_landing(profile: Profile) -> None:
+    _get_action_with_label(profile, "Landing").remove_action(0, "children")
+    signal.reloadUi.emit()
+
+
+def _fill_empty_axis_sequence(profile: Profile) -> None:
+    _get_physical_input(profile, InputType.JoystickAxis, 2).action_sequences[
+        0
+    ].insert_action(_get_action_with_label(profile, "Throttle curve"), "children")
+    signal.reloadUi.emit()
+
+
+def _retarget_afterburner(profile: Profile) -> None:
+    _get_action_with_label(profile, "Afterburner").vjoy_input_id = 4
+    signal.reloadUi.emit()
+
+
+def _clear_shield_control_description(profile: Profile) -> None:
+    _get_action_with_label(profile, "Shield control").action_label = ""
+    signal.actionTextChanged.emit()
+
+
+def _rename_alpha_mode(profile: Profile) -> None:
+    profile.modes.rename_mode("Alpha", "Zulu")
+    signal.modeRenamed.emit("Alpha", "Zulu")
+
+
+@pytest.fixture
+def load_library(
+    xml_dir: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    qtmodeltester: pytestqt.modeltest.ModelTester,
+) -> LoadLibrary:
+    """Loads a profile, returning it, its library model and the filtered view.
+
+    The model tester checks the item model contract on every change of the model.
+    """
+
+    def load(file_name: str) -> tuple[Profile, LibraryModel, LibraryFilterModel]:
+        profile = Profile()
+        profile.from_xml(xml_dir / file_name)
+        monkeypatch.setattr(shared_state, "current_profile", profile)
+        model = LibraryModel()
+        model.viewOpen = True
+        qtmodeltester.check(model)
+        return profile, model, cast("LibraryFilterModel", model.filteredLibraryView)
+
+    return load
+
+
+@pytest.fixture
+def notified_input_items() -> Iterator[list[InputItem]]:
+    """Collects the input items inputItemChanged is emitted for."""
+    input_items: list[InputItem] = []
+    signal.inputItemChanged.connect(input_items.append)
+    yield input_items
+    signal.inputItemChanged.disconnect(input_items.append)
+    InputItemNotifier().flush()
+
+
 @pytest.mark.parametrize(
-    ("input_type", "labels"),
+    ("input_type", "input_id", "hidden_rows"),
     [
-        (InputType.JoystickButton, ["Afterburner · vJoy 1 B3", "Gear up", "Gear"]),
+        (InputType.JoystickButton, 1, ["  Throttle curve"]),
         (
             InputType.JoystickAxis,
+            2,
             [
-                "Throttle",
-                "Throttle curve",
-                "Throttle detent",
-                "Afterburner · vJoy 1 B3",
                 "Gear up",
-                "Gear",
+                "  Gear",
+                "Landing",
+                "  Lights · Keyboard",
+                "Shield control",
+                "  Shields",
+                "    Front",
+                "    Fire",
+                "    Afterburner · vJoy 1 B3",
             ],
         ),
+        (InputType.JoystickAxis, 1, []),
     ],
-    ids=["button-input", "axis-input-with-virtual-button"],
+    ids=["button", "axis", "axis-with-virtual-button-accepts-button"],
 )
-def test_library_input_selection_marks_type_matching_rows(
-    compatibility_profile: Profile,
-    compatibility_library_model: LibraryModel,
-    input_type: InputType,
-    labels: list[str],
-) -> None:
-    assert _labels_matching_current_input(compatibility_library_model) == _all_labels(
-        compatibility_library_model
-    )
-
-    compatibility_library_model.inputItem = InputItemModel(
-        _pjoy_input(compatibility_profile, input_type, 1), enumeration_index=0
-    )
-
-    assert _labels_matching_current_input(compatibility_library_model) == labels
-
-
 def test_library_input_selection_hides_incompatible_rows(
-    compatibility_profile: Profile, compatibility_library_model: LibraryModel
+    load_library: LoadLibrary,
+    input_type: InputType,
+    input_id: int,
+    hidden_rows: list[str],
 ) -> None:
-    view = compatibility_library_model.filteredLibraryView
-    assert "Throttle curve" in _all_labels(view)
+    profile, model, view = load_library("library_filter.xml")
 
-    compatibility_library_model.inputItem = InputItemModel(
-        _pjoy_input(compatibility_profile, InputType.JoystickButton, 1),
-        enumeration_index=0,
-    )
+    model.inputItem = InputItemModel(_get_physical_input(profile, input_type, input_id))
 
-    assert _all_labels(view) == [
-        "Gear up",
-        "Gear",
-        "Throttle",
-        "Throttle detent",
-        "Afterburner · vJoy 1 B3",
+    assert _get_tree_representation(view) == [
+        row for row in _FILTER_PROFILE_ROWS if row not in hidden_rows
     ]
 
 
-def test_library_disabling_hide_incompatible_shows_all_rows(
-    compatibility_profile: Profile, compatibility_library_model: LibraryModel
+def test_library_hide_incompatible_toggle_works(
+    load_library: LoadLibrary,
 ) -> None:
-    view = compatibility_library_model.filteredLibraryView
-    compatibility_library_model.inputItem = InputItemModel(
-        _pjoy_input(compatibility_profile, InputType.JoystickButton, 1),
-        enumeration_index=0,
+    profile, model, view = load_library("library_filter.xml")
+    model.hideIncompatible = False
+
+    model.inputItem = InputItemModel(
+        _get_physical_input(profile, InputType.JoystickButton, 1)
     )
-    assert "Throttle curve" not in _all_labels(view)
 
-    compatibility_library_model.hideIncompatible = False
-
-    assert _all_labels(view) == [
-        "Gear up",
-        "Gear",
-        "Throttle",
-        "Throttle curve",
-        "Throttle detent",
-        "Afterburner · vJoy 1 B3",
+    assert _get_tree_representation(view) == _FILTER_PROFILE_ROWS
+    # Throttle and its detent are only shown as the ancestors of Afterburner.
+    assert _get_tree_representation(view, role="typeMatchesCurrentInput") == [
+        row
+        for row in _FILTER_PROFILE_ROWS
+        if row not in ["Throttle", "  Throttle curve", "  Throttle detent"]
     ]
 
 
-def test_library_input_change_updates_vjoy_button_label(
-    compatibility_profile: Profile,
-    compatibility_library_model: LibraryModel,
-    qtbot: pytestqt.qtbot.QtBot,
+def test_library_no_selected_input_shows_all_rows(
+    load_library: LoadLibrary,
 ) -> None:
-    afterburner = _action_by_label(compatibility_profile, "Afterburner")
-    assert "Afterburner · vJoy 1 B3" in _all_labels(compatibility_library_model)
+    profile, model, view = load_library("library_filter.xml")
+    model.inputItem = InputItemModel(
+        _get_physical_input(profile, InputType.JoystickButton, 1)
+    )
+    assert _get_tree_representation(view) != _FILTER_PROFILE_ROWS
 
-    afterburner.vjoy_input_id = 4
-    with qtbot.waitSignal(compatibility_library_model.dataChanged):
-        signal.inputItemChanged.emit(0)
-
-    assert "Afterburner · vJoy 1 B4" in _all_labels(compatibility_library_model)
+    model.inputItem = None
+    assert _get_tree_representation(view) == _FILTER_PROFILE_ROWS
 
 
 @pytest.mark.parametrize(
     ("filter_text", "labels"),
     [
-        ("front", ["Shield control", "Shields", "Front"]),
-        ("shields", ["Shield control", "Shields", "Front", "Fire"]),
-        ("map to", ["Landing", "Lights · Keyboard"]),
-        ("weapons", ["Shield control", "Shields", "Fire"]),
-        (" GEAR ", ["Gear up", "Gear"]),
-        ("button 2", ["Gear up", "Gear"]),
+        ("front", ["Shield control", "  Shields", "    Front", "Not Assigned"]),
+        (
+            "shields",
+            ["Shield control", "  Shields", "    Front", "    Fire", "Not Assigned"],
+        ),
+        (
+            "map to",
+            [
+                "Landing",
+                "  Lights · Keyboard",
+                "Throttle",
+                "  Throttle detent",
+                "    Afterburner · vJoy 1 B3",
+                "Not Assigned",
+            ],
+        ),
+        ("weapons", ["Shield control", "  Shields", "    Fire", "Not Assigned"]),
+        (" GEAR ", ["Gear up", "  Gear", "Not Assigned"]),
+        ("button 2", ["Gear up", "  Gear", "Not Assigned"]),
+        ("0", ["Not Assigned"]),
+        ("nested", ["Not Assigned", "  Spare chain", "    0", "      Nested"]),
+        (
+            "throttle",
+            [
+                "Throttle",
+                "  Throttle detent",
+                "    Afterburner · vJoy 1 B3",
+                "Not Assigned",
+            ],
+        ),
     ],
     ids=[
         "label-keeps-ancestors",
@@ -235,224 +323,405 @@ def test_library_input_change_updates_vjoy_button_label(
         "description-text",
         "case-and-whitespace",
         "input-path-of-described-sequence",
+        "container-selector-not-matched",
+        "not-assigned-keeps-ancestors",
+        "incompatible-match-hidden",
     ],
 )
-def test_library_filter_text_shows_matching_rows(
-    filter_library_model: LibraryModel, filter_text: str, labels: list[str]
+def test_library_filter_works(
+    load_library: LoadLibrary, filter_text: str, labels: list[str]
 ) -> None:
-    view = filter_library_model.filteredLibraryView
-    assert _all_labels(view) == [
-        "Gear up",
-        "Gear",
-        "Landing",
-        "Lights · Keyboard",
-        "Shield control",
-        "Shields",
-        "Front",
-        "Fire",
-    ]
-
-    filter_library_model.filterText = filter_text
-
-    assert _all_labels(view) == labels
-
-
-def test_library_input_change_inserts_row_without_reset(
-    filter_profile: Profile,
-    filter_library_model: LibraryModel,
-    qtbot: pytestqt.qtbot.QtBot,
-) -> None:
-    resets = []
-    filter_library_model.modelReset.connect(lambda: resets.append(True))
-    assert _all_labels(filter_library_model)[-2:] == ["Landing", "Lights · Keyboard"]
-
-    _action_by_label(filter_profile, "Landing").insert_action(
-        _action_by_label(filter_profile, "Gear"), "children"
+    profile, model, view = load_library("library_filter.xml")
+    model.inputItem = InputItemModel(
+        _get_physical_input(profile, InputType.JoystickButton, 1)
     )
-    with qtbot.waitSignal(filter_library_model.rowsInserted):
-        signal.inputItemChanged.emit(0)
 
-    assert _all_labels(filter_library_model)[-3:] == [
+    model.filterText = filter_text
+    assert _get_tree_representation(view) == labels
+
+
+@pytest.mark.parametrize("cleared_text", ["", "   "], ids=["empty", "whitespace-only"])
+def test_library_empty_filter_shows_all_rows(
+    load_library: LoadLibrary, cleared_text: str
+) -> None:
+    _, model, view = load_library("library_filter.xml")
+    model.filterText = "front"
+    assert _get_tree_representation(view) != _FILTER_PROFILE_ROWS
+
+    model.filterText = cleared_text
+
+    assert _get_tree_representation(view) == _FILTER_PROFILE_ROWS
+
+
+def test_library_action_rename_reapplies_filter(load_library: LoadLibrary) -> None:
+    profile, model, view = load_library("library_filter.xml")
+    model.filterText = "flares"
+
+    _get_action_with_label(profile, "Lights").action_label = "Flares"
+    signal.actionTextChanged.emit()
+
+    assert _get_tree_representation(view) == [
         "Landing",
-        "Lights · Keyboard",
-        "Gear",
+        "  Flares · Keyboard",
+        "Not Assigned",
     ]
+
+
+@pytest.mark.parametrize(
+    ("file_name", "change"),
+    [
+        ("library_filter.xml", _link_gear_into_landing),
+        ("library_filter.xml", _empty_landing),
+        ("library_filter.xml", _fill_empty_axis_sequence),
+        ("library_filter.xml", _retarget_afterburner),
+        ("library_filter.xml", _clear_shield_control_description),
+        ("library_sort.xml", _rename_alpha_mode),
+    ],
+    ids=[
+        "action-linked-into-sequence",
+        "sequence-emptied",
+        "empty-sequence-filled",
+        "vjoy-input-label",
+        "description-cleared-to-input-path",
+        "mode-renamed",
+    ],
+)
+def test_library_model_reset_updates_rows(
+    load_library: LoadLibrary,
+    qtbot: pytestqt.qtbot.QtBot,
+    file_name: str,
+    change: ProfileChange,
+) -> None:
+    profile, model, _ = load_library(file_name)
+    rows_before = _get_tree_representation(model)
+    resets = []
+    model.modelReset.connect(lambda: resets.append(True))
+
+    with qtbot.waitSignal(model.dataChanged):
+        change(profile)
+
+    assert rows_before != _get_tree_representation(LibraryModel())
+    assert _get_tree_representation(model) == _get_tree_representation(LibraryModel())
     assert resets == []
 
 
-def test_library_input_change_removes_emptied_sequence(
-    filter_profile: Profile,
-    filter_library_model: LibraryModel,
-    qtbot: pytestqt.qtbot.QtBot,
-) -> None:
-    assert _all_labels(filter_library_model)[-2:] == ["Landing", "Lights · Keyboard"]
+def test_library_profile_change_updates_rows(load_library: LoadLibrary) -> None:
+    _, _, view = load_library("library_filter.xml")
 
-    _action_by_label(filter_profile, "Landing").remove_action(0, "children")
-    with qtbot.waitSignal(filter_library_model.rowsRemoved):
-        signal.inputItemChanged.emit(0)
+    load_library("library_not_assigned.xml")
+    signal.profileChanged.emit()
 
-    assert _all_labels(filter_library_model) == [
-        "Shield control",
-        "Shields",
-        "Front",
-        "Fire",
-        "Gear up",
-        "Gear",
+    assert _get_tree_representation(view, depth=1) == [
+        "Cockpit",
+        "Weapons",
+        "Not Assigned",
     ]
 
 
-def test_library_input_change_keeps_untouched_row_index(
-    filter_profile: Profile,
-    filter_library_model: LibraryModel,
-    qtbot: pytestqt.qtbot.QtBot,
+def test_library_rows_ordered_correctly(
+    load_library: LoadLibrary,
 ) -> None:
-    shield_control = QtCore.QPersistentModelIndex(filter_library_model.index(0, 0))
-    gear_up = QtCore.QPersistentModelIndex(filter_library_model.index(1, 0))
-    assert [
-        filter_library_model.data(index, _ROLES["label"])
-        for index in [shield_control, gear_up]
-    ] == ["Shield control", "Gear up"]
+    _, _, view = load_library("library_sort.xml")
 
-    _action_by_label(filter_profile, "Landing").insert_action(
-        _action_by_label(filter_profile, "Gear"), "children"
-    )
-    with qtbot.waitSignal(filter_library_model.rowsInserted):
-        signal.inputItemChanged.emit(0)
-
-    assert [
-        filter_library_model.data(index, _ROLES["label"])
-        for index in [shield_control, gear_up]
-    ] == ["Shield control", "Gear up"]
-
-
-def test_library_rename_reapplies_filter(
-    filter_profile: Profile, filter_library_model: LibraryModel
-) -> None:
-    view = filter_library_model.filteredLibraryView
-    filter_library_model.filterText = "flares"
-    assert _all_labels(view) == []
-
-    _action_by_label(filter_profile, "Lights").action_label = "Flares"
-    signal.actionTextChanged.emit()
-
-    assert _all_labels(view) == ["Landing", "Flares · Keyboard"]
-
-
-def test_library_input_path_only_on_sequence_rows(
-    filter_library_model: LibraryModel,
-) -> None:
-    shield_control = filter_library_model.index(0, 0)
-    shields = filter_library_model.index(0, 0, shield_control)
-
-    assert [
-        filter_library_model.data(index, _ROLES["inputPath"])
-        for index in [shield_control, shields]
-    ] == ["pJoy Pro - Button 1 - Default", ""]
-
-
-def test_library_cleared_description_falls_back_to_input_path(
-    filter_profile: Profile, filter_library_model: LibraryModel
-) -> None:
-    shield_control = filter_library_model.index(0, 0)
-    assert filter_library_model.data(shield_control, _ROLES["label"]) == (
-        "Shield control"
-    )
-
-    _action_by_label(filter_profile, "Shield control").action_label = ""
-    signal.actionTextChanged.emit()
-
-    assert filter_library_model.data(shield_control, _ROLES["label"]) == (
-        "pJoy Pro - Button 1 - Default"
-    )
-
-
-def test_library_view_open_shows_action_added_while_closed(
-    filter_profile: Profile, filter_library_model: LibraryModel
-) -> None:
-    filter_library_model.viewOpen = False
-    _action_by_label(filter_profile, "Landing").insert_action(
-        _action_by_label(filter_profile, "Gear"), "children"
-    )
-    signal.inputItemChanged.emit(0)
-    assert _all_labels(filter_library_model)[-2:] == ["Landing", "Lights · Keyboard"]
-
-    filter_library_model.viewOpen = True
-
-    assert _all_labels(filter_library_model)[-3:] == [
-        "Landing",
-        "Lights · Keyboard",
-        "Gear",
-    ]
-
-
-def test_library_view_open_applies_rename_made_while_closed(
-    filter_profile: Profile, filter_library_model: LibraryModel
-) -> None:
-    view = filter_library_model.filteredLibraryView
-    filter_library_model.filterText = "rear"
-    filter_library_model.viewOpen = False
-    _action_by_label(filter_profile, "Front").action_label = "Rear"
-    signal.actionTextChanged.emit()
-    assert _all_labels(view) == []
-
-    filter_library_model.viewOpen = True
-
-    assert _all_labels(view) == ["Shield control", "Shields", "Rear"]
-
-
-def test_library_reload_satisfies_item_model_contract(
-    filter_profile: Profile,
-    filter_library_model: LibraryModel,
-    qtbot: pytestqt.qtbot.QtBot,
-    qtmodeltester: pytestqt.modeltest.ModelTester,
-) -> None:
-    qtmodeltester.check(filter_library_model)
-    assert _all_labels(filter_library_model)[-2:] == ["Landing", "Lights · Keyboard"]
-
-    # Removing Lights empties the Landing sequence, inserting Lights changes Gear up.
-    _action_by_label(filter_profile, "Landing").remove_action(0, "children")
-    _action_by_label(filter_profile, "Gear up").insert_action(
-        _action_by_label(filter_profile, "Lights"), "children"
-    )
-    with qtbot.waitSignal(filter_library_model.rowsInserted):
-        signal.reloadUi.emit()
-
-    assert _all_labels(filter_library_model) == [
-        "Shield control",
-        "Shields",
-        "Front",
-        "Fire",
-        "Gear up",
-        "Gear",
-        "Lights · Keyboard",
-    ]
-
-
-def test_library_sequence_order_described_then_mode_device_input(
-    sort_library_model: LibraryModel,
-) -> None:
-    assert _labels(sort_library_model.filteredLibraryView, QtCore.QModelIndex()) == [
+    # The two Unknown Joystick inputs belong to different devices sharing a name.
+    assert _get_tree_representation(view, depth=1) == [
+        "Weapons",
         "Weapons",
         "pJoy Pro - Button 3 - Alpha",
         "pJoy Pro - Button 2 - Default",
         "pJoy Pro - Button 10 - Default",
+        "Unknown Joystick - Button 1 - Default",
+        "Unknown Joystick - Button 2 - Default",
         "vJoy Device - Button 1 - Default",
+        "Not Assigned",
     ]
 
 
-def test_library_description_change_resorts_sequence(
-    sort_profile: Profile, sort_library_model: LibraryModel
+def test_library_only_sequences_have_input_path(load_library: LoadLibrary) -> None:
+    _, _, view = load_library("library_filter.xml")
+    (shield_control,) = _get_rows_at_path_end(view, "Shield control")
+    (shields,) = _get_rows_at_path_end(view, "Shield control", "Shields")
+
+    assert [
+        _get_role_data_for_index(index, "inputPath")
+        for index in [shield_control, shields]
+    ] == [
+        "pJoy Pro - Button 1 - Default",
+        "",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("path", "occurrence", "siblings", "not_assigned_rows"),
+    [
+        (
+            ["Weapons", "Combo", "1", "Missile"],
+            0,
+            ["Laser"],
+            ["Alpha spare", "Missile", "Spare chain"],
+        ),
+        (
+            ["Weapons", "Fire"],
+            0,
+            ["Combo", "Gear", "Gear", "Fire"],
+            ["Alpha spare", "Spare chain"],
+        ),
+        (
+            ["Weapons", "Fire"],
+            1,
+            ["Combo", "Fire", "Gear", "Gear"],
+            ["Alpha spare", "Spare chain"],
+        ),
+    ],
+    ids=["last-holder-moves-to-not-assigned", "first-duplicate", "second-duplicate"],
+)
+def test_library_remove_action_detaches_correct_rows(
+    load_library: LoadLibrary,
+    qtbot: pytestqt.qtbot.QtBot,
+    path: list[str],
+    occurrence: int,
+    siblings: list[str],
+    not_assigned_rows: list[str],
 ) -> None:
-    view = sort_library_model.filteredLibraryView
-    assert "pJoy Pro - Button 10 - Default" in _labels(view, QtCore.QModelIndex())
+    _, model, view = load_library("library_not_assigned.xml")
 
-    _button_10_root(sort_profile).action_label = "Afterburner"
-    signal.actionTextChanged.emit()
+    with qtbot.waitSignal(model.dataChanged):
+        model.removeAction(_get_rows_at_path_end(view, *path)[occurrence])
 
-    assert _labels(view, QtCore.QModelIndex()) == [
-        "Afterburner",
-        "Weapons",
-        "pJoy Pro - Button 3 - Alpha",
-        "pJoy Pro - Button 2 - Default",
-        "vJoy Device - Button 1 - Default",
+    (parent,) = _get_rows_at_path_end(view, *path[:-1])
+    assert _get_tree_representation(view, parent, depth=1) == siblings
+    (not_assigned,) = _get_rows_at_path_end(view, "Not Assigned")
+    assert _get_tree_representation(view, not_assigned, depth=1) == not_assigned_rows
+
+
+@pytest.mark.parametrize(
+    ("path", "occurrence", "deleted", "kept"),
+    [
+        (["Cockpit", "Combo"], 0, {"Combo", "Laser", "Missile"}, {"Shared"}),
+        (["Weapons", "Gear"], 1, {"Gear"}, set()),
+        (
+            ["Not Assigned", "Spare chain"],
+            0,
+            {"Spare chain", "Nested", "Lights"},
+            set(),
+        ),
+    ],
+    ids=["shared-child-kept", "adjacent-duplicate", "not-assigned-subtree"],
+)
+def test_library_delete_action_removes_correct_rows(
+    load_library: LoadLibrary,
+    qtbot: pytestqt.qtbot.QtBot,
+    path: list[str],
+    occurrence: int,
+    deleted: set[str],
+    kept: set[str],
+) -> None:
+    profile, model, view = load_library("library_not_assigned.xml")
+
+    with qtbot.waitSignal(model.dataChanged):
+        model.deleteAction(_get_rows_at_path_end(view, *path)[occurrence])
+
+    assert {
+        action.action_label
+        for action in profile.library.actions_by_predicate(
+            lambda action: action.action_label in deleted | kept
+        )
+    } == kept
+    assert _get_tree_representation(model) == _get_tree_representation(LibraryModel())
+
+
+@pytest.mark.parametrize(
+    ("slot", "path"),
+    [
+        ("deleteAction", ["Cockpit", "Combo"]),
+        ("removeAction", ["Weapons", "Combo", "Laser"]),
+    ],
+    ids=["delete-linked-action", "remove-from-linked-holder"],
+)
+def test_library_action_change_notifies_every_affected_input_item(
+    load_library: LoadLibrary,
+    notified_input_items: list[InputItem],
+    slot: str,
+    path: list[str],
+) -> None:
+    profile, model, view = load_library("library_not_assigned.xml")
+    (index,) = _get_rows_at_path_end(view, *path)
+
+    getattr(model, slot)(index)
+    InputItemNotifier().flush()
+
+    # Combo is linked into the Cockpit and Weapons sequences, not the axis one.
+    assert set(notified_input_items) == {
+        _get_physical_input(profile, InputType.JoystickButton, 1),
+        _get_physical_input(profile, InputType.JoystickButton, 2),
+    }
+
+
+@pytest.mark.parametrize(
+    ("slot", "path"),
+    [
+        (slot, path)
+        for slot in ["removeAction", "deleteAction"]
+        for path in [
+            [],
+            ["Not Assigned"],
+            ["Weapons", "Combo", "0"],
+            ["Cockpit"],
+        ]
     ]
+    + [
+        ("removeAction", ["Not Assigned", "Spare chain"]),
+        ("removeAction", ["Not Assigned", "Spare chain", "0", "Nested"]),
+    ],
+    ids=[
+        f"{slot}-{row}"
+        for slot in ["remove", "delete"]
+        for row in ["invalid-index", "not-assigned-header", "container", "sequence"]
+    ]
+    + ["remove-not-assigned", "remove-nested-not-assigned"],
+)
+def test_library_remove_and_delete_reject_invalid_actions(
+    load_library: LoadLibrary, slot: str, path: list[str]
+) -> None:
+    _, model, view = load_library("library_not_assigned.xml")
+    labels = _get_tree_representation(model)
+    (index,) = _get_rows_at_path_end(view, *path)
+
+    getattr(model, slot)(index)
+
+    # A newly built model shows the profile as it is now.
+    assert _get_tree_representation(LibraryModel()) == labels
+
+
+@pytest.mark.parametrize(
+    ("label", "can_remove", "can_delete"),
+    [
+        ("Cockpit", False, False),
+        ("Shared", True, True),
+        ("Spare chain", False, True),
+        ("Nested", False, True),
+        ("Not Assigned", False, False),
+        ("0", False, False),
+    ],
+    ids=[
+        "sequence",
+        "bound-action",
+        "not-assigned",
+        "nested-not-assigned",
+        "header",
+        "container",
+    ],
+)
+def test_library_remove_and_delete_shown_on_valid_rows_only(
+    load_library: LoadLibrary, label: str, can_remove: bool, can_delete: bool
+) -> None:
+    _, _, view = load_library("library_not_assigned.xml")
+    # Shared and the containers are shown in several places, each must agree.
+    occurrences = _get_rows_at_path_end(view, label)
+    assert occurrences
+
+    assert [
+        (
+            _get_role_data_for_index(index, "canRemoveAction"),
+            _get_role_data_for_index(index, "canDeleteAction"),
+        )
+        for index in occurrences
+    ] == [(can_remove, can_delete)] * len(occurrences)
+
+
+@pytest.mark.parametrize(
+    ("path", "descendant_count"),
+    [
+        (["Weapons"], 8),
+        (["Weapons", "Combo"], 3),
+        (["Weapons", "Combo", "1", "Laser"], 0),
+        (["Not Assigned"], 4),
+    ],
+    ids=["sequence", "container-holder", "leaf", "not-assigned"],
+)
+def test_library_descendant_count_works(
+    load_library: LoadLibrary, path: list[str], descendant_count: int
+) -> None:
+    _, _, view = load_library("library_not_assigned.xml")
+    (index,) = _get_rows_at_path_end(view, *path)
+
+    assert _get_role_data_for_index(index, "descendantCount") == descendant_count
+
+
+@pytest.mark.parametrize(
+    ("path", "occurrence_count"),
+    [
+        # Held by the Cockpit sequence and by Combo, shown in three rows.
+        (["Weapons", "Combo", "0", "Shared"], 2),
+        # Only Combo holds it, though Combo is shown under two sequences.
+        (["Weapons", "Combo", "1", "Laser"], 1),
+        # Held by Cockpit once and by Weapons twice.
+        (["Cockpit", "Gear"], 3),
+        # Only the unbound Root holds it.
+        (["Not Assigned", "Alpha spare"], 0),
+    ],
+    ids=[
+        "sequence-and-chain",
+        "single-holder",
+        "duplicates-in-one-holder",
+        "unbound-root-not-counted",
+    ],
+)
+def test_library_occurrence_count_works(
+    load_library: LoadLibrary, path: list[str], occurrence_count: int
+) -> None:
+    _, _, view = load_library("library_not_assigned.xml")
+    (index,) = _get_rows_at_path_end(view, *path)
+
+    assert _get_role_data_for_index(index, "occurrenceCount") == occurrence_count
+
+
+def test_library_occurence_count_updates_for_new_references(
+    load_library: LoadLibrary, qtbot: pytestqt.qtbot.QtBot
+) -> None:
+    profile, model, view = load_library("library_not_assigned.xml")
+
+    _get_action_with_label(profile, "Weapons").insert_action(
+        _get_action_with_label(profile, "Gear"), "children"
+    )
+    with qtbot.waitSignal(model.dataChanged):
+        signal.reloadUi.emit()
+
+    (gear,) = _get_rows_at_path_end(view, "Cockpit", "Gear")
+    assert _get_role_data_for_index(gear, "occurrenceCount") == 4
+
+
+def test_library_shared_action_occurrences_have_distinct_path_descriptors(
+    load_library: LoadLibrary,
+) -> None:
+    _, model, _ = load_library("library_not_assigned.xml")
+
+    # Shared is shown in Cockpit and in Combo under both sequences.
+    occurrences = _get_rows_at_path_end(model, "Shared")
+    assert (
+        len(
+            {_get_role_data_for_index(index, "pathDescriptor") for index in occurrences}
+        )
+        == len(occurrences)
+        == 3
+    )
+
+
+def test_library_path_descriptor_identical_after_sequence_insertion(
+    load_library: LoadLibrary, qtbot: pytestqt.qtbot.QtBot
+) -> None:
+    profile, model, _ = load_library("library_filter.xml")
+    (gear,) = _get_rows_at_path_end(model, "Gear")
+    descriptor = _get_role_data_for_index(gear, "pathDescriptor")
+
+    # Prepending moves Gear to another row, its descriptor must not depend on that.
+    _get_action_with_label(profile, "Gear up").insert_action(
+        _get_action_with_label(profile, "Shields"),
+        "children",
+        DataInsertionMode.Prepend,
+    )
+    with qtbot.waitSignal(model.dataChanged):
+        signal.reloadUi.emit()
+
+    (gear,) = _get_rows_at_path_end(model, "Gear")
+    assert _get_role_data_for_index(gear, "pathDescriptor") == descriptor
