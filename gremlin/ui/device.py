@@ -79,13 +79,21 @@ def _retrieve_device_name_from_database(device_guid: uuid.UUID) -> str:
 def device_and_input_names(
     device_guid: uuid.UUID, input_type: InputType, input_id: int | ScanCode
 ) -> tuple[str, str]:
-    """Returns the UI names of the given device and input."""
+    """Returns the UI names of the given device and input.
+
+    Args:
+        device_guid: device the input belongs to
+        input_type: type of the input
+        input_id: id of the input
+        use_logical_label: name logical inputs by their label instead of
+            their input name
+    """
     input_name = common.input_to_ui_string(input_type, input_id)
     if device_guid == dill.UUID_LogicalDevice:
         device_name = "Logical Device"
         identifier = LogicalDevice.Input.Identifier(input_type, input_id)
         # A profile can still reference a deleted logical input.
-        if LogicalDevice().exists(identifier):
+        if use_logical_label and LogicalDevice().exists(identifier):
             input_name = LogicalDevice()[identifier].label
     elif device_guid == dill.UUID_Keyboard:
         device_name = "Keyboard"
@@ -123,7 +131,10 @@ class InputIdentifier(QtCore.QObject):
     def label(self) -> str:
         if self.isValid:
             device_name, input_name = device_and_input_names(
-                self.device_guid, self.input_type, self.input_id
+                self.device_guid,
+                self.input_type,
+                self.input_id,
+                use_logical_label=False,
             )
             return f"{device_name} - {input_name}"
         else:
