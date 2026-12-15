@@ -1,0 +1,103 @@
+<profile version="17">
+    <settings>
+        <startup-mode>Default</startup-mode>
+        <macro-default-delay>0.05</macro-default-delay>
+    </settings>
+    <inputs>
+        <input>
+            <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
+            <input-type>button</input-type>
+            <input-id>1</input-id>
+            <mode>Default</mode>
+            <root-action>5a1e0000-0000-4000-8000-000000000011</root-action>
+        </input>
+        <input>
+            <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
+            <input-type>button</input-type>
+            <input-id>2</input-id>
+            <mode>Default</mode>
+            <root-action>5a1e0000-0000-4000-8000-000000000012</root-action>
+        </input>
+    </inputs>
+    <logical-device>
+        <input>
+            <input-type>button</input-type>
+            <input-id>1</input-id>
+            <label>Trigger</label>
+        </input>
+        <input>
+            <input-type>button</input-type>
+            <input-id>2</input-id>
+            <label>Pinky</label>
+        </input>
+    </logical-device>
+
+    <modes>
+        <mode>Default</mode>
+    </modes>
+
+    <library>
+        <action id="5a1e0000-0000-4000-8000-000000000001" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Fire</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1e0000-0000-4000-8000-000000000002" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Lights</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1e0000-0000-4000-8000-000000000011" type="root">
+            <actions>
+                <action-id>5a1e0000-0000-4000-8000-000000000001</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Weapons</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1e0000-0000-4000-8000-000000000012" type="root">
+            <actions>
+                <action-id>5a1e0000-0000-4000-8000-000000000002</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Utility</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+    </library>
+</profile>

@@ -64,6 +64,7 @@ Item {
         // Keyboard and logical device buttons.
         TabButton {
             id: _keyboardButton
+            objectName: "keyboardDeviceTab"
 
             text: "Keyboard"
             width: Metrics.paddedTabButtonWidth(_metricKeyboard.width)

@@ -44,6 +44,7 @@ Rectangle {
 
             delegate: InputButton {
                 id: _row
+                objectName: "keyboardInput"
 
                 width: _inputList.width - Metrics.gapM * 2
                 height: Metrics.rowInput
@@ -73,6 +74,8 @@ Rectangle {
          }
 
         InputCaptureButton {
+            objectName: "addKeyButton"
+
             Layout.fillWidth: true
             Layout.margins: Metrics.gapL
 
