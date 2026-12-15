@@ -48,11 +48,29 @@ Example of the difference in voice, same underlying fact:
 - Authoring: "AltGr sends RAlt+RCtrl as two events, we want RAlt, ignore
   RCtrl."
 
-## Guidlines for writing comments and docstrings
+## Finding what to document
+
+Read the code before writing or recommending anything. A comment or docstring
+describes what that code itself does, verified line by line, never what an
+existing comment, a name, or a related function suggests it does. Behavior that
+lives in another function, such as how a value it reads was computed, is
+documented there, not here.
+
+Following the docstring format is not the same as documenting. Before writing,
+ask what a reader needs to know that the name, signature, and body don't
+already show. That missing fact, usually a property of the problem domain
+rather than of the code, is the content of the comment or docstring body. If
+there is no such fact, there is no body.
+
+If a name only makes sense once explained, propose a better name before
+writing a comment that compensates for it. Don't rename on your own when the
+change reaches beyond the code being documented.
+
+## Guidelines for writing comments and docstrings
 
 ### DO
 
-- Comments are expensive keep them short and precise, typically one or two
+- Comments are expensive, keep them short and precise, typically one or two
   lines.
 - Only comment code pieces where you can answer yes to the following question.
   Would a user benefit from the comment if they are:
@@ -67,10 +85,10 @@ Example of the difference in voice, same underlying fact:
 - Method and function docstrings contain the following:
   - Short summary sentence.
   - Argument and return value documentation in Google-style `Args: ...` and
-    `Returns: ...`
+    `Returns: ...`, each entry starting lowercase without a trailing period.
   - Important usage-relevant details if necessary.
-  - Trivial setters/getters can be omitted, but should be consistent with
-    surrounding code.
+  - Private functions follow the same rules as public ones. Only trivial
+    functions whose name and signature say everything may omit the docstring.
 - Large logic-heavy blocks require a block-level summary explaining intent
   combined with in-line comments documenting every branch of the logic flow,
   e.g.:
@@ -90,7 +108,7 @@ Example of the difference in voice, same underlying fact:
 
   # Code below logic-heavy block.
   ```
-- If you document quirks and gotchas of used libraries by linking to their
+- Document quirks and gotchas of used libraries by linking to their
   documentation.
 - A truly complicated or obscure piece of code earns a longer comment with
   references to authoritative sources, if the source is third party code.
@@ -105,3 +123,11 @@ Example of the difference in voice, same underlying fact:
 - Embellish or stylize comments.
 - Place implementation details or complex logic explanations in docstrings, they
   belong in the code.
+- Write `Args` or `Returns` entries that only reword the parameter name or type.
+
+## When a decision is questioned
+
+If the user questions whether something needs a comment, or why an earlier pass
+did or didn't add one, judge each item against the rules above again and give a
+verdict with its reason for each. Don't treat the question as an instruction to
+change course.

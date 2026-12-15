@@ -55,11 +55,18 @@ is not questioned here.
 ## Quality dimensions
 
 Use these names in the `dimension` column. Sources are listed at the end.
+[examples.md](examples.md) has bad/good pairs of real tests from this
+repository for several of them.
 
 1. **intent clarity** - The name states the behavior and the expected outcome.
    Arrange, act, and assert are visible. The test can be understood without
    opening helpers: essential inputs are in the test body, only irrelevant
-   setup is factored out (DAMP over DRY) [SWE-Google-12].
+   setup is factored out (DAMP over DRY) [SWE-Google-12]. Name the public
+   function or class under test, then the observable outcome, in the API's
+   own terms (its parameter names and values) rather than the vocabulary of
+   one caller's use case. Comments state what the reader can check against
+   the code; claims about platforms or libraries with no source read as
+   invented and are a finding.
 2. **assertion quality** - Asserts observable behavior (emitted events, output
    state, returned values, saved XML, model data) through public APIs, not
    private attributes or harness internals [SWE-Google-12, ToTT-Behavior,
@@ -70,17 +77,30 @@ Use these names in the `dimension` column. Sources are listed at the end.
    still passes). A test that counts or collects events checks each of them
    and, at level 2, ends with the no-further-event check; adding those
    assertions changes meaning. Failure output shows expected and actual
-   [SWE-Google-12]. No loops or conditionals computing expected values
-   [SWE-Google-12].
+   [SWE-Google-12]; with `qtbot.waitUntil`, a callback that asserts shows
+   the actual values on timeout, one returning a bool only reports the
+   timeout. Compare objects directly; wrapping them in `id()`, `str()` or
+   similar when they already compare as needed adds noise and hides the
+   values on failure. No loops or conditionals computing expected values
+   [SWE-Google-12]; taking rows named in the case out of a shared constant,
+   or comparing with a freshly built model, is not computing them (see
+   Project principles).
 3. **determinism and timing** - No fixed sleeps where a signal, event, or
    condition can be awaited (`qtbot.waitSignal`, `qtbot.waitUntil`,
    `jgbot.next_event`, which already waits) [pytest-qt]. Where a fixed
    duration is the point (holding past a window), use `jgbot.wait` /
    `qtbot.wait`, which process Qt events while waiting; `time.sleep` does
    not [pytest-qt: reference, `QtBot.wait`]. Timing margins are stated relative to
-   the configured window. `@pytest.mark.flaky` is a symptom; find and fix the
+   the configured window. Durations and timeouts are named module constants;
+   arithmetic on intervals inside a test (`INTERVAL // 3`, `2 * X // 3`) is
+   unreadable and a finding. Where a constant only works in a certain relation
+   to a value in the code, its comment states that relation and nothing else.
+   `@pytest.mark.flaky` is a symptom; find and fix the
    cause. No state leaked through session-wide singletons (`EventListener`,
-   `Backend`, `ModeManager`, `Configuration`) [Beck: deterministic, isolated].
+   `Backend`, `ModeManager`, `Configuration`) or any other singleton the test
+   touches; a fixture that resets shared state does so before the test as well
+   as after, since earlier tests may not have cleaned up [Beck: deterministic,
+   isolated].
 4. **fixture use** - Uses the existing fixtures and helpers (`jgbot`,
    `profile_dir`, `xml_dir`, `ldev`, `tester`, `get_fake_device_guid`, ...)
    instead of reimplementing them or hardcoding paths. Public harness methods
@@ -88,6 +108,15 @@ Use these names in the `dimension` column. Sources are listed at the end.
 5. **parametrization** - Each case covers a distinct branch or boundary; cases
    that take the same path are padding. Ids say what the case is
    (`ids=["north", ...]` or `pytest.param(..., id=...)`), not `0`, `1`, `2`.
+   Parametrize the data the test consumes, not a flag that picks a branch:
+   an `if`/`else` on a parameter in the body is a finding, as is splitting
+   into near-identical tests to avoid one. Varying order or a sequence of
+   inputs becomes a list parameter applied with
+   `for item, value in zip(items, values, strict=True)` in the act step;
+   parallel parameters named `first_x` / `second_x` signal that a list fits
+   better. A loop that only applies inputs is fine; the no-loops rule above
+   is about computing expected values. See "Branching on a parameter" in
+   [examples.md](examples.md).
 6. **speed** - No avoidable profile loads, waits longer than the behavior
    requires, or heavy setup for a light check [Khorikov: fast feedback; Beck:
    fast].
@@ -114,8 +143,9 @@ Use these names in the `dimension` column. Sources are listed at the end.
 
 1. Read the target tests, the code under test, and the conftest fixtures the
    tests use or should use. For profile-driven tests, read the profile.
-2. For each test, check the seven dimensions. Keep a finding only if its cost
-   fits in one line.
+2. For each test, check the seven dimensions, comparing against the pairs in
+   [examples.md](examples.md). Keep a finding only if its cost fits in one
+   line.
 3. For each finding, decide whether the fix **changes meaning**: it alters
    what the test asserts or how many tests there are (splitting a test,
    changing expected values, adding or removing assertions on new behavior).
@@ -168,6 +198,27 @@ decides a finding. One line plus a short rationale each.
 - `jgbot.load_profile` is called at most once per test. - It starts the code
   runner without stopping the previous one, so a second call leaves the first
   profile's callbacks and signal connections active.
+- No assertions on the starting state the profile or setup already
+  determines; the only exception is a check without which the final assertion
+  would pass vacuously (an empty list, an unchanged tree). - They restate the
+  profile, break when it changes, and test nothing.
+- A test that undoes something (clearing a filter, a selection, a setting)
+  compares the result with the state before, plus one check that the state
+  in between differed; it does not write out the state in between. - That
+  state is another test's job, and writing it out again duplicates that
+  test's expected result.
+- An expected result used by several tests, or longer than a few lines, is
+  one module constant next to the profile it describes; cases state only how
+  they differ from it, e.g. the rows a filter removes. - A profile change is
+  then one edit, and each case shows only what it is about.
+- When a change should leave a model as if built fresh, assert it equals a
+  freshly built one instead of writing out the result; one literal test
+  anchors what a fresh build shows. - The expected result then cannot go
+  stale, and the test fails exactly when the incremental update and the
+  build differ.
+- Data a test needs goes into its profile, not into setup steps in the test
+  body; only the action under test is in the body. - Setup in the body is
+  repeated across tests and hides the act step.
 
 ### Adding principles
 

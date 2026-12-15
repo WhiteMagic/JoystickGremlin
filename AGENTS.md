@@ -5,6 +5,7 @@ This file provides guidance for AI agents working on the JoystickGremlin codebas
 ## General Instructions
 
 - Don't stop at the first obvious solution, find the simplest solution that solves the general problem.
+- When planning always provide answers to the feedback given, never simply make changes only.
 
 
 ## Project Overview

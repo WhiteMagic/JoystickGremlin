@@ -77,6 +77,12 @@ A test is worth having when all four hold:
 1. **Not already covered.** Search the existing tests for the same behavior
    (grep for the function, action, profile, or input involved) before judging.
    Duplicate coverage is the most common reason a test should not exist.
+   This includes tests in the same file: listing a unit's behaviors and
+   writing one test each yields overlap whenever another test's assertion
+   already pins the same behavior. A break that another test catches only as
+   a side effect (its failure points at a different cause, or depends on how
+   unrelated logic happens to interact) is not coverage; a direct assertion
+   is.
 2. **Could plausibly regress.** There is real logic that a reasonable future
    change could break: branching, arithmetic, parsing, state machines, timing,
    mode inheritance, XML round-trips. Trivial accessors, enum values, framework
@@ -85,7 +91,16 @@ A test is worth having when all four hold:
    behavior for users, including changes outside the function under test (e.g.
    renaming a registered option), and confirm from the test that it would fail.
    A branch being executed is not enough. If realistic breaks leave the test
-   green, it does not qualify.
+   green, it does not qualify. Where the code under test is small, confirm by
+   mutation: apply each break temporarily, run the tests, and record which
+   fail. Every kept test should fail for at least one break, and every break
+   should fail at least one test. Two traps:
+   - Inputs that arrive faster than the window they are meant to exercise
+     (debounce, timeouts, tempo) never test that window; the test passes with
+     the timing logic removed.
+   - Asserting only the eventual outcome misses the property the code exists
+     for (deferral, coalescing, ordering). If the code exists to delay or
+     batch something, assert the state before that happens as well.
 4. **At the cheapest level that can observe it** (see above).
 
 Explicitly favored, so skepticism does not strip meaningful coverage:
@@ -176,6 +191,21 @@ verdict. Keep each to one line plus a short rationale.
   on real data; mocks and hand-written data are a last resort and stay as close
   to the real thing as possible. — Anything faked stops following the code, so
   the test stays green when the real thing breaks.
+- One behavior, one test: tests that differ only in their input data and
+  expected result are one parametrized test, and separate tests for them are a
+  **duplicate** (e.g. "marks matching rows" and "hides other rows" for the same
+  input). — Each copy repeats the setup and has to change with the behavior.
+- Edge cases of a behavior are cases of that behavior's test, not tests named
+  after the edge case; if a case needs other data, extend the profile rather
+  than adding a test. — Separate edge-case tests hide that they check the same
+  logic and drift from the main test.
+- A setting that modifies a behavior (e.g. hide incompatible) gets one small
+  test for its effect, not a copy of the behavior's tests. — The copies
+  re-check the behavior and add nothing about the setting.
+- A check that applies to every test of a unit (the Qt model contract via
+  `qtmodeltester`) runs in the fixture, and dedicated tests for it are a
+  **duplicate**. — In the fixture it covers every change any test makes,
+  instead of one hand-picked change.
 
 ### Adding principles
 
@@ -263,6 +293,7 @@ tests. Criterion names in **bold** are what the report cites.
 | **interaction-overuse** | Uses mocks to verify calls where the real object (Profile, LogicalDevice, action) could be used and its resulting state checked. | SWE-Google-13 |
 | **overspecified** | Checks every argument or unrelated calls/fields; fails for reasons unrelated to the behavior named in the test. | SWE-Google-13 |
 | **wrong-level** | Behavior observable at a cheaper level (e.g. e2e vJoy test for something `jgbot` can observe; full profile activation to test a pure function). | Project, Khorikov (fast feedback) |
+| **misses-the-point** | Name claims a behavior the inputs or assertions cannot observe: inputs too fast for the timing window under test, or only the end result checked when the point is deferral or batching. Stays green with that behavior removed. | Khorikov (protection against regressions) |
 | **no-assertion** | Runs code and asserts nothing meaningful ("does not raise" without the absence of an exception being the behavior), or asserts only `is not None`. | Beck (predictive, inspiring) |
 
 **implementation-coupled**, **interaction-overuse**, and **overspecified** are
@@ -283,9 +314,10 @@ From [Project] unless noted.
 **Level 1 — `test/unit/`**
 - Exercise a module through its public API. Profile parsing tests load XML from
   `test/unit/xml/` via the `xml_dir` fixture.
-- Qt item models: assert on model data/role output; consider pytest-qt's
-  `qtmodeltester` for model contract checks rather than hand-written checks of
-  `rowCount`/`index` mechanics [pytest-qt: Model tester].
+- Qt item models: assert on model data/role output; run pytest-qt's
+  `qtmodeltester` from the fixture that builds the model, rather than
+  hand-written checks of `rowCount`/`index` mechanics or a dedicated contract
+  test [pytest-qt: Model tester].
 - Session-wide singletons (`EventListener`, `Backend`, `ModeManager`,
   `Configuration`) are set up once per session (see `test/conftest.py`); a unit
   test that mutates them without restoring state is **nondeterministic**.
