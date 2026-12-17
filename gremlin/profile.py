@@ -31,8 +31,11 @@ from gremlin import (
 from gremlin.logical_device import LogicalDevice
 from gremlin.tree import TreeNode
 from gremlin.types import (
+    ActionInsertionMode,
+    DataInsertionMode,
     InputType,
     ScanCode,
+    are_input_types_compatible,
 )
 from gremlin.user_script import Script
 from gremlin.util import (
@@ -322,6 +325,129 @@ class Library:
             clone._id = uuid.uuid4()
             self.add_action(clone)
         return root
+
+    def derive_action_behavior_type(
+        self, action: AbstractActionData
+    ) -> InputType | None:
+        """Returns the InputType representing the action's behavior.
+
+        An action always has only a single behavior, even if used in multiple places.
+        Walking up from the action to the root permits finding the correct InputType.
+
+        Args:
+            action: the action for which to determine the InputType
+
+        Returns:
+            The InputType the action runs as, None if no sequence holds it.
+        """
+        if action.tag == "root":
+            return cast("RootData", action).input_type
+        current = action
+        while parents := self.parents_of(current):
+            parent = parents[0][0]
+            # If a child behavior is set up the tree then this is the behavior of
+            # the action.
+            if parent.child_behavior_type is not None:
+                return parent.child_behavior_type
+            # Reaching the root node implies no child behavior and thus the input item
+            # dictates the behavior.
+            if parent.tag == "root":
+                return cast("RootData", parent).input_type
+            current = parent
+        return None
+
+    def is_action_valid_for_insertion(
+        self,
+        action: AbstractActionData,
+        insertion_mode: ActionInsertionMode,
+        container_type: InputType,
+        container_owner: AbstractActionData | None,
+    ) -> bool:
+        """Returns whether the action can be inserted into a specific container.
+
+        Args:
+            action: the action to insert
+            insertion_mode: how the action is to be inserted
+            container_type: input type of the receiving container
+            container_owner: the action owning the container, None for a sequence
+                that does not exist yet
+
+        Returns:
+            True if the types are compatible and the insertion creates no cycle
+        """
+        action_list = self._actions_to_insert_for(action)
+        if not action_list:
+            return False
+
+        behavior_type = self.derive_action_behavior_type(action)
+        behavior_types = (
+            (behavior_type,) if behavior_type is not None else type(action).input_types
+        )
+
+        if not any(
+            are_input_types_compatible(container_type, entry)
+            for entry in behavior_types
+        ):
+            return False
+
+        if container_owner is None or insertion_mode == ActionInsertionMode.Copy:
+            return True
+        return not any(
+            self.would_create_cycle(entry, container_owner) for entry in action_list
+        )
+
+    def insert_action_into_container(
+        self,
+        action: AbstractActionData,
+        insertion_mode: ActionInsertionMode,
+        container_owner: AbstractActionData,
+        selector: str,
+        position: int,
+    ) -> None:
+        """Inserts an existing action into a container by linking or copying.
+
+        If the action corresponds to a Root action it will insert its contained actions
+        into the desired container.
+
+        Args:
+            action: the action to insert
+            insertion_mode: how the action is to be inserted
+            container_owner: the action owning the receiving container
+            selector: name of the receiving container
+            position: index at which to insert actions into the given container
+        """
+        if insertion_mode == ActionInsertionMode.Copy:
+            action_copy = self.clone_subtree(action)
+            inserted_actions = self._actions_to_insert_for(action_copy)
+            # Only the Root's children are inserted, the copied Root itself is unused.
+            if action_copy.tag == "root":
+                self.delete_action(action_copy.id)
+        elif insertion_mode == ActionInsertionMode.Link:
+            inserted_actions = self._actions_to_insert_for(action)
+
+        for offset, entry in enumerate(inserted_actions):
+            container_owner.insert_action(
+                entry, selector, DataInsertionMode.Prepend, position + offset
+            )
+
+    def _actions_to_insert_for(
+        self, action: AbstractActionData
+    ) -> list[AbstractActionData]:
+        """Returns the actions that need to be inserted for the given action.
+
+        Handles both normal actions and the special Root action in a single function.
+        Root action always returns the list of its contained children. All other actions
+        return themselves.
+
+        Args:
+            action: the action to insert
+
+        Returns:
+            The top-level actions of a sequence's Root, otherwise the action itself.
+        """
+        if action.tag == "root":
+            return list(action.get_actions("children")[0])
+        return [action]
 
     def actions_by_type(
         self, action_type: type[AbstractActionData]

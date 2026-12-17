@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+from __future__ import annotations
+
+import sys
+
+sys.path.append(".")
+
+import pathlib
+from collections.abc import Iterator
+from typing import cast
+
+import pytest
+
+from gremlin import shared_state
+from gremlin.base_classes import AbstractActionData
+from gremlin.profile import (
+    InputItem,
+    Profile,
+)
+from gremlin.types import InputType
+from gremlin.ui.action_model import ActionModel
+from gremlin.ui.input_item_notifier import InputItemNotifier
+from gremlin.ui.profile import (
+    ActionSequenceModel,
+    InputItemModel,
+)
+from test.unit.conftest import get_fake_device_guid
+
+
+def _get_action_by_label(profile: Profile, label: str) -> AbstractActionData:
+    """Returns the action with the given label."""
+    (action,) = profile.library.actions_by_predicate(
+        lambda action: action.action_label == label
+    )
+    return action
+
+
+def _get_root_actions(profile: Profile) -> list[AbstractActionData]:
+    return profile.library.actions_by_predicate(lambda action: action.tag == "root")
+
+
+def _get_action_model_by_label(profile: Profile, label: str) -> ActionModel:
+    """Returns the editor model of the action with the given label."""
+    action = _get_action_by_label(profile, label)
+    for input_items in profile.inputs.values():
+        for input_item in input_items:
+            for root_action in input_item.action_sequences:
+                sequence_model = ActionSequenceModel(input_item, root_action)
+                pending = [cast("ActionModel", sequence_model.rootAction)]
+                while pending:
+                    model = pending.pop()
+                    if model.action_data is action:
+                        return model
+                    for selector in set(model.action_data.get_actions()[1]):
+                        pending.extend(model.getActions(selector))
+    raise LookupError(label)
+
+
+@pytest.fixture
+def profile(
+    xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Profile]:
+    profile = Profile()
+    profile.from_xml(xml_dir / "library_filter.xml")
+    monkeypatch.setattr(shared_state, "current_profile", profile)
+    yield profile
+    InputItemNotifier().flush()
+
+
+@pytest.mark.parametrize(
+    ("action_label", "target_label", "insertion_mode", "expected"),
+    [
+        ("Gear", "Throttle detent", "link", True),
+        ("Throttle curve", "Shields", "link", False),
+        ("Afterburner", "Shield control", "link", True),
+        ("Shield control", "Shields", "link", False),
+        ("Shield control", "Shields", "copy", True),
+        ("Spare chain", "Shields", "link", True),
+        ("Spare chain", "Root", "link", False),
+    ],
+    ids=[
+        "matching-type",
+        "mismatching-type",
+        "button-below-virtual-button",
+        "link-inside-own-subtree",
+        "copy-inside-own-subtree",
+        "not-assigned-matching-type",
+        "not-assigned-mismatching-type",
+    ],
+)
+def test_action_validity_for_insertion_follows_type_and_subtree(
+    profile: Profile,
+    action_label: str,
+    target_label: str,
+    insertion_mode: str,
+    expected: bool,
+) -> None:
+    action = _get_action_by_label(profile, action_label)
+    target = _get_action_model_by_label(profile, target_label)
+
+    assert target.isActionValidForInsertion(str(action.id), insertion_mode) is expected
+
+
+@pytest.mark.parametrize(
+    ("source_label", "target_label", "insertion_mode", "inserted_labels", "keeps_ids"),
+    [
+        ("Front", "Gear up", "link", ["Front"], True),
+        ("Front", "Gear up", "copy", ["Front"], False),
+        ("Throttle", "Root", "link", ["Throttle curve", "Throttle detent"], True),
+        ("Throttle", "Root", "copy", ["Throttle curve", "Throttle detent"], False),
+    ],
+    ids=["link", "copy", "link-sequence", "copy-sequence"],
+)
+def test_insert_action_links_or_copies_into_container(
+    profile: Profile,
+    source_label: str,
+    target_label: str,
+    insertion_mode: str,
+    inserted_labels: list[str],
+    keeps_ids: bool,
+) -> None:
+    source = _get_action_by_label(profile, source_label)
+    original_ids = [_get_action_by_label(profile, label).id for label in inserted_labels]
+    target = _get_action_model_by_label(profile, target_label)
+    root_count = len(_get_root_actions(profile))
+
+    target.insertAction(
+        action_id=str(source.id),
+        container="children",
+        position=0,
+        insertion_mode=insertion_mode,
+    )
+
+    inserted = target.action_data.get_actions("children")[0][:len(inserted_labels)]
+    assert [action.action_label for action in inserted] == inserted_labels
+    assert [action.id in original_ids for action in inserted] == [keeps_ids] * len(
+        inserted
+    )
+    assert len(_get_root_actions(profile)) == root_count
+
+
+@pytest.mark.parametrize(
+    ("insertion_mode", "keeps_id"),
+    [("link", True), ("copy", False)],
+    ids=["link", "copy"],
+)
+def test_new_sequence_from_existing_action_works(
+    profile: Profile, insertion_mode: str, keeps_id: bool
+) -> None:
+    gear = _get_action_by_label(profile, "Gear")
+    input_item = cast(
+        "InputItem",
+        # Button 4 has no sequences in library_filter.xml.
+        profile.get_input_item(
+            device_guid=get_fake_device_guid(is_virtual=False).uuid,
+            input_type=InputType.JoystickButton,
+            input_id=4,
+            mode="Default",
+            create_if_missing=True,
+        ),
+    )
+
+    InputItemModel(input_item).newActionSequenceFromExistingAction(
+        action_id=str(gear.id), insertion_mode=insertion_mode
+    )
+
+    (root_action,) = input_item.action_sequences
+    (child,) = root_action.get_actions("children")[0]
+    assert child.action_label == "Gear"
+    assert (child.id == gear.id) is keeps_id

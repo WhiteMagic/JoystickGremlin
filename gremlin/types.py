@@ -95,7 +95,7 @@ _InputType_to_enum_lookup = {
 BUTTON_TYPES = (InputType.JoystickButton, InputType.Keyboard)
 
 
-def are_types_compatible(type_a: InputType, type_b: InputType) -> bool:
+def are_input_types_compatible(type_a: InputType, type_b: InputType) -> bool:
     """Returns whether two InputTypes are compatible with regards to actions they
     support.
 
@@ -698,6 +698,13 @@ class DataInsertionMode(enum.Enum):
 
     Append = 0
     Prepend = 1
+
+
+class ActionInsertionMode(enum.Enum):
+    """Specifies how an existing action is inserted."""
+
+    Link = 0
+    Copy = 1
 
 
 class DataCreationMode(enum.Enum):

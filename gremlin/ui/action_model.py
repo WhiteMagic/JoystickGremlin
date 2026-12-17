@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import uuid
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -24,6 +25,7 @@ from gremlin.profile import Library
 from gremlin.signal import signal
 from gremlin.types import (
     ActionActivationMode,
+    ActionInsertionMode,
     InputType,
 )
 from gremlin.ui.input_item_notifier import notify_input_item_changed
@@ -51,6 +53,38 @@ def action_icon_uri(action_type: type[AbstractActionData]) -> str:
     if icon.exists():
         return icon.as_uri()
     return Path(resource_path("action_plugins/action-placeholder.svg")).as_uri()
+
+
+def get_action_by_id_if_insertable(
+    library: Library,
+    action_id: str,
+    insertion_mode: ActionInsertionMode,
+    container_type: InputType,
+    container_owner: AbstractActionData | None,
+) -> AbstractActionData | None:
+    """Returns the library action with the given id if it can be inserted into the
+    described container.
+
+    Args:
+        library: library holding the action
+        action_id: id of the library action to insert
+        insertion_mode: how the action is to be inserted
+        container_type: input type of the receiving container
+        container_owner: the action owning the container, None for a sequence
+            that does not exist yet
+
+    Returns:
+        The action, None if the id is unknown or the action does not fit
+    """
+    try:
+        action = library.get_action(uuid.UUID(action_id))
+    except (ValueError, GremlinError):
+        return None
+    if not library.is_action_valid_for_insertion(
+        action, insertion_mode, container_type, container_owner
+    ):
+        return None
+    return action
 
 
 class SequenceIndex:
@@ -281,6 +315,69 @@ class ActionModel(QtCore.QObject):
             logging.getLogger("system").error(
                 f"Failed to create action of type {action_name}"
             )
+
+    @QtCore.Slot(str, str, result=bool)
+    def isActionValidForInsertion(self, action_id: str, insertion_mode: str) -> bool:
+        """Returns whether an existing action can be inserted into this action.
+
+        Args:
+            action_id: id of the library action to insert
+            insertion_mode: "link" to insert the action itself, "copy" to insert a copy
+
+        Returns:
+            True if the action fits this action's containers
+        """
+        return (
+            self._get_action_by_id_if_insertable(
+                action_id, ActionInsertionMode[insertion_mode.capitalize()]
+            )
+            is not None
+        )
+
+    @QtCore.Slot(str, str, int, str)
+    def insertAction(
+        self, action_id: str, container: str, position: int, insertion_mode: str
+    ) -> None:
+        """Links or copies an existing action into one of this action's containers.
+
+        Args:
+            action_id: id of the library action to insert
+            container: name of this action's container to insert it into
+            position: boundary index within that container
+            insertion_mode: "link" to insert the action itself, "copy" to insert a copy
+        """
+        logger = logging.getLogger("system")
+        action_insertion_mode = ActionInsertionMode[insertion_mode.capitalize()]
+        action = self._get_action_by_id_if_insertable(action_id, action_insertion_mode)
+        if action is None:
+            logger.warning(f"Action {action_id} cannot be inserted into {self.name}")
+            return
+        if not 0 <= position <= len(self._data.get_actions(container)[0]):
+            logger.warning(
+                f"Position {position} is outside container '{container}' of {self.name}"
+            )
+            return
+
+        self.library.insert_action_into_container(
+            action,
+            action_insertion_mode,
+            self._data,
+            container,
+            position,
+        )
+        self._sequence_model.sync_data()
+        notify_input_item_changed(self._sequence_model.input_item)
+
+    def _get_action_by_id_if_insertable(
+        self, action_id: str, insertion_mode: ActionInsertionMode
+    ) -> AbstractActionData | None:
+        return get_action_by_id_if_insertable(
+            self.library,
+            action_id,
+            insertion_mode,
+            InputType.to_enum(self._action_behavior()),
+            self._data,
+        )
 
     @QtCore.Slot(int, str, int)
     def dropAction(self, source: int, container: str, position: int) -> None:
