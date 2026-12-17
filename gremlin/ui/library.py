@@ -24,7 +24,7 @@ from action_plugins.root import RootData
 from gremlin.base_classes import AbstractActionData
 from gremlin.common import natural_key
 from gremlin.signal import signal
-from gremlin.types import are_types_compatible
+from gremlin.types import are_input_types_compatible
 from gremlin.ui.action_model import action_icon_uri
 from gremlin.ui.device import device_and_input_names
 from gremlin.ui.input_item_notifier import notify_input_item_changed
@@ -687,7 +687,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         if self._input_item_model is None:
             return True
         return any(
-            are_types_compatible(accepted_type, behavior_type)
+            are_input_types_compatible(accepted_type, behavior_type)
             for accepted_type in self._accepted_input_types
             for behavior_type in _get_node_behavior_types(node)
         )

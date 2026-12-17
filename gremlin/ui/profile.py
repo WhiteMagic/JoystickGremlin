@@ -29,6 +29,7 @@ from gremlin import (
 from gremlin.error import GremlinError
 from gremlin.signal import signal
 from gremlin.types import (
+    ActionInsertionMode,
     DataInsertionMode,
     HatDirection,
     InputType,
@@ -36,6 +37,7 @@ from gremlin.types import (
 from gremlin.ui.action_model import (
     ActionModel,
     SequenceIndex,
+    get_action_by_id_if_insertable,
 )
 from gremlin.ui.input_item_notifier import notify_input_item_changed
 
@@ -556,6 +558,67 @@ class InputItemModel(QtCore.QAbstractListModel):
         self.endInsertRows()
         self.sequencesChanged.emit()
         notify_input_item_changed(self._input_item)
+
+    @QtCore.Slot(str, str, result=bool)
+    def isActionValidForInsertion(self, action_id: str, insertion_mode: str) -> bool:
+        """Returns whether an existing action can start a new sequence of this input.
+
+        Args:
+            action_id: id of the library action to insert
+            insertion_mode: "link" to insert the action itself, "copy" to insert a copy
+
+        Returns:
+            True if the action fits this input's type
+        """
+        return (
+            self._get_action_by_id_if_insertable(
+                action_id, ActionInsertionMode[insertion_mode.capitalize()]
+            )
+            is not None
+        )
+
+    @QtCore.Slot(str, str)
+    def newActionSequenceFromExistingAction(
+        self, action_id: str, insertion_mode: str
+    ) -> None:
+        """Adds a new sequence holding an existing action or a copy of it.
+
+        Args:
+            action_id: id of the library action to insert
+            insertion_mode: "link" to insert the action itself, "copy" to insert a copy
+        """
+        action_insertion_mode = ActionInsertionMode[insertion_mode.capitalize()]
+        action = self._get_action_by_id_if_insertable(action_id, action_insertion_mode)
+        if action is None:
+            logging.getLogger("system").warning(
+                f"Action {action_id} cannot start a sequence of {self._input_item}"
+            )
+            return
+
+        row_count = self.rowCount()
+        self.beginInsertRows(QtCore.QModelIndex(), row_count, row_count)
+        root_action = self._input_item.add_action_sequence()
+        self._input_item.library.insert_action_into_container(
+            action,
+            action_insertion_mode,
+            root_action,
+            "children",
+            0,
+        )
+        self.endInsertRows()
+        self.sequencesChanged.emit()
+        notify_input_item_changed(self._input_item)
+
+    def _get_action_by_id_if_insertable(
+        self, action_id: str, insertion_mode: ActionInsertionMode
+    ) -> AbstractActionData | None:
+        return get_action_by_id_if_insertable(
+            self._input_item.library,
+            action_id,
+            insertion_mode,
+            cast(InputType, self._input_item.input_type),
+            None,
+        )
 
     @QtCore.Slot(ActionSequenceModel)
     def deleteActionSequence(self, sequence: ActionSequenceModel) -> None:

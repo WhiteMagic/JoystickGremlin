@@ -8,7 +8,7 @@ from gremlin import error
 from gremlin.types import (
     InputType,
     PropertyType,
-    are_types_compatible,
+    are_input_types_compatible,
 )
 
 
@@ -29,8 +29,14 @@ def test_property_type_invalid_string() -> None:
 
 
 def test_are_types_compatible_works() -> None:
-    assert are_types_compatible(InputType.JoystickAxis, InputType.JoystickAxis) is True
-    assert are_types_compatible(InputType.Keyboard, InputType.JoystickButton) is True
     assert (
-        are_types_compatible(InputType.JoystickHat, InputType.JoystickButton) is False
+        are_input_types_compatible(InputType.JoystickAxis, InputType.JoystickAxis)
+        is True
+    )
+    assert (
+        are_input_types_compatible(InputType.Keyboard, InputType.JoystickButton) is True
+    )
+    assert (
+        are_input_types_compatible(InputType.JoystickHat, InputType.JoystickButton)
+        is False
     )
