@@ -8,6 +8,7 @@ import QtQuick.Window
 
 import Gremlin.Device
 import Gremlin.Profile
+import Kobold.Composites
 import Kobold.Controls
 import Kobold.Foundation
 
@@ -208,6 +209,49 @@ Item {
 
             onClicked: () => {
                 _root.inputItemModel.newActionSequence()
+            }
+
+            // Marks the button as a drop target during a library drag.
+            Rectangle {
+                anchors.fill: parent
+                visible: DragSession.dragSource === "library"
+
+                color: "transparent"
+                border.color: Theme.accent
+                border.width: Metrics.hairline
+                radius: Metrics.radius
+            }
+
+            LibraryDropBox {
+                anchors.fill: parent
+                visible: _emptyStateDropArea.containsDrag
+
+                acceptedInsertionModes: DragSession.acceptedInsertionModes
+                insertionMode: DragSession.insertionMode
+            }
+
+            // Dropping an action from the library creates a new sequence holding it.
+            DropArea {
+                id: _emptyStateDropArea
+
+                anchors.fill: parent
+                enabled: DragSession.dragSource === "library"
+                keys: ["action"]
+
+                onEntered: (drag) => { _propose(drag) }
+                onPositionChanged: (drag) => { _propose(drag) }
+                onExited: () => { DragSession.newSequenceTarget = null }
+
+                function _propose(drag) {
+                    DragSession.newSequenceTarget = _root.inputItemModel
+                    DragSession.insertionMode = drag.x < width / 2 ? "copy" : "link"
+                    DragSession.acceptedInsertionModes = ["copy", "link"].filter(
+                        (insertionMode) => {
+                            return _root.inputItemModel.isActionValidForInsertion(
+                                DragSession.actionId, insertionMode)
+                        }
+                    )
+                }
             }
         }
     }

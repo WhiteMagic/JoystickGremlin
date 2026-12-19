@@ -31,6 +31,7 @@
         <file alias="grip.svg">style/assets/icons/grip.svg</file>
         <file alias="warning.svg">style/assets/icons/warning.svg</file>
         <file alias="error.svg">style/assets/icons/error.svg</file>
+        <file alias="not-allowed.svg">style/assets/icons/not-allowed.svg</file>
         <file alias="arrow-n.svg">style/assets/icons/arrow-n.svg</file>
         <file alias="arrow-ne.svg">style/assets/icons/arrow-ne.svg</file>
         <file alias="arrow-e.svg">style/assets/icons/arrow-e.svg</file>

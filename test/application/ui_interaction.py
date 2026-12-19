@@ -507,9 +507,7 @@ def set_description(ui: UiDriver, action: QtQuick.QQuickItem, text: str) -> None
 
 def assigned_input_text(label: str) -> str:
     """Returns the text an InputAssignButton shows for a logical input."""
-    logical_input = LogicalDevice()[label]
-    input_name = common.input_to_ui_string(logical_input.type, logical_input.id)
-    return f"Logical Device - {input_name}"
+    return f"Logical Device - {label}"
 
 
 def rename_instance(ui: UiDriver, action: QtQuick.QQuickItem, text: str) -> None:
