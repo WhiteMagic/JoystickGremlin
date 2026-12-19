@@ -85,16 +85,17 @@ def device_and_input_names(
         device_guid: device the input belongs to
         input_type: type of the input
         input_id: id of the input
-        use_logical_label: name logical inputs by their label instead of
-            their input name
     """
     input_name = common.input_to_ui_string(input_type, input_id)
     if device_guid == dill.UUID_LogicalDevice:
         device_name = "Logical Device"
         identifier = LogicalDevice.Input.Identifier(input_type, input_id)
-        # A profile can still reference a deleted logical input.
-        if use_logical_label and LogicalDevice().exists(identifier):
+        # A profile can still reference a deleted logical input, which is named
+        # like a new input's default label.
+        if LogicalDevice().exists(identifier):
             input_name = LogicalDevice()[identifier].label
+        else:
+            input_name = f"{InputType.to_string(input_type).capitalize()} {input_id}"
     elif device_guid == dill.UUID_Keyboard:
         device_name = "Keyboard"
     else:
@@ -131,10 +132,7 @@ class InputIdentifier(QtCore.QObject):
     def label(self) -> str:
         if self.isValid:
             device_name, input_name = device_and_input_names(
-                self.device_guid,
-                self.input_type,
-                self.input_id,
-                use_logical_label=False,
+                self.device_guid, self.input_type, self.input_id
             )
             return f"{device_name} - {input_name}"
         else:

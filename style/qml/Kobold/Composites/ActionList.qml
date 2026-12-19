@@ -18,6 +18,15 @@ Item {
     required property ActionModel containerOwner
     required property string containerName
 
+    // Insertion modes in which the action of a library drag can be inserted into this
+    // list's container.
+    readonly property var acceptedInsertionModes: DragSession.dragSource === "library"
+        ? ["copy", "link"].filter((insertionMode) => {
+            return containerOwner.isActionValidForInsertion(
+                DragSession.actionId, insertionMode)
+        })
+        : []
+
     readonly property var _actions: containerOwner
         ? containerOwner.getActions(containerName)
         : []
@@ -33,6 +42,11 @@ Item {
 
     implicitWidth: _content.implicitWidth
     implicitHeight: _content.implicitHeight
+
+    // Drop slots span the list's width: the left half copies, the right half links.
+    function _insertionModeAt(x) {
+        return x < width / 2 ? "copy" : "link"
+    }
 
     // Main container that holds the actual content of the list.
     ColumnLayout {
@@ -85,7 +99,8 @@ Item {
                         DragSession.addDropAreaCandidate(
                             Math.abs(drag.y + y),
                             root,
-                            _entry.index
+                            _entry.index,
+                            root._insertionModeAt(drag.x)
                         )
                     }
                 }
@@ -160,7 +175,10 @@ Item {
                 function _propose(drag) {
                     DragSession.addDropAreaCandidate(
                         Math.abs(drag.y - height / 2),
-                        root, root._actions.length)
+                        root,
+                        root._actions.length,
+                        root._insertionModeAt(drag.x)
+                    )
                 }
             }
         }
@@ -265,12 +283,25 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             height: indicator._boxHeight
-            visible: indicator._boxHeight > 0
+            visible: indicator._boxHeight > 0 && DragSession.dragSource === "actionList"
 
             color: Theme.bgAlt
             border.color: Theme.accent
             border.width: Metrics.hairline
             radius: Metrics.radius
+        }
+
+        // Visual indicator for a drop slot of a library drag.
+        LibraryDropBox {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: indicator._boxHeight
+            visible: indicator._boxHeight > 0 && DragSession.dragSource === "library"
+            clip: true
+
+            acceptedInsertionModes: root.acceptedInsertionModes
+            insertionMode: DragSession.insertionMode
         }
     }
 }

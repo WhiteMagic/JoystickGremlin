@@ -4,4 +4,5 @@ singleton DragSession  DragSession.qml
 ActionList          ActionList.qml
 ActionNode          ActionNode.qml
 ActionRow           ActionRow.qml
+LibraryDropBox      LibraryDropBox.qml
 SlotHeader          SlotHeader.qml

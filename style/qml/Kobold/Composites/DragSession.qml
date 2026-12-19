@@ -5,16 +5,20 @@ pragma Singleton
 
 import QtQuick
 
+import Gremlin.Profile
 import Kobold.Foundation
 
 // Holds information about the active drag event.
 //
 // There is only ever one active drag event. However, the drag may hit multiple drop
 // areas at the same time due to the nesting of actions. This is resolved by picking
-// the drop area that's the closest to the mouse cursor with hysterisis prevention.
+// the drop area that's the closest to the mouse cursor with hysteresis prevention.
 //
 // As Qt does not emit a drop event for Drag.Internal drag mode, the drop event is
 // internally cached here to dispatch to the model once the drag ends successfully.
+//
+// A drag either moves an action within its ActionList ("actionList") or inserts an
+// action from the library ("library"), linked or copied.
 QtObject {
     id: root
 
@@ -24,6 +28,21 @@ QtObject {
     // Indicates if a drag is active.
     readonly property bool active: draggedEntry !== null
 
+    // Where the drag originated from, "actionList" or "library".
+    property string dragSource: "actionList"
+    // Id of the dragged action, set for library drags only.
+    property string actionId: ""
+
+    // Insertion mode, "copy" or "link", of the drop slot half under the cursor.
+    property string insertionMode: "link"
+    // Insertion modes the active drop slot accepts.
+    property var acceptedInsertionModes: []
+    readonly property bool isInsertionModeAccepted:
+        acceptedInsertionModes.includes(insertionMode)
+
+    // Input that receives a new sequence when the action is dropped on it.
+    property InputItemModel newSequenceTarget: null
+
     // Holds the ActionList that holds the currently active drop area.
     property ActionList activeList: null
     property int activeIndex: -1
@@ -31,51 +50,73 @@ QtObject {
     // Holds the drop areas from which the activeList and activeIndex are derived.
     property var _dropAreaCandidates: []
 
-    // Holds the data needed to perform a drop action once the drag event ends.
-    property var _dropData: null
+    // Model call performing the drop, run once the drag event ends successfully.
+    property var _dropAction: null
 
     // Start a drag session.
-    function begin(entry) {
+    function begin(entry, source = "actionList", draggedActionId = "") {
+        dragSource = source
+        actionId = draggedActionId
         draggedEntry = entry
     }
 
-    function drop(sourceSequenceIndex) {
+    function drop(sourceSequenceIndex = -1) {
         // Ensure the selection of the active drop area is up to date, then record the
-        // drop data.
+        // drop action. Argumens are bound to the function as end() resets the session.
         _updateActiveDropArea()
-        if (!draggedEntry || !activeList || activeIndex < 0) {
-            return false
+        if (!draggedEntry) {
+            return
         }
-        _dropData = {
-            owner: activeList.containerOwner,
-            container: activeList.containerName,
-            position: activeIndex,
-            source: sourceSequenceIndex
+        if (dragSource === "library" && !isInsertionModeAccepted) {
+            return
         }
+        if (dragSource === "library" && newSequenceTarget) {
+            _dropAction = newSequenceTarget.newActionSequenceFromExistingAction.bind(
+                newSequenceTarget, actionId, insertionMode)
+            return
+        }
+
+        // Run after checking for creation of a new action sequence.
+        if (!activeList || activeIndex < 0) {
+            return
+        }
+        const containerOwner = activeList.containerOwner
+        _dropAction = dragSource === "actionList"
+            ? containerOwner.dropAction.bind(
+                containerOwner, sourceSequenceIndex, activeList.containerName,
+                activeIndex)
+            : containerOwner.insertAction.bind(
+                containerOwner, actionId, activeList.containerName, activeIndex,
+                insertionMode)
     }
 
     function end() {
-        // Execute the model's drop action once the drag event completes successfully.
-        if (_dropData) {
-            const dropDataCopy = _dropData
-            Qt.callLater(() => {
-                dropDataCopy.owner.dropAction(
-                    dropDataCopy.source, dropDataCopy.container, dropDataCopy.position)
-            })
+        if (_dropAction) {
+            Qt.callLater(_dropAction)
         }
 
         // Reset the drag session state.
         draggedEntry = null
+        dragSource = "actionList"
+        actionId = ""
+        insertionMode = "link"
+        acceptedInsertionModes = []
+        newSequenceTarget = null
         _dropAreaCandidates = []
         activeList = null
         activeIndex = -1
-        _dropData = null
+        _dropAction = null
     }
 
     // Multiple drop areas may fire drag events at the same time. They are recorded to
     // pick the best one once all drag events are processed.
-    function addDropAreaCandidate(distance, list, index) {
-        _dropAreaCandidates.push({distance, list, index})
+    function addDropAreaCandidate(distance, list, index, candidateInsertionMode) {
+        _dropAreaCandidates.push({
+            distance,
+            list,
+            index,
+            insertionMode: candidateInsertionMode
+        })
         Qt.callLater(_updateActiveDropArea)
     }
 
@@ -108,13 +149,17 @@ QtObject {
             return
         }
 
-        // Handle hysterisis by only switching to a new drop area once the current
-        // selection is worse by an amount of switchMargin.
+        // Handle hysteresis by only switching to a new drop area once the current
+        // selection is worse by an amount of switchMargin. The half under the cursor
+        // follows the kept slot.
         const switchMargin = Metrics.gapS
         if (currentChoice && bestChoice.distance > currentChoice.distance - switchMargin) {
+            insertionMode = currentChoice.insertionMode
             return
         }
         activeList = bestChoice.list
         activeIndex = bestChoice.index
+        insertionMode = bestChoice.insertionMode
+        acceptedInsertionModes = bestChoice.list.acceptedInsertionModes
     }
 }

@@ -81,9 +81,11 @@ Item {
 
             Layout.fillWidth: true
             // An empty sequence loads a real (0-height) RootAction, but
-            // ColumnLayout still costs a spacing gap.
+            // ColumnLayout still costs a spacing gap. A library drag shows it, so
+            // the empty sequence's drop slot can be reached.
             visible: _root.sequence && _root.sequence.rootAction &&
-                _root.sequence.rootAction.hasChildren
+                (_root.sequence.rootAction.hasChildren ||
+                    DragSession.dragSource === "library")
 
             // RootAction.qml declares `required property RootModel action`,
             // which only counts as initialized if supplied at creation time.
