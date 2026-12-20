@@ -150,6 +150,7 @@ Item {
             hasError: !root.action.isValid
             errorHint: root.action.userFeedback
                 .map((hint) => { return hint.message }).join("\n")
+            occurrenceCount: root.action.occurrenceCount
             dragTarget: root
 
             onToggleExpandedRequested: { root.action.expanded = !root.action.expanded }

@@ -128,6 +128,7 @@ class ActionModel(QtCore.QObject):
     actionChanged = QtCore.Signal()
     actionLabelChanged = QtCore.Signal()
     feedbackChanged = QtCore.Signal()
+    occurrenceCountChanged = QtCore.Signal()
 
     def __init__(
         self,
@@ -234,6 +235,10 @@ class ActionModel(QtCore.QObject):
     @QtCore.Property(type=str, notify=actionChanged)
     def id(self) -> str:
         return str(self._data.id)
+
+    @QtCore.Property(type=int, notify=occurrenceCountChanged)
+    def occurrenceCount(self) -> int:
+        return self._sequence_model.occurrence_count(self._data.id)
 
     @QtCore.Property(type=int, notify=actionChanged)
     def sequenceIndex(self) -> int:

@@ -20,7 +20,9 @@ ApplicationWindow {
 
     // Basic application setup.
     title: backend.windowTitle
-    minimumWidth: Metrics.dp(1300)
+    // Increase minimum width when the library is open to accomodate everything side
+    // by side.
+    minimumWidth: Metrics.dp(1300) + _inputConfigurationPanel.libraryWidth
     minimumHeight: Metrics.dp(700)
     visible: false
     color: Theme.bg
@@ -775,7 +777,7 @@ ApplicationWindow {
 
                 SplitView.fillWidth: true
                 SplitView.fillHeight: true
-                SplitView.minimumWidth: Metrics.rightPaneMin
+                SplitView.minimumWidth: Metrics.rightPaneMin + libraryWidth
 
                 visible: !["scripts", "settings"].includes(uiState.currentTab)
 

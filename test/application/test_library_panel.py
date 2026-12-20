@@ -2,18 +2,42 @@
 
 from __future__ import annotations
 
+import pathlib
 from collections.abc import Callable
+from typing import cast
 
 from PySide6 import QtQuick
 
+from gremlin.base_classes import AbstractActionData
+from gremlin.logical_device import LogicalDevice
+from gremlin.profile import InputItem
+from gremlin.ui.backend import Backend
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
+    action_order,
     add_action,
+    add_and_select_logical_input,
+    add_logical_input_with_action,
+    drag_library_entry,
+    drag_library_entry_to_empty_input,
     expand_library_row,
+    find_action,
+    find_action_list,
     find_library_row,
     library_panel,
+    release_library_entry,
+    save_and_reload,
     select_logical_input,
 )
+
+# Rows of library_panel.xml with only Not Assigned expanded.
+_NOT_ASSIGNED_EXPANDED = {
+    "Logical Device - Trigger - Default": False,
+    "Not Assigned": True,
+    "Boost · Keyboard": False,
+    "Landing gear": False,
+    "Lights": False,
+}
 
 
 def _expanded_by_label(ui: UiDriver, panel: QtQuick.QQuickItem) -> dict[str, bool]:
@@ -23,6 +47,34 @@ def _expanded_by_label(ui: UiDriver, panel: QtQuick.QQuickItem) -> dict[str, boo
     }
 
 
+def _get_sequences(label: str) -> list[list[AbstractActionData]]:
+    """Returns the top-level actions of each sequence of the logical input."""
+    logical_input = LogicalDevice()[label]
+    input_item = cast(
+        "InputItem",
+        Backend().profile.get_input_item(
+            device_guid=LogicalDevice.device_guid,
+            input_type=logical_input.type,
+            input_id=logical_input.id,
+            mode="Default",
+        ),
+    )
+    return [
+        root_action.get_actions("children")[0]
+        for root_action in input_item.action_sequences
+    ]
+
+
+def _is_shown_as_rejected(ui: UiDriver, insertion_mode: str) -> bool:
+    """Returns whether the open drop slot shows the mode's half as rejected."""
+    return bool(
+        ui.find_where(
+            lambda item: item.property("name") == "not-allowed",
+            ui.find_item(f"libraryDropHalf_{insertion_mode}"),
+        )
+    )
+
+
 def test_delete_not_assigned_action_keeps_collapse_state(
     ui: UiDriver, load_profile: Callable[[str], None]
 ) -> None:
@@ -30,39 +82,24 @@ def test_delete_not_assigned_action_keeps_collapse_state(
     select_logical_input(ui, "Trigger")
 
     with library_panel(ui) as panel:
-        ui.wait_until(
-            lambda: (
-                _expanded_by_label(ui, panel)
-                == {"Logical Device - Trigger - Default": False, "Not Assigned": False}
-            )
+        ui.wait_for_value(
+            lambda: _expanded_by_label(ui, panel),
+            {"Logical Device - Trigger - Default": False, "Not Assigned": False},
         )
         expand_library_row(ui, panel, "Not Assigned")
-        ui.wait_until(
-            lambda: (
-                _expanded_by_label(ui, panel)
-                == {
-                    "Logical Device - Trigger - Default": False,
-                    "Not Assigned": True,
-                    "Boost · Keyboard": False,
-                    "Landing gear": False,
-                    "Lights": False,
-                }
-            )
-        )
+        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
         row = find_library_row(ui, panel, "Lights")
         ui.hover(row)
         ui.click(ui.find_item("libraryDeleteButton", row))
 
-        ui.wait_until(
-            lambda: (
-                _expanded_by_label(ui, panel)
-                == {
-                    "Logical Device - Trigger - Default": False,
-                    "Not Assigned": True,
-                    "Landing gear": False,
-                    "Boost · Keyboard": False,
-                }
-            )
+        ui.wait_for_value(
+            lambda: _expanded_by_label(ui, panel),
+            {
+                "Logical Device - Trigger - Default": False,
+                "Not Assigned": True,
+                "Landing gear": False,
+                "Boost · Keyboard": False,
+            },
         )
 
 
@@ -72,23 +109,17 @@ def test_library_filter_hides_unmatched_rows_on_typing(
     load_profile("library_filter.xml")
 
     with library_panel(ui) as panel:
-        ui.wait_until(
-            lambda: (
-                _expanded_by_label(ui, panel).keys()
-                == {"Weapons", "Utility", "Not Assigned"}
-            )
+        ui.wait_for_value(
+            lambda: _expanded_by_label(ui, panel).keys(),
+            {"Weapons", "Utility", "Not Assigned"},
         )
 
         ui.type_text(ui.find_item("libraryFilterField", panel), "fire")
 
-        ui.wait_until(
-            lambda: (
-                _expanded_by_label(ui, panel).keys()
-                == {"Weapons", "Fire", "Not Assigned"}
-            )
+        ui.wait_for_value(
+            lambda: _expanded_by_label(ui, panel).keys(),
+            {"Weapons", "Fire", "Not Assigned"},
         )
-        # The panel outlives the test, a filter left behind hides rows from later ones.
-        ui.click(ui.find_item("libraryClearFilterButton", panel))
 
 
 def test_library_panel_drops_unconfigured_action_on_save(
@@ -99,32 +130,19 @@ def test_library_panel_drops_unconfigured_action_on_save(
 
     with library_panel(ui) as panel:
         expand_library_row(ui, panel, "Not Assigned")
-        ui.wait_until(
-            lambda: (
-                _expanded_by_label(ui, panel).keys()
-                == {
-                    "Logical Device - Trigger - Default",
-                    "Not Assigned",
-                    "Boost · Keyboard",
-                    "Landing gear",
-                    "Lights",
-                }
-            )
-        )
+        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
 
         ui.click(ui.find_item("saveProfileButton"))
 
         # Waiting for the remaining rows rules out the gap while the tree rebuilds.
-        ui.wait_until(
-            lambda: (
-                _expanded_by_label(ui, panel).keys()
-                == {
-                    "Logical Device - Trigger - Default",
-                    "Not Assigned",
-                    "Landing gear",
-                    "Lights",
-                }
-            )
+        ui.wait_for_value(
+            lambda: _expanded_by_label(ui, panel).keys(),
+            {
+                "Logical Device - Trigger - Default",
+                "Not Assigned",
+                "Landing gear",
+                "Lights",
+            },
         )
 
 
@@ -141,7 +159,7 @@ def test_expanded_sequence_stays_expanded_after_edit(
         )
         expand_library_row(ui, panel, "Logical Device - Trigger - Default")
 
-    # The open panel covers the input editor. Reopening re-inserts the changed rows.
+    # Adding while the panel is closed, reopening re-inserts the changed rows.
     add_action(ui, "Map to Keyboard")
 
     with library_panel(ui) as panel:
@@ -164,14 +182,7 @@ def test_clearing_library_filter_restores_collapse_state(
 
     with library_panel(ui) as panel:
         expand_library_row(ui, panel, "Not Assigned")
-        collapse_state = {
-            "Logical Device - Trigger - Default": False,
-            "Not Assigned": True,
-            "Boost · Keyboard": False,
-            "Landing gear": False,
-            "Lights": False,
-        }
-        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), collapse_state)
+        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
 
         # Hides Boost, so clearing the filter re-creates its row.
         ui.type_text(ui.find_item("libraryFilterField", panel), "i")
@@ -183,4 +194,134 @@ def test_clearing_library_filter_restores_collapse_state(
         )
         ui.click(ui.find_item("libraryClearFilterButton", panel))
 
-        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), collapse_state)
+        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
+
+
+def test_dropping_on_link_slot_links_action(
+    ui: UiDriver, load_profile: Callable[[str], None], tmp_path: pathlib.Path
+) -> None:
+    load_profile("library_filter.xml")
+    select_logical_input(ui, "Pinky")
+
+    with library_panel(ui) as panel:
+        expand_library_row(ui, panel, "Weapons")
+        drag_library_entry(
+            ui,
+            find_library_row(ui, panel, "Fire"),
+            find_action_list(ui, "children"),
+            position=0,
+            insertion_mode="link",
+        )
+        release_library_entry(ui)
+    save_and_reload(ui, tmp_path / "library_filter.xml")
+
+    ((fire,),) = _get_sequences("Trigger")
+    ((linked, lights),) = _get_sequences("Pinky")
+    assert linked.id == fire.id
+    assert lights.action_label == "Lights"
+
+
+def test_dropping_on_copy_slot_copies_action(
+    ui: UiDriver, load_profile: Callable[[str], None], tmp_path: pathlib.Path
+) -> None:
+    load_profile("library_panel.xml")
+    select_logical_input(ui, "Trigger")
+
+    with library_panel(ui) as panel:
+        expand_library_row(ui, panel, "Not Assigned")
+        drag_library_entry(
+            ui,
+            find_library_row(ui, panel, "Landing gear"),
+            find_action_list(ui, "children"),
+            position=0,
+            insertion_mode="copy",
+        )
+        release_library_entry(ui)
+    save_and_reload(ui, tmp_path / "library_panel.xml")
+
+    ((copied, _fire),) = _get_sequences("Trigger")
+    (copied_child,) = copied.get_actions()[0]
+    (original,) = Backend().profile.library.actions_by_predicate(
+        lambda action: action.action_label == "Landing gear" and action is not copied
+    )
+    (original_child,) = original.get_actions()[0]
+    assert copied.action_label == "Landing gear"
+    assert copied_child.action_label == "Gear"
+    assert copied.id != original.id
+    assert copied_child.id != original_child.id
+
+
+def test_slot_rejects_action_of_incompatible_type(
+    ui: UiDriver, empty_profile: pathlib.Path
+) -> None:
+    label, _ = add_logical_input_with_action(ui, "Axis", "Response Curve")
+    virtual_button = add_action(ui, "Virtual Button")
+
+    with library_panel(ui) as panel:
+        expand_library_row(ui, panel, f"Logical Device - {label} - Default")
+        drag_library_entry(
+            ui,
+            find_library_row(ui, panel, "Response Curve"),
+            find_action_list(ui, "children", virtual_button),
+            position=0,
+            insertion_mode="link",
+        )
+        ui.find_item("libraryDropRejected", virtual_button)
+        release_library_entry(ui)
+
+    assert action_order(ui, find_action_list(ui, "children")) == [
+        "Response Curve",
+        "Virtual Button",
+    ]
+    ((_, virtual_button_data),) = _get_sequences(label)
+    assert virtual_button_data.get_actions()[0] == []
+
+
+def test_action_can_be_copied_but_not_linked_into_itself(
+    ui: UiDriver, empty_profile: pathlib.Path
+) -> None:
+    label, _ = add_logical_input_with_action(ui, "Button", "Tempo")
+    ((tempo,),) = _get_sequences(label)
+
+    def drop_tempo_into_itself(panel: QtQuick.QQuickItem, insertion_mode: str) -> None:
+        drag_library_entry(
+            ui,
+            find_library_row(ui, panel, "Tempo"),
+            find_action_list(ui, "short", find_action(ui, "Tempo")),
+            position=0,
+            insertion_mode=insertion_mode,
+        )
+        assert _is_shown_as_rejected(ui, "link")
+        assert not _is_shown_as_rejected(ui, "copy")
+        release_library_entry(ui)
+
+    with library_panel(ui) as panel:
+        expand_library_row(ui, panel, f"Logical Device - {label} - Default")
+
+        drop_tempo_into_itself(panel, "link")
+        assert tempo.get_actions()[0] == []
+
+        drop_tempo_into_itself(panel, "copy")
+        (copied,) = tempo.get_actions("short")[0]
+        assert copied.tag == "tempo"
+        assert copied.id != tempo.id
+        assert copied.get_actions()[0] == []
+
+
+def test_dropping_on_empty_input_creates_sequence(
+    ui: UiDriver, load_profile: Callable[[str], None]
+) -> None:
+    load_profile("library_filter.xml")
+    label = add_and_select_logical_input(ui, "Button")
+
+    with library_panel(ui) as panel:
+        expand_library_row(ui, panel, "Weapons")
+        drag_library_entry_to_empty_input(
+            ui, find_library_row(ui, panel, "Fire"), insertion_mode="copy"
+        )
+        release_library_entry(ui)
+
+    ((fire,),) = _get_sequences("Trigger")
+    ((copied,),) = _get_sequences(label)
+    assert copied.action_label == "Fire"
+    assert copied.id != fire.id

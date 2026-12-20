@@ -44,6 +44,9 @@ INPUTS = {
     "Button": (InputType.JoystickButton, 3),
     "Hat": (InputType.JoystickHat, 1),
 }
+# Middle of each insertion mode's half of a library drop slot, as fraction of parent
+# width.
+_INSERTION_MODE_OFFSETS = {"copy": 0.25, "link": 0.75}
 
 
 def add_logical_input(ui: UiDriver, input_type_name: str) -> str:
@@ -199,7 +202,7 @@ def open_dialog(
 
 @contextlib.contextmanager
 def library_panel(ui: UiDriver) -> Generator[QtQuick.QQuickItem]:
-    """Opens the library panel, closing it afterward."""
+    """Opens the library panel, clearing its filter and closing it afterward."""
     ui.click(ui.find_item("libraryButton"))
     panel = ui.find_item("libraryPanel")
     # Opening resets the model, the tree rebuilds its rows on the next polish.
@@ -207,6 +210,9 @@ def library_panel(ui: UiDriver) -> Generator[QtQuick.QQuickItem]:
     try:
         yield panel
     finally:
+        # The panel outlives the test, a filter left behind hides rows from later ones.
+        for button in ui.find_all("libraryClearFilterButton", panel):
+            ui.click(button)
         ui.click(ui.find_item("libraryCloseButton", panel))
         ui.wait_until(lambda: not panel.isVisible())
 
@@ -409,12 +415,93 @@ def drag_action(
         node,
         stop_at=_is_action_list,
     )
-    # The handle is centred on the header, as is the drag's hotspot.
-    center = QtCore.QPointF(handle.width() / 2, handle.height() / 2)
-    ui.press(handle, center)
+    ui.press(handle)
     threshold = QtGui.QGuiApplication.styleHints().startDragDistance()
     ui.drag_by(QtCore.QPointF(0, threshold + 1))
+    # The handle is centred on the header, as is the drag's hotspot.
+    _drag_until_indicator_opens(ui, handle, action_list, position)
+    ui.release()
+    try:
+        ui.wait_until(lambda: not shiboken6.isValid(node))
+    except pytestqt.exceptions.TimeoutError:
+        pass
+    assert not shiboken6.isValid(node), (
+        f"Dropping at indicator {position} did not rebuild the action nodes"
+    )
 
+
+def drag_library_entry(
+    ui: UiDriver,
+    entry: QtQuick.QQuickItem,
+    action_list: QtQuick.QQuickItem,
+    position: int,
+    insertion_mode: str,
+) -> None:
+    """Drags the library entry to the boundary position of action_list.
+
+    The entry is held over the half of the open drop slot that belongs to the
+    insertion mode, "copy" or "link".
+    """
+    proxy = _start_library_drag(ui, entry)
+    _drag_until_indicator_opens(
+        ui, proxy, action_list, position, _INSERTION_MODE_OFFSETS[insertion_mode]
+    )
+
+
+def drag_library_entry_to_empty_input(
+    ui: UiDriver, entry: QtQuick.QQuickItem, insertion_mode: str
+) -> None:
+    """Drags the library entry over the selected input, which has no sequences.
+
+    The entry is held over the half of the drop slot that belongs to the insertion
+    mode, "copy" or "link".
+    """
+    button = ui.find_item("newActionSequenceButton")
+    target = button.mapToScene(
+        QtCore.QPointF(
+            button.width() * _INSERTION_MODE_OFFSETS[insertion_mode],
+            button.height() / 2,
+        )
+    )
+    proxy = _start_library_drag(ui, entry)
+    ui.drag_by(target - _scene_center(proxy))
+    ui.find_item(f"libraryDropHalf_{insertion_mode}")
+
+
+def release_library_entry(ui: UiDriver) -> None:
+    """Releases the held library entry and waits until its drop was processed."""
+    ui.release()
+    ui.wait_until(lambda: not ui.find_all("libraryDragProxy"))
+    # The drop runs through Qt.callLater once the drag has ended.
+    ui.wait_for_frame(ui.find_item("libraryPanel"))
+
+
+def _start_library_drag(ui: UiDriver, entry: QtQuick.QQuickItem) -> QtQuick.QQuickItem:
+    """Starts dragging the library entry and returns the item following the mouse."""
+    ui.press(ui.find_item("libraryRowDragArea", entry))
+    threshold = QtGui.QGuiApplication.styleHints().startDragDistance()
+    # The drag starts with the second move past the threshold.
+    ui.drag_by(QtCore.QPointF(-threshold - 1, 0))
+    ui.drag_by(QtCore.QPointF(-1, 0))
+    return ui.find_item("libraryDragProxy")
+
+
+def _scene_center(item: QtQuick.QQuickItem) -> QtCore.QPointF:
+    return item.mapToScene(QtCore.QPointF(item.width() / 2, item.height() / 2))
+
+
+def _drag_until_indicator_opens(
+    ui: UiDriver,
+    dragged_item: QtQuick.QQuickItem,
+    action_list: QtQuick.QQuickItem,
+    position: int,
+    horizontal_offset: float | None = None,
+) -> None:
+    """Drags the held item to the boundary position of action_list until it opens.
+
+    The horizontal offset is a fraction of the list's width. Without one the item is
+    only moved vertically.
+    """
     target_y = None
 
     # Starting the drag and opening indicators moves every target, thus target positions
@@ -432,9 +519,17 @@ def drag_action(
         # An end target's centre lies under the enclosing list's end target. The top
         # drop target does not have this quirk.
         target_y = indicator.mapToScene(QtCore.QPointF()).y()
-        # The node trails the mouse by the drag threshold, so work off the handle's
-        # position.
-        ui.drag_by(QtCore.QPointF(0, target_y - handle.mapToScene(center).y()))
+        # The dragged item trails the mouse by the drag threshold, so computations are
+        # based off the item's position.
+        center = _scene_center(dragged_item)
+        target_x = (
+            center.x()
+            if horizontal_offset is None
+            else action_list.mapToScene(
+                QtCore.QPointF(action_list.width() * horizontal_offset, 0)
+            ).x()
+        )
+        ui.drag_by(QtCore.QPointF(target_x, target_y) - center)
         return bool(indicator.property("isOpen"))
 
     try:
@@ -443,16 +538,8 @@ def drag_action(
         pass
     assert is_target_open(), (
         f"Drop indicator {position} did not open, its target is at scene y "
-        f"{target_y}, the dragged handle at {handle.mapToScene(center).y()}, "
+        f"{target_y}, the dragged item at {_scene_center(dragged_item).y()}, "
         f"open instead: {_open_indicators(ui)}"
-    )
-    ui.release()
-    try:
-        ui.wait_until(lambda: not shiboken6.isValid(node))
-    except pytestqt.exceptions.TimeoutError:
-        pass
-    assert not shiboken6.isValid(node), (
-        f"Dropping at indicator {position} did not rebuild the action nodes"
     )
 
 

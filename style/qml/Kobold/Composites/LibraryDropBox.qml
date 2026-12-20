@@ -20,7 +20,7 @@ Item {
     RowLayout {
         anchors.fill: parent
         visible: root.acceptedInsertionModes.length > 0
-        spacing: Metrics.gapS
+        spacing: Metrics.gapL
 
         DropHalf {
             insertionMode: "copy"
@@ -37,7 +37,7 @@ Item {
         objectName: "libraryDropRejected"
 
         anchors.fill: parent
-        visible: !root.acceptedInsertionModes.length > 0
+        visible: root.acceptedInsertionModes.length === 0
 
         color: Theme.bgAlt
         border.color: Theme.error

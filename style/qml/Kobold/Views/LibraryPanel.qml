@@ -9,6 +9,7 @@ import QtQuick.Layouts
 
 import Gremlin.Profile
 import Gremlin.UI
+import Kobold.Composites
 import Kobold.Controls
 import Kobold.Foundation
 
@@ -31,6 +32,9 @@ Item {
     signal _restoreExpansionRequested()
 
     implicitWidth: _panelWidth
+
+    // The panel takes focus when a drag starts.
+    Keys.onEscapePressed: (event) => { _dragProxy.cancelled = true }
 
     Binding {
         target: _root._libraryModel
@@ -91,15 +95,6 @@ Item {
         anchors.left: parent.left
         width: Metrics.hairline
         color: Theme.line
-    }
-
-    // Keeps mouse events from reaching the action sequences below the panel.
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.AllButtons
-        hoverEnabled: true
-
-        onWheel: (wheel) => { wheel.accepted = true }
     }
 
     ColumnLayout {
@@ -274,6 +269,7 @@ Item {
                 required property int descendantCount
                 required property int occurrenceCount
                 required property string pathDescriptor
+                required property string actionId
 
                 // Undescribed sequences already show the input path as their label.
                 readonly property bool _showsInputPath: inputPath !== "" && inputPath !== label
@@ -283,6 +279,9 @@ Item {
                     : /^\d+$/.test(label)
                         ? "#" + (Number(label) + 1)
                         : label.charAt(0).toUpperCase() + label.slice(1)
+
+                // Container and header rows hold no action.
+                readonly property bool _canDrag: actionId !== "" && typeMatchesCurrentInput
 
                 implicitHeight: Metrics.rowAction
 
@@ -312,10 +311,48 @@ Item {
                     }
                 }
 
-                TapHandler {
-                    enabled: _row.hasChildren
+                // Drags the row's action onto the action sequences, a click expands or
+                // collapses the row.
+                MouseArea {
+                    id: _dragArea
+                    objectName: "libraryRowDragArea"
 
-                    onTapped: () => {
+                    readonly property bool dragActive: drag.active
+
+                    anchors.fill: parent
+                    drag.target: _row._canDrag ? _dragProxy : null
+                    cursorShape: !_row.typeMatchesCurrentInput ? Qt.ForbiddenCursor
+                        : !_row._canDrag ? Qt.ArrowCursor
+                        : !dragActive ? Qt.OpenHandCursor
+                        : DragSession.isInsertionModeAccepted ? Qt.ClosedHandCursor
+                        : Qt.ForbiddenCursor
+
+                    onPressed: (mouse) => {
+                        _dragProxy.actionId = _row.actionId
+                        _dragProxy.iconPath = _row.iconPath
+                        _dragProxy.label = _row._displayLabel
+                        _dragProxy.cancelled = false
+                        const position = mapToItem(_dragProxy.parent, mouse.x, mouse.y)
+                        _dragProxy.x = position.x - _dragProxy.width / 2
+                        _dragProxy.y = position.y - _dragProxy.height / 2
+                    }
+                    // Runs while drag.active still holds, before the drag ends.
+                    onReleased: () => {
+                        if (dragActive && !_dragProxy.cancelled) {
+                            DragSession.drop()
+                        }
+                    }
+                    onDragActiveChanged: () => {
+                        _dragProxy.dragging = dragActive
+                        if (dragActive) {
+                            _root.forceActiveFocus()
+                        }
+                    }
+                    // Not emitted after a drag.
+                    onClicked: () => {
+                        if (!_row.hasChildren) {
+                            return
+                        }
                         // Expanding or collapsing rows while filtering entries are not persisted.
                         if (_root._libraryModel.filterText === "") {
                             if (_row.expanded) {
@@ -491,6 +528,66 @@ Item {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Visual representation of the dragged entry. Rendered above the underlying panels.
+    Item {
+        id: _dragProxy
+        objectName: "libraryDragProxy"
+
+        property string actionId: ""
+        property string iconPath: ""
+        property string label: ""
+        property bool dragging: false
+        property bool cancelled: false
+
+        parent: Overlay.overlay
+        visible: Drag.active
+        width: Math.min(_proxyContent.implicitWidth + 2 * Metrics.gapS, _root._panelWidth)
+        height: Metrics.rowAction
+
+        Drag.active: dragging && !cancelled
+        Drag.dragType: Drag.Internal
+        Drag.keys: ["action"]
+        Drag.hotSpot.x: width / 2
+        Drag.hotSpot.y: height / 2
+
+        // Drag.Internal has no automatic begin and end of the drag.
+        Drag.onActiveChanged: () => {
+            if (Drag.active) {
+                DragSession.begin(_dragProxy, "library", actionId)
+            } else {
+                DragSession.end()
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.bg
+            border.color: Theme.line
+            border.width: Metrics.hairline
+            radius: Metrics.radius
+        }
+
+        RowLayout {
+            id: _proxyContent
+
+            anchors.fill: parent
+            anchors.leftMargin: Metrics.gapS
+            anchors.rightMargin: Metrics.gapS
+            spacing: Metrics.gapS
+
+            ActionIcon {
+                path: _dragProxy.iconPath
+            }
+
+            Label {
+                Layout.fillWidth: true
+
+                text: _dragProxy.label
+                elide: Text.ElideRight
             }
         }
     }
