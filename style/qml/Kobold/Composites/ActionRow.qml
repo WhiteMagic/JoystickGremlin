@@ -22,6 +22,7 @@ Item {
     property bool activateOnRelease: false
     property bool hasError: false
     property string errorHint: ""
+    property int occurrenceCount: 1
     property int depth: 0
 
     // Reference to the action the row controls. Required for the drag & drop system.
@@ -109,6 +110,25 @@ Item {
                 selectByMouse: true
 
                 onEditingFinished: { root.nameEdited(text) }
+            }
+        }
+
+        // Visual indicator that an action is referenced by more than one action.
+        RowLayout {
+            objectName: "linkedMarker"
+
+            visible: root.occurrenceCount > 1
+            spacing: Metrics.gapS / 2
+
+            AppIcon {
+                name: "link"
+                role: "fgMuted"
+            }
+
+            Label {
+                text: root.occurrenceCount
+                color: Theme.fgMuted
+                font.pixelSize: Metrics.textDetail
             }
         }
 

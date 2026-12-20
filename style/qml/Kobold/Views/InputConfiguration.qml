@@ -19,6 +19,9 @@ Item {
     property InputItemModel inputItemModel
     property int inputIndex
     property bool libraryOpen: false
+    // Width of the library panel when visible or hidden.
+    readonly property int libraryWidth: _libraryPanel.visible
+        ? _libraryPanel.implicitWidth : 0
 
     // If a burst of input changes arrives, such as input highlighting, only
     // the most recent and thus visible update is executed, all others dropped.
@@ -51,221 +54,244 @@ Item {
         }
     }
 
-    ColumnLayout {
-        id: _content
-
+    RowLayout {
         anchors.fill: parent
-        anchors.topMargin: Metrics.gapM
+        spacing: 0
 
-        // Visualizes all action sequences associated with this input.
-        ScrollList {
-            id: _listView
+        ColumnLayout {
+            id: _content
 
-            Layout.fillHeight: true
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.topMargin: Metrics.gapM
 
-            visible: count > 0
-            scrollbarAlwaysVisible: true
-            spacing: Metrics.gapS
+            // Visualizes all action sequences associated with this input.
+            ScrollList {
+                id: _listView
 
-            model: _root.inputItemModel
-            delegate: _entryDelegate
-            reuseItems: false
+                Layout.fillHeight: true
+                Layout.fillWidth: true
 
-            // Drop sequence above the first action sequence.
-            header: Item {
-                id: _leadingWrapper
+                visible: count > 0
+                scrollbarAlwaysVisible: true
+                spacing: Metrics.gapS
 
-                width: _listView.width
-                height: Metrics.gapL
+                model: _root.inputItemModel
+                delegate: _entryDelegate
+                reuseItems: false
+
+                // Drop sequence above the first action sequence.
+                header: Item {
+                    id: _leadingWrapper
+
+                    width: _listView.width
+                    height: Metrics.gapL
+
+                    Item {
+                        id: _leadingAnchor
+                        anchors.fill: parent
+                    }
+
+                    RowDropBand {
+                        target: _leadingAnchor
+                        edge: "top"
+
+                        validationCallback: function(drop) {
+                            return drop.getDataAsString("type") === "sequence"
+                        }
+                        dropCallback: function(drop) {
+                            _root.inputItemModel.dropAction(drop.text, "", true)
+                        }
+                    }
+                }
+            }
+
+            // Action sequence instance visualization.
+            Component {
+                id: _entryDelegate
 
                 Item {
-                    id: _leadingAnchor
-                    anchors.fill: parent
-                }
+                    id: _delegate
 
-                RowDropBand {
-                    target: _leadingAnchor
-                    edge: "top"
+                    height: _sequenceColumn.height
+                    width: view.width
 
-                    validationCallback: function(drop) {
-                        return drop.getDataAsString("type") === "sequence"
+                    property ListView view: ListView.view
+
+                    ColumnLayout {
+                        id: _sequenceColumn
+
+                        width: parent.width
+                        spacing: Metrics.gapS
+
+                        ActionSequence {
+                            id: _sequence
+
+                            Layout.fillWidth: true
+
+                            sequence: modelData
+                            inputItemModel: _root.inputItemModel
+                        }
+
+                        // Button to add a new action sequence below this one. Changes its
+                        // visual appearance on hover, to turn from a plan text visual to
+                        // a clear button visual.
+                        Button {
+                            id: _ghostRow
+
+                            Layout.fillWidth: true
+                            Layout.leftMargin: Metrics.gapM
+                            Layout.rightMargin: Metrics.gapM * 2
+                            implicitHeight: Metrics.rowAction
+
+                            text: "New Action Sequence"
+                            icon.name: "plus"
+
+                            background: Item {
+                                Rectangle {
+                                    visible: !(_ghostRow.hovered || _ghostRow.down)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width
+                                    height: Metrics.hairline
+                                    color: Theme.line
+                                }
+
+                                Rectangle {
+                                    visible: !(_ghostRow.hovered || _ghostRow.down)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Metrics.labelColumn
+                                    height: Metrics.hairline
+                                    color: Theme.bg
+                                }
+
+                                Rectangle {
+                                    visible: _ghostRow.hovered || _ghostRow.down
+                                    anchors.fill: parent
+                                    color: "transparent"
+                                    radius: Metrics.radius
+                                    border.width: Metrics.hairline
+                                    border.color: Theme.line
+                                }
+                            }
+
+                            onClicked: () => {
+                                _root.inputItemModel.newActionSequence()
+                            }
+                        }
                     }
-                    dropCallback: function(drop) {
-                        _root.inputItemModel.dropAction(drop.text, "", true)
+
+                    // Drop location below the action sequence for reordering of entire
+                    // action sequences via drag&drop.
+                    RowDropBand {
+                        target: _ghostRow
+                        coverTarget: true
+
+                        validationCallback: function(drop) {
+                            return drop.getDataAsString("type") === "sequence"
+                        }
+                        dropCallback: function(drop) {
+                            _root.inputItemModel.dropAction(
+                                drop.text,
+                                modelData.rootAction.id,
+                                false
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Action sequence instance visualization.
-        Component {
-            id: _entryDelegate
-
+            // Shown when no actions are mapped to this input. A button to visually
+            // indicate how to add an new sequence. When dragging an entry from the
+            // library the copy and link actions are shown instead.
             Item {
-                id: _delegate
+                id: _emptyState
 
-                height: _sequenceColumn.height
-                width: view.width
+                visible: _listView.count === 0 && _root.inputItemModel !== null
+                Layout.fillWidth: true
+                Layout.preferredHeight: _emptyStateDropArea.containsDrag
+                    ? Metrics.rowAction
+                    : Metrics.rowInput
+                Layout.margins: Metrics.gapM
 
-                property ListView view: ListView.view
+                Button {
+                    objectName: "newActionSequenceButton"
 
-                ColumnLayout {
-                    id: _sequenceColumn
+                    anchors.fill: parent
+                    visible: !_emptyStateDropArea.containsDrag
 
-                    width: parent.width
-                    spacing: Metrics.gapS
+                    text: "New Action Sequence"
+                    icon.name: "plus"
 
-                    ActionSequence {
-                        id: _sequence
-
-                        Layout.fillWidth: true
-
-                        sequence: modelData
-                        inputItemModel: _root.inputItemModel
+                    onClicked: () => {
+                        _root.inputItemModel.newActionSequence()
                     }
 
-                    // Button to add a new action sequence below this one. Changes its
-                    // visual appearance on hover, to turn from a plan text visual to
-                    // a clear button visual.
-                    Button {
-                        id: _ghostRow
+                    // Marks the button as a drop target during a library drag.
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: DragSession.dragSource === "library"
 
-                        Layout.fillWidth: true
-                        Layout.leftMargin: Metrics.gapM
-                        Layout.rightMargin: Metrics.gapM * 2
-                        implicitHeight: Metrics.rowAction
-
-                        text: "New Action Sequence"
-                        icon.name: "plus"
-
-                        background: Item {
-                            Rectangle {
-                                visible: !(_ghostRow.hovered || _ghostRow.down)
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width
-                                height: Metrics.hairline
-                                color: Theme.line
-                            }
-
-                            Rectangle {
-                                visible: !(_ghostRow.hovered || _ghostRow.down)
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: Metrics.labelColumn
-                                height: Metrics.hairline
-                                color: Theme.bg
-                            }
-
-                            Rectangle {
-                                visible: _ghostRow.hovered || _ghostRow.down
-                                anchors.fill: parent
-                                color: "transparent"
-                                radius: Metrics.radius
-                                border.width: Metrics.hairline
-                                border.color: Theme.line
-                            }
-                        }
-
-                        onClicked: () => {
-                            _root.inputItemModel.newActionSequence()
-                        }
+                        color: "transparent"
+                        border.color: Theme.accent
+                        border.width: Metrics.hairline
+                        radius: Metrics.radius
                     }
                 }
 
-                // Drop location below the action sequence for reordering of entire
-                // action sequences via drag&drop.
-                RowDropBand {
-                    target: _ghostRow
-                    coverTarget: true
+                LibraryDropBox {
+                    anchors.fill: parent
+                    visible: _emptyStateDropArea.containsDrag
 
-                    validationCallback: function(drop) {
-                        return drop.getDataAsString("type") === "sequence"
-                    }
-                    dropCallback: function(drop) {
-                        _root.inputItemModel.dropAction(
-                            drop.text,
-                            modelData.rootAction.id,
-                            false
-                        )
-                    }
+                    acceptedInsertionModes: DragSession.acceptedInsertionModes
+                    insertionMode: DragSession.insertionMode
                 }
             }
         }
 
-        // Button shown when no actions are mapped to this input to clearly guide the
-        // user to the first step.
-        Button {
-            id: _emptyStateButton
-            objectName: "newActionSequenceButton"
+        // Library panel enabling dragging actions from it into the action editor.
+        LibraryPanel {
+            id: _libraryPanel
 
-            visible: _listView.count === 0 && _root.inputItemModel !== null
-            Layout.fillWidth: true
-            Layout.preferredHeight: Metrics.rowInput
-            Layout.margins: Metrics.gapM
+            Layout.fillHeight: true
+            Layout.preferredWidth: implicitWidth
 
-            text: "New Action Sequence"
-            icon.name: "plus"
+            visible: _root.libraryOpen
+            inputItemModel: _root.inputItemModel
 
-            onClicked: () => {
-                _root.inputItemModel.newActionSequence()
-            }
-
-            // Marks the button as a drop target during a library drag.
-            Rectangle {
-                anchors.fill: parent
-                visible: DragSession.dragSource === "library"
-
-                color: "transparent"
-                border.color: Theme.accent
-                border.width: Metrics.hairline
-                radius: Metrics.radius
-            }
-
-            LibraryDropBox {
-                anchors.fill: parent
-                visible: _emptyStateDropArea.containsDrag
-
-                acceptedInsertionModes: DragSession.acceptedInsertionModes
-                insertionMode: DragSession.insertionMode
-            }
-
-            // Dropping an action from the library creates a new sequence holding it.
-            DropArea {
-                id: _emptyStateDropArea
-
-                anchors.fill: parent
-                enabled: DragSession.dragSource === "library"
-                keys: ["action"]
-
-                onEntered: (drag) => { _propose(drag) }
-                onPositionChanged: (drag) => { _propose(drag) }
-                onExited: () => { DragSession.newSequenceTarget = null }
-
-                function _propose(drag) {
-                    DragSession.newSequenceTarget = _root.inputItemModel
-                    DragSession.insertionMode = drag.x < width / 2 ? "copy" : "link"
-                    DragSession.acceptedInsertionModes = ["copy", "link"].filter(
-                        (insertionMode) => {
-                            return _root.inputItemModel.isActionValidForInsertion(
-                                DragSession.actionId, insertionMode)
-                        }
-                    )
-                }
-            }
+            onCloseRequested: () => { _root.libraryOpen = false }
         }
     }
 
-    // Library of the profile's actions, overlaying the action sequences.
-    LibraryPanel {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        z: 1
+    // Dropping an action from the library anywhere on the empty sequence pane creates a
+    // new sequence holding it. The cursor's x positiond determines the insertion mode
+    // being used.
+    DropArea {
+        id: _emptyStateDropArea
 
-        visible: _root.libraryOpen
-        inputItemModel: _root.inputItemModel
+        // _content is only as tall as the button while there are no sequences, thus the
+        // height has to come from _root. The RowLayout fills _root, so _content's
+        // horizontal geometry is valid here.
+        x: _content.x
+        width: _content.width
+        height: _root.height
+        enabled: DragSession.dragSource === "library" && _emptyState.visible
+        keys: ["action"]
 
-        onCloseRequested: () => { _root.libraryOpen = false }
+        onEntered: (drag) => { _propose(drag) }
+        onPositionChanged: (drag) => { _propose(drag) }
+        onExited: () => { DragSession.newSequenceTarget = null }
+
+        function _propose(drag) {
+            const center = _emptyState.x + _emptyState.width / 2
+            DragSession.newSequenceTarget = _root.inputItemModel
+            DragSession.insertionMode = drag.x < center ? "copy" : "link"
+            DragSession.acceptedInsertionModes = ["copy", "link"].filter(
+                (insertionMode) => {
+                    return _root.inputItemModel.isActionValidForInsertion(
+                        DragSession.actionId, insertionMode)
+                }
+            )
+        }
     }
 }

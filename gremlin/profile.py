@@ -888,6 +888,29 @@ class Profile:
             if isinstance(action, action_type)
         ]
 
+    def action_occurrence_counts(self) -> dict[uuid.UUID, int]:
+        """Returns the number of container slots holding each action.
+
+        An action listed twice by one container counts twice. Unbound sequences are
+        skipped.
+
+        Returns:
+            Number of occurrences per action id, absent for actions nothing holds
+        """
+        bound_root_ids = {
+            root_action.id
+            for input_items in self.inputs.values()
+            for input_item in input_items
+            for root_action in input_item.action_sequences
+        }
+        counts: dict[uuid.UUID, int] = {}
+        for container in self.library.actions_by_predicate(
+            lambda action: action.tag != "root" or action.id in bound_root_ids
+        ):
+            for child in container.get_actions()[0]:
+                counts[child.id] = counts.get(child.id, 0) + 1
+        return counts
+
     def remove_action(self, action: AbstractActionData, root_action: RootData) -> None:
         """Removes an action from the specified action sequence.
 

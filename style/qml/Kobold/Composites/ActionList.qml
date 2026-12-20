@@ -292,7 +292,7 @@ Item {
         }
 
         // Visual indicator for a drop slot of a library drag.
-        LibraryDropBox {
+        Item {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
@@ -300,8 +300,15 @@ Item {
             visible: indicator._boxHeight > 0 && DragSession.dragSource === "library"
             clip: true
 
-            acceptedInsertionModes: root.acceptedInsertionModes
-            insertionMode: DragSession.insertionMode
+            LibraryDropBox {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: Metrics.rowAction
+
+                acceptedInsertionModes: root.acceptedInsertionModes
+                insertionMode: DragSession.insertionMode
+            }
         }
     }
 }

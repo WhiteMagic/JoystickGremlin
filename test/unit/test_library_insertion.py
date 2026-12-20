@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from typing import cast
 
 import pytest
+import pytestqt.qtbot
 
 from gremlin import shared_state
 from gremlin.base_classes import AbstractActionData
@@ -121,7 +122,9 @@ def test_insert_action_links_or_copies_into_container(
     keeps_ids: bool,
 ) -> None:
     source = _get_action_by_label(profile, source_label)
-    original_ids = [_get_action_by_label(profile, label).id for label in inserted_labels]
+    original_ids = [
+        _get_action_by_label(profile, label).id for label in inserted_labels
+    ]
     target = _get_action_model_by_label(profile, target_label)
     root_count = len(_get_root_actions(profile))
 
@@ -132,7 +135,7 @@ def test_insert_action_links_or_copies_into_container(
         insertion_mode=insertion_mode,
     )
 
-    inserted = target.action_data.get_actions("children")[0][:len(inserted_labels)]
+    inserted = target.action_data.get_actions("children")[0][: len(inserted_labels)]
     assert [action.action_label for action in inserted] == inserted_labels
     assert [action.id in original_ids for action in inserted] == [keeps_ids] * len(
         inserted
@@ -169,3 +172,22 @@ def test_new_sequence_from_existing_action_works(
     (child,) = root_action.get_actions("children")[0]
     assert child.action_label == "Gear"
     assert (child.id == gear.id) is keeps_id
+
+
+def test_occurence_count_increases_when_sharing_action(
+    profile: Profile, qtbot: pytestqt.qtbot.QtBot
+) -> None:
+    front = _get_action_model_by_label(profile, "Front")
+    target = _get_action_model_by_label(profile, "Gear up")
+    count = front.occurrenceCount
+
+    target.insertAction(
+        action_id=front.id,
+        container="children",
+        position=0,
+        insertion_mode="link",
+    )
+    with qtbot.waitSignal(front.occurrenceCountChanged):
+        InputItemNotifier().flush()
+
+    assert front.occurrenceCount == count + 1

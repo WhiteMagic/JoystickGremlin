@@ -165,7 +165,9 @@ class ActionSequenceModel(QtCore.QObject):
         self._user_feedback_timer.setInterval(100)
         self._user_feedback_timer.timeout.connect(self.userFeedbackChanged)
         signal.inputItemChanged.connect(self._check_user_feedback)
+        signal.inputItemChanged.connect(self._update_occurrence_counts)
 
+        self._occurrence_counts: dict[uuid.UUID, int] = {}
         self._action_models = {}
         self._index_lookup = {}
         self._child_lookup = {}
@@ -175,6 +177,7 @@ class ActionSequenceModel(QtCore.QObject):
     def dispose(self) -> None:
         """Disconnects from global signals and disposes all action models."""
         signal.inputItemChanged.disconnect(self._check_user_feedback)
+        signal.inputItemChanged.disconnect(self._update_occurrence_counts)
         self._user_feedback_timer.stop()
         for model in self._action_models.values():
             model.dispose()
@@ -186,6 +189,9 @@ class ActionSequenceModel(QtCore.QObject):
             model.deleteLater()
 
         # Reset storage
+        self._occurrence_counts = cast(
+            gremlin.profile.Profile, shared_state.current_profile
+        ).action_occurrence_counts()
         self._action_models = {}
         self._index_lookup = {}
         self._child_lookup = {}
@@ -497,6 +503,22 @@ class ActionSequenceModel(QtCore.QObject):
     def _check_user_feedback(self, input_item: gremlin.profile.InputItem) -> None:
         if input_item is self._input_item and not self._user_feedback_timer.isActive():
             self._user_feedback_timer.start()
+
+    @QtCore.Slot(object)
+    def _update_occurrence_counts(self, _input_item: gremlin.profile.InputItem) -> None:
+        old_counts = self._occurrence_counts
+        self._occurrence_counts = cast(
+            gremlin.profile.Profile, shared_state.current_profile
+        ).action_occurrence_counts()
+        for model in self._action_models.values():
+            if old_counts.get(model.actionData.id) != self._occurrence_counts.get(
+                model.actionData.id
+            ):
+                model.occurrenceCountChanged.emit()
+
+    def occurrence_count(self, action_id: uuid.UUID) -> int:
+        """Returns the number of container slots in the profile holding the action."""
+        return self._occurrence_counts.get(action_id, 0)
 
     @property
     def root_action(self) -> RootData:

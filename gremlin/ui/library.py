@@ -152,33 +152,6 @@ def _top_level_not_assigned_actions(profile: Profile) -> list[AbstractActionData
     )
 
 
-def _count_action_occurrences(profile: Profile) -> dict[uuid.UUID, int]:
-    """Returns the number of container slots holding each action.
-
-    An action listed twice by one container counts twice. Unbound sequences are
-    skipped, they hold nothing the panel shows.
-
-    Args:
-        profile: profile whose library is counted
-
-    Returns:
-        Number of occurrences per action id, absent for actions nothing holds.
-    """
-    bound_root_ids = {
-        root_action.id
-        for input_items in profile.inputs.values()
-        for input_item in input_items
-        for root_action in input_item.action_sequences
-    }
-    counts: dict[uuid.UUID, int] = {}
-    for holder in profile.library.actions_by_predicate(
-        lambda action: not isinstance(action, RootData) or action.id in bound_root_ids
-    ):
-        for child in holder.get_actions()[0]:
-            counts[child.id] = counts.get(child.id, 0) + 1
-    return counts
-
-
 def _get_compatible_input_types_of_actions(input_item: InputItem) -> set[InputType]:
     """Returns the set of input types that match any of the actions assigned to the
     input item.
@@ -559,6 +532,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         QtCore.Qt.ItemDataRole.UserRole + 9: QtCore.QByteArray(b"descendantCount"),
         QtCore.Qt.ItemDataRole.UserRole + 10: QtCore.QByteArray(b"occurrenceCount"),
         QtCore.Qt.ItemDataRole.UserRole + 11: QtCore.QByteArray(b"pathDescriptor"),
+        QtCore.Qt.ItemDataRole.UserRole + 12: QtCore.QByteArray(b"actionId"),
     }
 
     filterTextChanged = QtCore.Signal()
@@ -571,8 +545,8 @@ class LibraryModel(QtCore.QAbstractItemModel):
 
         assert gremlin.shared_state.current_profile
         self._root_nodes = _build_root_nodes(gremlin.shared_state.current_profile)
-        self._occurrence_counts = _count_action_occurrences(
-            gremlin.shared_state.current_profile
+        self._occurrence_counts = (
+            gremlin.shared_state.current_profile.action_occurrence_counts()
         )
 
         # Track state of the panel to avoid performing updates when not visible.
@@ -608,7 +582,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         profile = cast("Profile", gremlin.shared_state.current_profile)
         self.beginResetModel()
         self._root_nodes = _build_root_nodes(profile)
-        self._occurrence_counts = _count_action_occurrences(profile)
+        self._occurrence_counts = profile.action_occurrence_counts()
         self._needs_update = False
         self.endResetModel()
 
@@ -662,7 +636,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
 
         # Configuration changes alter labels and accepted types without altering rows,
         # and linking changes the counts on rows of unchanged input items.
-        self._occurrence_counts = _count_action_occurrences(profile)
+        self._occurrence_counts = profile.action_occurrence_counts()
         self._update_accepted_input_types()
         self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
         self._filtered_library_view.refilter()
@@ -821,6 +795,8 @@ class LibraryModel(QtCore.QAbstractItemModel):
                 )
             case "pathDescriptor":
                 return node.path_descriptor
+            case "actionId":
+                return str(node.action.id) if isinstance(node, ActionNode) else ""
             case _:
                 return None
 
