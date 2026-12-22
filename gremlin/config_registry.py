@@ -208,6 +208,16 @@ def _register_behavior() -> None:
     cfg.register(
         "global",
         "behavior",
+        "auto-activate-on-start",
+        PropertyType.Bool,
+        False,
+        "Activate the most recently used profile upon start.",
+        {},
+        True,
+    )
+    cfg.register(
+        "global",
+        "behavior",
         "refresh-axis-on-activation",
         PropertyType.Bool,
         True,

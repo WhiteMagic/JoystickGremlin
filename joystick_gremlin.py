@@ -312,7 +312,9 @@ class JoystickGremlinApp(QtWidgets.QApplication):
             if last_profile.is_file():
                 self.backend.loadProfile(str(last_profile))
 
-        if args.enable:
+        if args.enable or Configuration().value(
+            "global", "behavior", "auto-activate-on-start"
+        ):
             self.backend.activate_gremlin(True)
 
     def minimize(self) -> None:
