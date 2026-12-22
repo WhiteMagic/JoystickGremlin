@@ -16,6 +16,10 @@ from PySide6 import (
 
 import gremlin.util
 from gremlin.config import Configuration
+from gremlin.single_instance import (
+    TRAY_WINDOW_CLASS,
+    WM_RESTORE_WINDOW,
+)
 from gremlin.ui.backend import Backend
 
 # Private message the tray icon uses to report activity to the helper window.
@@ -156,9 +160,10 @@ class SystemTrayIcon(QtCore.QObject):
         self._instance = win32api.GetModuleHandle(None)
         wc = win32gui.WNDCLASS()
         wc.hInstance = self._instance
-        wc.lpszClassName = "JoystickGremlinSystemTray"
+        wc.lpszClassName = TRAY_WINDOW_CLASS
         wc.lpfnWndProc = {
             _WM_TRAY: self._system_tray_event_cb,
+            WM_RESTORE_WINDOW: self._restore_window_cb,
             win32con.WM_COMMAND: self._handle_context_menu_cb,
             win32con.WM_DESTROY: self._destroy_system_tray_cb,
             self._taskbar_created: self._taskbar_created_cb,
@@ -294,6 +299,21 @@ class SystemTrayIcon(QtCore.QObject):
                 self.restore_window()
             case win32con.WM_RBUTTONUP:
                 self._show_menu(*_extract_screen_coordinates(wparam))
+        return 0
+
+    def _restore_window_cb(self, hwnd: int, msg: int, wparam: int, lparam: int) -> int:
+        """Restores the main window when another Gremlin launch requests it.
+
+        Args:
+            hwnd: handle of the window receiving the message
+            msg: message identifier
+            wparam: unused
+            lparam: unused
+
+        Returns:
+            0, the message has been handled
+        """
+        self.restore_window()
         return 0
 
     def _handle_context_menu_cb(

@@ -42,6 +42,16 @@ os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "0"
 # os.environ["QML_IMPORT_TRACE"] = "1"
 # os.environ["QSG_RHI"] = "1"
 
+import gremlin.single_instance
+
+# The imports below write to the configuration file, which a second instance must
+# not do. The lock is held until the process ends.
+if __name__ == "__main__":
+    _instance_lock = gremlin.single_instance.acquire_instance_lock()
+    if _instance_lock is None:
+        gremlin.single_instance.show_running_instance()
+        sys.exit(0)
+
 # Path mangling to ensure Gremlin can run indepent of the CWD and
 # ensure configuration folder is created in time.
 import gremlin.util
