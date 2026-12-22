@@ -278,6 +278,12 @@ class JoystickGremlinApp(QtWidgets.QApplication):
         update_action_priorities()
 
         # Initialize main UI.
+        self.engine.setInitialProperties(
+            {
+                "startMinimized": cmd_args.start_minimized
+                or self.cfg.value("global", "behavior", "start-minimized")
+            }
+        )
         self.engine.loadFromModule("Kobold.Views", "Main")
         if not self.engine.rootObjects():
             sys.exit(-1)
@@ -308,8 +314,6 @@ class JoystickGremlinApp(QtWidgets.QApplication):
 
         if args.enable:
             self.backend.activate_gremlin(True)
-        if args.start_minimized:
-            self.minimize()
 
     def minimize(self) -> None:
         """Minimizes the application to the taskbar."""

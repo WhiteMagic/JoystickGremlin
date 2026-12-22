@@ -198,6 +198,16 @@ def _register_behavior() -> None:
     cfg.register(
         "global",
         "behavior",
+        "start-minimized",
+        PropertyType.Bool,
+        False,
+        "Minimize the Gremlin window upon start.",
+        {},
+        True,
+    )
+    cfg.register(
+        "global",
+        "behavior",
         "refresh-axis-on-activation",
         PropertyType.Bool,
         True,
