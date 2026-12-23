@@ -42,6 +42,8 @@ QtObject {
 
     // Input that receives a new sequence when the action is dropped on it.
     property InputItemModel newSequenceTarget: null
+    // Index of the new sequence among the sequences of newSequenceTarget.
+    property int newSequenceIndex: -1
 
     // Holds the ActionList that holds the currently active drop area.
     property ActionList activeList: null
@@ -71,8 +73,9 @@ QtObject {
             return
         }
         if (dragSource === "library" && newSequenceTarget) {
-            _dropAction = newSequenceTarget.newActionSequenceFromExistingAction.bind(
-                newSequenceTarget, actionId, insertionMode)
+            _dropAction =
+                newSequenceTarget.createActionSequenceFromExistingActionAtIndex.bind(
+                    newSequenceTarget, actionId, insertionMode, newSequenceIndex)
             return
         }
 
@@ -102,6 +105,7 @@ QtObject {
         insertionMode = "link"
         acceptedInsertionModes = []
         newSequenceTarget = null
+        newSequenceIndex = -1
         _dropAreaCandidates = []
         activeList = null
         activeIndex = -1
@@ -132,6 +136,15 @@ QtObject {
     // Determine the best drop area based on the distance of the mouse cursor to
     // available candidates.
     function _updateActiveDropArea() {
+        // The drop area at the end of an ActionList overlaps the new sequence divider
+        // below it.
+        if (newSequenceTarget) {
+            _dropAreaCandidates = []
+            activeList = null
+            activeIndex = -1
+            return
+        }
+
         // Find the entries corresponding to the current slot and the best slot based
         // on distance.
         let bestChoice = null

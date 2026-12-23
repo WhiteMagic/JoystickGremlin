@@ -468,6 +468,42 @@ def drag_library_entry_to_empty_input(
     ui.find_item(f"libraryDropHalf_{insertion_mode}")
 
 
+def find_new_sequence_divider(ui: UiDriver, sequence_index: int) -> QtQuick.QQuickItem:
+    """Returns the divider below the given sequence of the selected input."""
+    ui.wait_until(lambda: len(ui.find_all("newActionSequenceDivider")) > sequence_index)
+    dividers = sorted(
+        ui.find_where(lambda item: item.objectName() == "newActionSequenceDivider"),
+        key=lambda divider: divider.mapToScene(QtCore.QPointF()).y(),
+    )
+    return dividers[sequence_index]
+
+
+def drag_library_entry_to_new_sequence_divider(
+    ui: UiDriver, entry: QtQuick.QQuickItem, sequence_index: int, insertion_mode: str
+) -> None:
+    """Drags the library entry over the divider below the given sequence.
+
+    The entry is held over the half of the drop slot that belongs to the insertion
+    mode, "copy" or "link".
+    """
+    divider = find_new_sequence_divider(ui, sequence_index)
+    proxy = _start_library_drag(ui, entry)
+
+    # Starting the drag opens the end slots of the action lists, which moves the
+    # divider.
+    def is_slot_shown() -> bool:
+        target = divider.mapToScene(
+            QtCore.QPointF(
+                divider.width() * _INSERTION_MODE_OFFSETS[insertion_mode],
+                divider.height() / 2,
+            )
+        )
+        ui.drag_by(target - _scene_center(proxy))
+        return bool(ui.find_all(f"libraryDropHalf_{insertion_mode}", divider))
+
+    ui.wait_until(is_slot_shown)
+
+
 def release_library_entry(ui: UiDriver) -> None:
     """Releases the held library entry and waits until its drop was processed."""
     ui.release()

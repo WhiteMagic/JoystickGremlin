@@ -23,6 +23,19 @@ Item {
     readonly property int libraryWidth: _libraryPanel.visible
         ? _libraryPanel.implicitWidth : 0
 
+    // Handles a drag onto a new sequence slot in between two existing sequences.
+    function _proposeNewSequence(sequenceIndex, insertionMode) {
+        DragSession.newSequenceTarget = inputItemModel
+        DragSession.newSequenceIndex = sequenceIndex
+        DragSession.insertionMode = insertionMode
+        DragSession.acceptedInsertionModes = ["copy", "link"].filter(
+            (candidateInsertionMode) => {
+                return inputItemModel.isActionValidForInsertion(
+                    DragSession.actionId, candidateInsertionMode)
+            }
+        )
+    }
+
     // If a burst of input changes arrives, such as input highlighting, only
     // the most recent and thus visible update is executed, all others dropped.
     Timer {
@@ -133,50 +146,86 @@ Item {
                             inputItemModel: _root.inputItemModel
                         }
 
-                        // Button to add a new action sequence below this one. Changes its
-                        // visual appearance on hover, to turn from a plan text visual to
-                        // a clear button visual.
-                        Button {
-                            id: _ghostRow
+                        // Button to add a new action sequence below this one. Changes
+                        // its visual appearance on hover, to turn from a plan text
+                        // visual to a clear button visual. When dragging an entry from
+                        // the library over it, drop targets to copy or link actions
+                        // are shown instead.
+                        Item {
+                            id: _divider
+                            objectName: "newActionSequenceDivider"
 
                             Layout.fillWidth: true
                             Layout.leftMargin: Metrics.gapM
                             Layout.rightMargin: Metrics.gapM * 2
                             implicitHeight: Metrics.rowAction
 
-                            text: "New Action Sequence"
-                            icon.name: "plus"
+                            Button {
+                                id: _ghostRow
 
-                            background: Item {
-                                Rectangle {
-                                    visible: !(_ghostRow.hovered || _ghostRow.down)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width
-                                    height: Metrics.hairline
-                                    color: Theme.line
+                                anchors.fill: parent
+                                visible: !_dividerDropArea.containsDrag
+
+                                text: "New Action Sequence"
+                                icon.name: "plus"
+
+                                background: Item {
+                                    Rectangle {
+                                        visible: !(_ghostRow.hovered || _ghostRow.down)
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width
+                                        height: Metrics.hairline
+                                        color: Theme.line
+                                    }
+
+                                    Rectangle {
+                                        visible: !(_ghostRow.hovered || _ghostRow.down)
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: Metrics.labelColumn
+                                        height: Metrics.hairline
+                                        color: Theme.bg
+                                    }
+
+                                    Rectangle {
+                                        visible: _ghostRow.hovered || _ghostRow.down
+                                        anchors.fill: parent
+                                        color: "transparent"
+                                        radius: Metrics.radius
+                                        border.width: Metrics.hairline
+                                        border.color: Theme.line
+                                    }
                                 }
 
-                                Rectangle {
-                                    visible: !(_ghostRow.hovered || _ghostRow.down)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: Metrics.labelColumn
-                                    height: Metrics.hairline
-                                    color: Theme.bg
-                                }
-
-                                Rectangle {
-                                    visible: _ghostRow.hovered || _ghostRow.down
-                                    anchors.fill: parent
-                                    color: "transparent"
-                                    radius: Metrics.radius
-                                    border.width: Metrics.hairline
-                                    border.color: Theme.line
+                                onClicked: () => {
+                                    _root.inputItemModel.createActionSequenceAtIndex(
+                                        index + 1)
                                 }
                             }
 
-                            onClicked: () => {
-                                _root.inputItemModel.newActionSequence()
+                            LibraryDropBox {
+                                anchors.fill: parent
+                                visible: _dividerDropArea.containsDrag
+
+                                acceptedInsertionModes: DragSession.acceptedInsertionModes
+                                insertionMode: DragSession.insertionMode
+                            }
+
+                            DropArea {
+                                id: _dividerDropArea
+
+                                anchors.fill: parent
+                                enabled: DragSession.dragSource === "library"
+                                keys: ["action"]
+
+                                onEntered: (drag) => { _propose(drag) }
+                                onPositionChanged: (drag) => { _propose(drag) }
+                                onExited: () => { DragSession.newSequenceTarget = null }
+
+                                function _propose(drag) {
+                                    _root._proposeNewSequence(
+                                        index + 1, drag.x < width / 2 ? "copy" : "link")
+                                }
                             }
                         }
                     }
@@ -184,8 +233,9 @@ Item {
                     // Drop location below the action sequence for reordering of entire
                     // action sequences via drag&drop.
                     RowDropBand {
-                        target: _ghostRow
+                        target: _divider
                         coverTarget: true
+                        enabled: DragSession.dragSource !== "library"
 
                         validationCallback: function(drop) {
                             return drop.getDataAsString("type") === "sequence"
@@ -224,7 +274,7 @@ Item {
                     icon.name: "plus"
 
                     onClicked: () => {
-                        _root.inputItemModel.newActionSequence()
+                        _root.inputItemModel.createActionSequenceAtIndex(0)
                     }
 
                     // Marks the button as a drop target during a library drag.
@@ -284,14 +334,7 @@ Item {
 
         function _propose(drag) {
             const center = _emptyState.x + _emptyState.width / 2
-            DragSession.newSequenceTarget = _root.inputItemModel
-            DragSession.insertionMode = drag.x < center ? "copy" : "link"
-            DragSession.acceptedInsertionModes = ["copy", "link"].filter(
-                (insertionMode) => {
-                    return _root.inputItemModel.isActionValidForInsertion(
-                        DragSession.actionId, insertionMode)
-                }
-            )
+            _root._proposeNewSequence(0, drag.x < center ? "copy" : "link")
         }
     }
 }

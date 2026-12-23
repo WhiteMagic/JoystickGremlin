@@ -573,10 +573,15 @@ class InputItemModel(QtCore.QAbstractListModel):
             model.dispose()
         self._sequence_cache.clear()
 
-    @QtCore.Slot()
-    def newActionSequence(self) -> None:
-        self.beginInsertRows(QtCore.QModelIndex(), self.rowCount(), self.rowCount())
-        self._input_item.add_action_sequence()
+    @QtCore.Slot(int)
+    def createActionSequenceAtIndex(self, index: int) -> None:
+        """Creates a new, empty sequence at the given index.
+
+        Args:
+            index: position of the new sequence among this input's sequences
+        """
+        self.beginInsertRows(QtCore.QModelIndex(), index, index)
+        self._input_item.create_action_sequence_at_index(index)
         self.endInsertRows()
         self.sequencesChanged.emit()
         notify_input_item_changed(self._input_item)
@@ -599,15 +604,16 @@ class InputItemModel(QtCore.QAbstractListModel):
             is not None
         )
 
-    @QtCore.Slot(str, str)
-    def newActionSequenceFromExistingAction(
-        self, action_id: str, insertion_mode: str
+    @QtCore.Slot(str, str, int)
+    def createActionSequenceFromExistingActionAtIndex(
+        self, action_id: str, insertion_mode: str, index: int
     ) -> None:
-        """Adds a new sequence holding an existing action or a copy of it.
+        """Creates a new sequence holding an existing action or a copy of it.
 
         Args:
             action_id: id of the library action to insert
             insertion_mode: "link" to insert the action itself, "copy" to insert a copy
+            index: position of the new sequence among this input's sequences
         """
         action_insertion_mode = ActionInsertionMode[insertion_mode.capitalize()]
         action = self._get_action_by_id_if_insertable(action_id, action_insertion_mode)
@@ -617,9 +623,12 @@ class InputItemModel(QtCore.QAbstractListModel):
             )
             return
 
-        row_count = self.rowCount()
-        self.beginInsertRows(QtCore.QModelIndex(), row_count, row_count)
-        root_action = self._input_item.add_action_sequence()
+        self.beginInsertRows(QtCore.QModelIndex(), index, index)
+        root_action = self._input_item.create_action_sequence_at_index(index)
+        if action.tag == "root" and (
+            description := cast("RootData", action).description
+        ):
+            root_action.action_label = description
         self._input_item.library.insert_action_into_container(
             action,
             action_insertion_mode,

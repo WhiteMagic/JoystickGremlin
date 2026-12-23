@@ -403,7 +403,7 @@ class Library:
         container_owner: AbstractActionData,
         selector: str,
         position: int,
-    ) -> None:
+    ) -> list[AbstractActionData]:
         """Inserts an existing action into a container by linking or copying.
 
         If the action corresponds to a Root action it will insert its contained actions
@@ -415,6 +415,9 @@ class Library:
             container_owner: the action owning the receiving container
             selector: name of the receiving container
             position: index at which to insert actions into the given container
+
+        Returns:
+            The actions placed into the container, copies in copy mode.
         """
         if insertion_mode == ActionInsertionMode.Copy:
             action_copy = self.clone_subtree(action)
@@ -429,6 +432,7 @@ class Library:
             container_owner.insert_action(
                 entry, selector, DataInsertionMode.Prepend, position + offset
             )
+        return inserted_actions
 
     def _actions_to_insert_for(
         self, action: AbstractActionData
@@ -1054,13 +1058,20 @@ class InputItem:
             f"{self.device_id}: {InputType.to_string(self.input_type)} {self.input_id}"
         )
 
-    def add_action_sequence(self) -> RootData:
-        """Adds a new action sequence to this input item and returns its root action."""
+    def create_action_sequence_at_index(self, index: int) -> RootData:
+        """Creates a new action sequence at the given index of this input item.
+
+        Args:
+            index: position of the new sequence among this input item's sequences
+
+        Returns:
+            Root action of the new sequence
+        """
         root_action = cast(
             "RootData",
             plugin_manager.PluginManager().create_instance("Root", self.input_type),
         )
-        self.action_sequences.append(root_action)
+        self.action_sequences.insert(index, root_action)
         return root_action
 
     def remove_action_sequence(self, root_action: RootData) -> None:

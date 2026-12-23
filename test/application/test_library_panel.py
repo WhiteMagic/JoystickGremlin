@@ -20,10 +20,12 @@ from test.application.ui_interaction import (
     add_logical_input_with_action,
     drag_library_entry,
     drag_library_entry_to_empty_input,
+    drag_library_entry_to_new_sequence_divider,
     expand_library_row,
     find_action,
     find_action_list,
     find_library_row,
+    find_new_sequence_divider,
     library_panel,
     release_library_entry,
     save_and_reload,
@@ -325,3 +327,29 @@ def test_dropping_on_empty_input_creates_sequence(
     ((copied,),) = _get_sequences(label)
     assert copied.action_label == "Fire"
     assert copied.id != fire.id
+
+
+def test_dropping_on_divider_creates_sequence_below_it(
+    ui: UiDriver, load_profile: Callable[[str], None]
+) -> None:
+    load_profile("library_filter.xml")
+    select_logical_input(ui, "Pinky")
+    ui.click(find_new_sequence_divider(ui, 0))
+    ui.wait_for_value(lambda: len(_get_sequences("Pinky")), 2)
+
+    with library_panel(ui) as panel:
+        expand_library_row(ui, panel, "Weapons")
+        drag_library_entry_to_new_sequence_divider(
+            ui,
+            find_library_row(ui, panel, "Fire"),
+            sequence_index=0,
+            insertion_mode="copy",
+        )
+        release_library_entry(ui)
+
+    ((fire,),) = _get_sequences("Trigger")
+    ((lights,), (copied,), last) = _get_sequences("Pinky")
+    assert lights.action_label == "Lights"
+    assert copied.action_label == "Fire"
+    assert copied.id != fire.id
+    assert last == []
