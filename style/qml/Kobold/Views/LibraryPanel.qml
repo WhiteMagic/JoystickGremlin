@@ -415,10 +415,12 @@ Item {
             //             font.pixelSize: Metrics.textDetail
             //         }
 
-                    // Blank on leaves, so labels line up with their siblings.
-                    Label {
-                        text: _row.hasChildren ? (_row.expanded ? "▾" : "▸") : " "
-                        color: Theme.fgMuted
+                    // Transparent on leaves, so labels line up with their siblings.
+                    AppIcon {
+                        name: "chevron-down"
+                        role: "fgMuted"
+                        rotation: _row.expanded ? 0 : -90
+                        opacity: _row.hasChildren ? 1 : 0
                     }
 
                     ActionIcon {
