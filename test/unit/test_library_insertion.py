@@ -144,14 +144,25 @@ def test_insert_action_links_or_copies_into_container(
 
 
 @pytest.mark.parametrize(
+    ("source_label", "child_label", "description"),
+    [("Fire", "Fire", ""), ("Gear up", "Gear", "Gear up")],
+    ids=["action", "sequence"],
+)
+@pytest.mark.parametrize(
     ("insertion_mode", "keeps_id"),
     [("link", True), ("copy", False)],
     ids=["link", "copy"],
 )
 def test_new_sequence_from_existing_action_works(
-    profile: Profile, insertion_mode: str, keeps_id: bool
+    profile: Profile,
+    source_label: str,
+    child_label: str,
+    description: str,
+    insertion_mode: str,
+    keeps_id: bool,
 ) -> None:
-    gear = _get_action_by_label(profile, "Gear")
+    source = _get_action_by_label(profile, source_label)
+    original_child = _get_action_by_label(profile, child_label)
     input_item = cast(
         "InputItem",
         # Button 4 has no sequences in library_filter.xml.
@@ -164,14 +175,71 @@ def test_new_sequence_from_existing_action_works(
         ),
     )
 
-    InputItemModel(input_item).newActionSequenceFromExistingAction(
-        action_id=str(gear.id), insertion_mode=insertion_mode
+    InputItemModel(input_item).createActionSequenceFromExistingActionAtIndex(
+        action_id=str(source.id), insertion_mode=insertion_mode, index=0
     )
 
     (root_action,) = input_item.action_sequences
     (child,) = root_action.get_actions("children")[0]
-    assert child.action_label == "Gear"
-    assert (child.id == gear.id) is keeps_id
+    assert root_action.description == description
+    assert child.action_label == child_label
+    assert (child.id == original_child.id) is keeps_id
+
+
+@pytest.mark.parametrize(
+    (
+        "source_label",
+        "target_label",
+        "insertion_mode",
+        "default_labelled",
+        "inserted_labels",
+    ),
+    [
+        ("Gear up", "Shield control", "copy", ["Gear"], ["Gear up"]),
+        ("Gear up", "Shield control", "copy", [], ["Gear"]),
+        ("Gear up", "Shield control", "link", ["Gear"], ["Description"]),
+        ("Fire", "Shield control", "copy", ["Fire"], ["Description"]),
+        ("Gear up", "Shield control", "copy", ["Gear up", "Gear"], ["Description"]),
+        (
+            "Throttle",
+            "Root",
+            "copy",
+            ["Throttle curve"],
+            ["Response Curve", "Throttle detent"],
+        ),
+    ],
+    ids=[
+        "copy-default-label",
+        "copy-custom-label",
+        "link",
+        "non-root",
+        "no-description",
+        "multiple-children",
+    ],
+)
+def test_copied_sequence_labels_its_single_default_labelled_action(
+    profile: Profile,
+    source_label: str,
+    target_label: str,
+    insertion_mode: str,
+    default_labelled: list[str],
+    inserted_labels: list[str],
+) -> None:
+    source = _get_action_by_label(profile, source_label)
+    target = _get_action_model_by_label(profile, target_label)
+    for label in default_labelled:
+        action = _get_action_by_label(profile, label)
+        action.action_label = type(action).name
+
+    target.insertAction(
+        action_id=str(source.id),
+        container="children",
+        position=0,
+        insertion_mode=insertion_mode,
+    )
+
+    inserted = target.action_data.get_actions("children")[0][: len(inserted_labels)]
+    assert [action.action_label for action in inserted] == inserted_labels
 
 
 def test_occurence_count_increases_when_sharing_action(

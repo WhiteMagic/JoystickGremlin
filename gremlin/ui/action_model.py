@@ -32,6 +32,7 @@ from gremlin.ui.input_item_notifier import notify_input_item_changed
 from gremlin.util import resource_path
 
 if TYPE_CHECKING:
+    from action_plugins.root import RootData
     from gremlin.base_classes import AbstractActionData
     from gremlin.ui.profile import ActionSequenceModel
 
@@ -363,13 +364,25 @@ class ActionModel(QtCore.QObject):
             )
             return
 
-        self.library.insert_action_into_container(
+        inserted_actions = self.library.insert_action_into_container(
             action,
             action_insertion_mode,
             self._data,
             container,
             position,
         )
+        # When copying a complete action sequence copy the description of the
+        # sequence's root action to the first action of the copied sequence. This means
+        # for a sequence the root action has the same description and otherwise if it's
+        # a simple single chain sequence the top action carries the description.
+        if (
+            action_insertion_mode == ActionInsertionMode.Copy
+            and action.tag == "root"
+            and (description := cast("RootData", action).description)
+            and len(inserted_actions) == 1
+            and inserted_actions[0].action_label == type(inserted_actions[0]).name
+        ):
+            inserted_actions[0].action_label = description
         self._sequence_model.sync_data()
         notify_input_item_changed(self._sequence_model.input_item)
 

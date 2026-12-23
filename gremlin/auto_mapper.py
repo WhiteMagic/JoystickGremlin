@@ -273,7 +273,9 @@ class AutoMapper:
         vjoy_action.vjoy_device_id = vjoy_input.vjoy_id
         vjoy_action.vjoy_input_id = vjoy_input.input_id
         vjoy_action.vjoy_input_type = vjoy_input.input_type
-        root_action = physical_input.add_action_sequence()
+        root_action = physical_input.create_action_sequence_at_index(
+            len(physical_input.action_sequences)
+        )
         root_action.insert_action(vjoy_action, "children")
         self._created_mappings.append(vjoy_action)
 
