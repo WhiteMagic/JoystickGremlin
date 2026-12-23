@@ -40,6 +40,7 @@ from gremlin.types import (
     ScanCode,
 )
 from gremlin.ui import backend
+from gremlin.ui.input_item_notifier import notify_input_item_changed
 
 QML_IMPORT_NAME = "Gremlin.Device"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -948,6 +949,7 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
         item = self._all_keyboard_inputs()[index]
         self._profile.inputs[dill.UUID_Keyboard].remove(item)
         self.endResetModel()
+        notify_input_item_changed(item)
 
     @QtCore.Slot(list)
     def addKey(self, data: list[Event]) -> None:

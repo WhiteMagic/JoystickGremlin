@@ -107,8 +107,8 @@ def _build_container_node(
 
 
 def _build_root_nodes(profile: Profile) -> list[LibraryNode]:
-    """Returns a node per non-empty sequence followed by node holding all
-    unassigned actions."""
+    """Returns a node per non-empty sequence assigned to an input, followed by the node
+    holding all unassigned entries."""
     nodes: list[LibraryNode] = [
         _build_node_from_action(root_action, None, root_action.input_type, input_item)
         for input_items in profile.inputs.values()
@@ -116,40 +116,56 @@ def _build_root_nodes(profile: Profile) -> list[LibraryNode]:
         for root_action in input_item.action_sequences
         if root_action.children
     ]
-    orphaned_actions = HeaderNode("Not Assigned", NOT_ASSIGNED_IDENTITY)
-    orphaned_actions.children = [
-        _build_node_from_action(action, orphaned_actions, None)
+    not_assigned = HeaderNode("Not Assigned", NOT_ASSIGNED_IDENTITY)
+    not_assigned.children = [
+        _build_node_from_action(
+            action,
+            not_assigned,
+            action.input_type if isinstance(action, RootData) else None,
+        )
         for action in _top_level_not_assigned_actions(profile)
     ]
-    nodes.append(orphaned_actions)
+    nodes.append(not_assigned)
     return nodes
 
 
 def _top_level_not_assigned_actions(profile: Profile) -> list[AbstractActionData]:
-    """Returns the actions no sequence uses and no other action holds.
+    """Returns the sequences without an input and the actions nothing holds.
 
     Args:
         profile: profile whose library is searched
 
     Returns:
-        Not assigned actions sorted by their label.
+        Non-empty sequences sorted by description, the ones without a description last,
+        followed by the actions sorted by label.
     """
     assigned_ids = {
         action.id for action in profile.assigned_actions_by_type(AbstractActionData)
     }
-    # Unbound Root actions are ignored as they are not meant to be reused.
     orphaned_actions = profile.library.actions_by_predicate(
-        lambda action: (
-            action.id not in assigned_ids and not isinstance(action, RootData)
-        )
+        lambda action: action.id not in assigned_ids
     )
     orphaned_child_ids = {
         child.id for action in orphaned_actions for child in action.get_actions()[0]
     }
     return sorted(
-        (action for action in orphaned_actions if action.id not in orphaned_child_ids),
-        key=lambda action: natural_key(action.action_label),
+        (
+            action
+            for action in orphaned_actions
+            if action.id not in orphaned_child_ids
+            and not (isinstance(action, RootData) and not action.children)
+        ),
+        key=_not_assigned_sort_key,
     )
+
+
+def _not_assigned_sort_key(action: AbstractActionData) -> tuple:
+    """Returns the display order key of a top-level Not Assigned action."""
+    if not isinstance(action, RootData):
+        return (2, natural_key(action.action_label))
+    if action.description:
+        return (0, natural_key(action.description))
+    return (1, natural_key(""))
 
 
 def _get_compatible_input_types_of_actions(input_item: InputItem) -> set[InputType]:
@@ -275,25 +291,34 @@ class ActionNode(LibraryNode):
     """One occurrence of an action, an action linked in several places has one each."""
 
     action: AbstractActionData
-    # Only set on root nodes.
+    # Only set on sequences assigned to an input.
     input_item: InputItem | None = None
 
     @property
     def label(self) -> str:
         if isinstance(self.action, RootData):
-            return self.action.description or self.input_path
+            return self.action.description or self.input_path or "Action Sequence"
         chip_label = self.action.chip_label
         if chip_label is not None:
             return f"{self.action.action_label} · {chip_label}"
         return self.action.action_label
 
     @property
+    def is_label_placeholder(self) -> bool:
+        """Returns whether the label stands in for a missing description and input."""
+        return (
+            isinstance(self.action, RootData)
+            and not self.action.description
+            and self.input_item is None
+        )
+
+    @property
     def input_path(self) -> str:
         """Returns "<device> - <input> - <mode>" of a root node's input item.
 
         Locates the sequence among the inputs, not the node within the action tree.
-        Empty for non-root nodes. Computed on access, a renamed mode only refreshes
-        the role values.
+        Empty for nodes without an input item. Computed on access, a renamed mode only
+        refreshes the role values.
         """
         if self.input_item is None:
             return ""
@@ -435,8 +460,8 @@ def _get_input_items_using_action(
 
 
 def _can_delete_action(node: ActionNode) -> bool:
-    # Sequences are unbound in the input editor, not here.
-    return not isinstance(node.action, RootData)
+    # Sequences assigned to an input are deleted in the input editor, not here.
+    return not isinstance(node.action, RootData) or _is_node_orphaned(node)
 
 
 def _can_remove_action(node: ActionNode) -> bool:
@@ -448,6 +473,8 @@ def _can_remove_action(node: ActionNode) -> bool:
 class LibraryFilterModel(QtCore.QSortFilterProxyModel):
     """Shows the rows matching the filter text, their ancestors and their subtrees."""
 
+    sequencesWithDescriptionCountChanged = QtCore.Signal()
+
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
@@ -456,6 +483,11 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
         self._library_model: LibraryModel | None = None
         # Keeps ancestors of accepted rows visible, incompatible ones included.
         self.setRecursiveFilteringEnabled(True)
+
+        self.rowsInserted.connect(self.sequencesWithDescriptionCountChanged)
+        self.rowsRemoved.connect(self.sequencesWithDescriptionCountChanged)
+        self.dataChanged.connect(self.sequencesWithDescriptionCountChanged)
+        self.modelReset.connect(self.sequencesWithDescriptionCountChanged)
 
     def set_library_model(self, library_model: LibraryModel) -> None:
         """Sets the model whose rows are filtered and sorted."""
@@ -475,6 +507,16 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
     def refilter(self) -> None:
         self.beginFilterChange()
         self.endFilterChange(QtCore.QSortFilterProxyModel.Direction.Rows)
+
+    def _get_sequences_with_description_count(self) -> int:
+        nodes = [
+            self.mapToSource(self.index(row, 0)).internalPointer()
+            for row in range(self.rowCount())
+        ]
+        return sum(
+            isinstance(node, ActionNode) and node.input_path not in ("", node.label)
+            for node in nodes
+        )
 
     def filterAcceptsRow(self, source_row: int, source_parent: ta.ModelIndex) -> bool:
         # Calling sourceModel() here gets the library model deleted.
@@ -509,6 +551,13 @@ class LibraryFilterModel(QtCore.QSortFilterProxyModel):
             source_left.internalPointer()
         ) < _root_action_sort_key(source_right.internalPointer())
 
+    # Number of shown sequences with both a description and an input path.
+    sequencesWithDescriptionCount = QtCore.Property(
+        int,
+        fget=_get_sequences_with_description_count,
+        notify=sequencesWithDescriptionCountChanged,
+    )
+
 
 @ta.QmlElement
 class LibraryModel(QtCore.QAbstractItemModel):
@@ -533,6 +582,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         QtCore.Qt.ItemDataRole.UserRole + 10: QtCore.QByteArray(b"occurrenceCount"),
         QtCore.Qt.ItemDataRole.UserRole + 11: QtCore.QByteArray(b"pathDescriptor"),
         QtCore.Qt.ItemDataRole.UserRole + 12: QtCore.QByteArray(b"actionId"),
+        QtCore.Qt.ItemDataRole.UserRole + 13: QtCore.QByteArray(b"isLabelPlaceholder"),
     }
 
     filterTextChanged = QtCore.Signal()
@@ -797,6 +847,8 @@ class LibraryModel(QtCore.QAbstractItemModel):
                 return node.path_descriptor
             case "actionId":
                 return str(node.action.id) if isinstance(node, ActionNode) else ""
+            case "isLabelPlaceholder":
+                return isinstance(node, ActionNode) and node.is_label_placeholder
             case _:
                 return None
 
