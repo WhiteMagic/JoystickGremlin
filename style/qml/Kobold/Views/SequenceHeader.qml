@@ -85,7 +85,7 @@ Item {
             text: root.sequence && root.sequence.rootAction ?
                 root.sequence.rootAction.actionLabel : ""
 
-            onEditingFinished: {
+            onTextEdited: () => {
                 root.sequence.rootAction.actionLabel = text
             }
         }

@@ -109,7 +109,7 @@ Item {
                 font.pixelSize: Metrics.textBody
                 selectByMouse: true
 
-                onEditingFinished: { root.nameEdited(text) }
+                onTextEdited: () => { root.nameEdited(text) }
             }
         }
 
