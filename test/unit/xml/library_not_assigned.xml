@@ -225,6 +225,53 @@
                 <value>disallowed</value>
             </property>
         </action>
+        <action id="5a1d0000-0000-4000-8000-000000000016" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Stray</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000015" type="root">
+            <actions>
+                <action-id>5a1d0000-0000-4000-8000-000000000016</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1d0000-0000-4000-8000-000000000017" type="root">
+            <actions>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Empty</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
         <action id="5a1d0000-0000-4000-8000-000000000013" type="root">
             <actions>
                 <action-id>5a1d0000-0000-4000-8000-000000000008</action-id>

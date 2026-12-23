@@ -437,6 +437,23 @@ def test_library_rows_ordered_correctly(
     ]
 
 
+def test_library_not_assigned_lists_sequences_and_actions(
+    load_library: LoadLibrary,
+) -> None:
+    _, _, view = load_library("library_not_assigned.xml")
+    (not_assigned,) = _get_rows_at_path_end(view, "Not Assigned")
+
+    assert _get_tree_representation(view, not_assigned, depth=2) == [
+        "Unbound",
+        "  Alpha spare",
+        "Action Sequence",
+        "  Stray",
+        "Spare chain",
+        "  0",
+        "  1",
+    ]
+
+
 def test_library_only_sequences_have_input_path(load_library: LoadLibrary) -> None:
     _, _, view = load_library("library_filter.xml")
     (shield_control,) = _get_rows_at_path_end(view, "Shield control")
@@ -458,19 +475,19 @@ def test_library_only_sequences_have_input_path(load_library: LoadLibrary) -> No
             ["Weapons", "Combo", "1", "Missile"],
             0,
             ["Laser"],
-            ["Alpha spare", "Missile", "Spare chain"],
+            ["Unbound", "Action Sequence", "Missile", "Spare chain"],
         ),
         (
             ["Weapons", "Fire"],
             0,
             ["Combo", "Gear", "Gear", "Fire"],
-            ["Alpha spare", "Spare chain"],
+            ["Unbound", "Action Sequence", "Spare chain"],
         ),
         (
             ["Weapons", "Fire"],
             1,
             ["Combo", "Fire", "Gear", "Gear"],
-            ["Alpha spare", "Spare chain"],
+            ["Unbound", "Action Sequence", "Spare chain"],
         ),
     ],
     ids=["last-holder-moves-to-not-assigned", "first-duplicate", "second-duplicate"],
@@ -505,8 +522,14 @@ def test_library_remove_action_detaches_correct_rows(
             {"Spare chain", "Nested", "Lights"},
             set(),
         ),
+        (["Not Assigned", "Unbound"], 0, {"Unbound", "Alpha spare"}, set()),
     ],
-    ids=["shared-child-kept", "adjacent-duplicate", "not-assigned-subtree"],
+    ids=[
+        "shared-child-kept",
+        "adjacent-duplicate",
+        "not-assigned-subtree",
+        "sequence-without-input",
+    ],
 )
 def test_library_delete_action_removes_correct_rows(
     load_library: LoadLibrary,
@@ -600,6 +623,7 @@ def test_library_remove_and_delete_reject_invalid_actions(
         ("Shared", True, True),
         ("Spare chain", False, True),
         ("Nested", False, True),
+        ("Unbound", False, True),
         ("Not Assigned", False, False),
         ("0", False, False),
     ],
@@ -608,6 +632,7 @@ def test_library_remove_and_delete_reject_invalid_actions(
         "bound-action",
         "not-assigned",
         "nested-not-assigned",
+        "sequence-without-input",
         "header",
         "container",
     ],
@@ -635,7 +660,7 @@ def test_library_remove_and_delete_shown_on_valid_rows_only(
         (["Weapons"], 8),
         (["Weapons", "Combo"], 3),
         (["Weapons", "Combo", "1", "Laser"], 0),
-        (["Not Assigned"], 4),
+        (["Not Assigned"], 7),
     ],
     ids=["sequence", "container-holder", "leaf", "not-assigned"],
 )
@@ -657,14 +682,14 @@ def test_library_descendant_count_works(
         (["Weapons", "Combo", "1", "Laser"], 1),
         # Held by Cockpit once and by Weapons twice.
         (["Cockpit", "Gear"], 3),
-        # Only the unbound Root holds it.
-        (["Not Assigned", "Alpha spare"], 0),
+        # Only a sequence without an input holds it.
+        (["Not Assigned", "Alpha spare"], 1),
     ],
     ids=[
         "sequence-and-chain",
         "single-holder",
         "duplicates-in-one-holder",
-        "unbound-root-not-counted",
+        "sequence-without-input",
     ],
 )
 def test_library_occurrence_count_works(

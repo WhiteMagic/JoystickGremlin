@@ -21,6 +21,8 @@ Item {
     property InputItemModel inputItemModel
 
     readonly property int _panelWidth: Metrics.dp(400)
+    // Height of rows showing the input path below the label.
+    readonly property int _twoLineRowHeight: Metrics.dp(40)
     // // Deeper rows keep this indent and show their depth instead.
     // readonly property int _maxIndentDepth: 4
     readonly property real _wheelStep: Metrics.inputRowPitch * 3
@@ -223,7 +225,26 @@ Item {
             model: _root._libraryModel.filteredLibraryView
             columnWidthProvider: () => _treeView.width - _scrollBar.width
 
+            // Compute the correct content height taking into account the number of
+            // rows each entry takes.
+            function _updateContentHeight() {
+                contentHeight = rows * Metrics.rowAction
+                    + _root._libraryModel.filteredLibraryView.sequencesWithDescriptionCount
+                        * (_root._twoLineRowHeight - Metrics.rowAction)
+                forceLayout()
+            }
+
             onWidthChanged: () => { forceLayout() }
+            // Changing the content height while the view lays out rows duplicates them.
+            onRowsChanged: () => { Qt.callLater(_updateContentHeight) }
+
+            Connections {
+                target: _root._libraryModel.filteredLibraryView
+
+                function onSequencesWithDescriptionCountChanged() {
+                    Qt.callLater(_treeView._updateContentHeight)
+                }
+            }
 
             ScrollBar.vertical: ScrollBar {
                 id: _scrollBar
@@ -237,11 +258,14 @@ Item {
             WheelHandler {
                 onWheel: (event) => {
                     const delta = -(event.angleDelta.y / 120) * _root._wheelStep
+                    // The view estimates the height of unloaded rows, which moves the
+                    // origin as rows differ in height.
+                    const top = _treeView.originY
                     _treeView.contentY = Math.max(
-                        0,
+                        top,
                         Math.min(
                             _treeView.contentY + delta,
-                            Math.max(0, _treeView.contentHeight - _treeView.height)
+                            top + _treeView.contentHeight - _treeView.height
                         )
                     )
                     event.accepted = true
@@ -270,6 +294,7 @@ Item {
                 required property int occurrenceCount
                 required property string pathDescriptor
                 required property string actionId
+                required property bool isLabelPlaceholder
 
                 // Undescribed sequences already show the input path as their label.
                 readonly property bool _showsInputPath: inputPath !== "" && inputPath !== label
@@ -283,7 +308,17 @@ Item {
                 // Container and header rows hold no action.
                 readonly property bool _canDrag: actionId !== "" && typeMatchesCurrentInput
 
-                implicitHeight: Metrics.rowAction
+                implicitHeight: _showsInputPath
+                    ? _root._twoLineRowHeight : Metrics.rowAction
+
+                // The view doesn't resize loaded rows by itself.
+                onImplicitHeightChanged: () => {
+                    Qt.callLater(() => {
+                        if (_row && _row.height !== _row.implicitHeight) {
+                            _row.treeView.forceLayout()
+                        }
+                    })
+                }
 
                 // The view stores the expansion state of each row based on the path
                 // descriptor.
@@ -388,35 +423,20 @@ Item {
                     color: Theme.line
                 }
 
-            //     // Indent guides, aligned with the icons of the row's ancestors.
-            //     Repeater {
-            //         model: _row._indentDepth
-
-            //         delegate: Rectangle {
-            //             required property int index
-
-            //             x: Metrics.gapS + index * Metrics.indent + Metrics.icon / 2
-            //             width: Metrics.hairline
-            //             height: _row.height
-            //             color: Theme.line
-            //         }
-            //     }
-
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: Metrics.gapS + _row.depth * Metrics.gapL
                     anchors.rightMargin: Metrics.gapS
                     spacing: Metrics.gapS
 
-            //         Label {
-            //             visible: _row._isAction && _row.slotPrefix !== ""
-            //             text: _row.slotPrefix + " ›"
-            //             color: Theme.fgMuted
-            //             font.pixelSize: Metrics.textDetail
-            //         }
-
                     // Transparent on leaves, so labels line up with their siblings.
                     AppIcon {
+                        // Center the icon on the top row.
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: Math.round(
+                            _text.y + (_label.height - height) / 2
+                        )
+
                         name: "chevron-down"
                         role: "fgMuted"
                         rotation: _row.expanded ? 0 : -90
@@ -428,31 +448,40 @@ Item {
                         color: _row.typeMatchesCurrentInput ? Theme.fg : Theme.fgDisabled
                     }
 
-                    Label {
-                        // The input path elides first, keeping the description readable.
-                        Layout.fillWidth: !_row._showsInputPath
-                        Layout.minimumWidth: _row._showsInputPath
-                            ? Math.min(implicitWidth, _row.width / 2) : 0
+                    ColumnLayout {
+                        id: _text
 
-                        text: _row._displayLabel
-                        elide: Text.ElideRight
-                        color: !_row.typeMatchesCurrentInput ? Theme.fgDisabled
-                            : _row.isContainer ? Theme.fgMuted
-                            : Theme.fg
-                        font.pixelSize: _row.isHeader ? Metrics.textDetail : Metrics.textBody
-                        font.weight: _row.isHeader ? FontType.semiBold : FontType.regular
-                        font.capitalization: _row.isHeader
-                            ? Font.AllUppercase : Font.MixedCase
-                    }
-
-                    Label {
                         Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        spacing: 0
 
-                        visible: _row._showsInputPath
-                        text: _row.inputPath
-                        elide: Text.ElideRight
-                        color: Theme.fgMuted
-                        font.pixelSize: Metrics.textDetail
+                        Label {
+                            id: _label
+
+                            Layout.fillWidth: true
+
+                            text: _row._displayLabel
+                            elide: Text.ElideRight
+                            color: !_row.typeMatchesCurrentInput ? Theme.fgDisabled
+                                : _row.isContainer || _row.isLabelPlaceholder ? Theme.fgMuted
+                                : Theme.fg
+                            font.pixelSize: _row.isHeader
+                                ? Metrics.textDetail : Metrics.textBody
+                            font.weight: _row.isHeader ? FontType.semiBold : FontType.regular
+                            font.capitalization: _row.isHeader
+                                ? Font.AllUppercase : Font.MixedCase
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+
+                            visible: _row._showsInputPath
+                            text: _row.inputPath
+                            elide: Text.ElideRight
+                            color: _row.typeMatchesCurrentInput
+                                ? Theme.fgMuted : Theme.fgDisabled
+                            font.pixelSize: Metrics.textDetail
+                        }
                     }
 
             //         // Depth of rows deeper than the indentation shows.
