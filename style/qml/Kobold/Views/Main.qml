@@ -36,7 +36,11 @@ ApplicationWindow {
         width = _geom.width
         height = _geom.height
         _restoringGeometry = false
-        visible = true
+        if (startMinimized) {
+            showMinimized()
+        } else {
+            visible = true
+        }
         if (backend.showReleaseNotesOnStartup) {
             Helpers.createComponent("DialogReleaseNotes.qml", _root)
         }
@@ -62,6 +66,9 @@ ApplicationWindow {
     // Customize dimensions combined menu and toolbar.
     readonly property int _headerControlSize: Metrics.dp(28)
     readonly property int _headerIconSize: Metrics.dp(18)
+
+    // Set when the UI is loaded, opens the window minimized.
+    property bool startMinimized: false
 
     property var _geom: null
 
