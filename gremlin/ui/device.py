@@ -86,10 +86,11 @@ def device_and_input_names(
         device_guid: device the input belongs to
         input_type: type of the input
         input_id: id of the input
+
+    Returns:
+        Tuple containing the device name and input name.
     """
-    input_name = common.input_to_ui_string(input_type, input_id)
     if device_guid == dill.UUID_LogicalDevice:
-        device_name = "Logical Device"
         identifier = LogicalDevice.Input.Identifier(input_type, input_id)
         # A profile can still reference a deleted logical input, which is named
         # like a new input's default label.
@@ -97,12 +98,16 @@ def device_and_input_names(
             input_name = LogicalDevice()[identifier].label
         else:
             input_name = f"{InputType.to_string(input_type).capitalize()} {input_id}"
-    elif device_guid == dill.UUID_Keyboard:
+        return "Logical Device", input_name
+
+    input_name = common.input_to_ui_string(input_type, input_id)
+    if device_guid == dill.UUID_Keyboard:
         device_name = "Keyboard"
     else:
         try:
-            device_name = device_initialization.device_for_uuid(device_guid).name
-            mapping = DeviceDatabase().get_mapping_by_uuid(device_guid)
+            device = device_initialization.device_for_uuid(device_guid)
+            device_name = device.name
+            mapping = DeviceDatabase().get_mapping(device)
             if mapping is not None:
                 input_name = mapping.input_name((input_type, input_id))
         except KeyError:

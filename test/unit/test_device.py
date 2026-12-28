@@ -34,6 +34,13 @@ def device_names_profile(xml_dir: pathlib.Path) -> Iterator[None]:
     shared_state.current_profile = previous
 
 
+@pytest.fixture
+def reset_logical() -> Iterator[None]:
+    LogicalDevice().reset()
+    yield
+    LogicalDevice().reset()
+
+
 @pytest.mark.parametrize(
     ("device_uuid", "expected"),
     [
@@ -48,3 +55,17 @@ def test_device_name(device_uuid: uuid.UUID, expected: str) -> None:
         device_guid=device_uuid, input_type=InputType.JoystickButton, input_id=2
     )
     assert device_name == expected
+
+
+@pytest.mark.usefixtures("reset_logical")
+def test_logical_axis_above_eight_is_named_by_label() -> None:
+    LogicalDevice().create(InputType.JoystickAxis, input_id=9, label="Ninth")
+
+    names = device_and_input_names(
+        device_guid=LogicalDevice.device_guid,
+        input_type=InputType.JoystickAxis,
+        input_id=9,
+    )
+
+    assert names == ("Logical Device", "Ninth")
+
