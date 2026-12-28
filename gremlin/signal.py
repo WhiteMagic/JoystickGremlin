@@ -26,8 +26,6 @@ class Signal(QtCore.QObject):
     # gremlin.ui.input_item_notifier.
     inputItemChanged = QtCore.Signal(object)
 
-    actionTextChanged = QtCore.Signal()
-
     setInputIndex = QtCore.Signal(int)
 
     modesChanged = QtCore.Signal()
