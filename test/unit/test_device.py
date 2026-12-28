@@ -13,9 +13,10 @@ from collections.abc import Iterator
 import pytest
 
 from gremlin import shared_state
+from gremlin.logical_device import LogicalDevice
 from gremlin.profile import Profile
 from gremlin.types import InputType
-from gremlin.ui.device import device_and_input_names
+from gremlin.ui.device import Device, device_and_input_names
 from test.unit.conftest import get_fake_device_guid
 
 # Stored as "Stale Name" in device_names.xml, connected as "pJoy Pro".
@@ -69,3 +70,12 @@ def test_logical_axis_above_eight_is_named_by_label() -> None:
 
     assert names == ("Logical Device", "Ninth")
 
+
+def test_no_selected_row_gives_invalid_identifier() -> None:
+    model = Device()
+    model._set_guid(str(_CONNECTED_UUID))
+
+    identifier = model.inputIdentifier(-1)
+
+    assert not identifier.isValid
+    assert identifier.device_guid == _CONNECTED_UUID
