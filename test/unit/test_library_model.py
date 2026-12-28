@@ -31,15 +31,26 @@ from gremlin.types import (
     DataInsertionMode,
     InputType,
 )
-from gremlin.ui.input_item_notifier import InputItemNotifier
+from gremlin.ui.action_model import ActionModel
+from gremlin.ui.input_item_notifier import (
+    DEBOUNCE_INTERVAL_MS,
+    InputItemNotifier,
+    notify_input_items_using_action,
+)
 from gremlin.ui.library import (
     LibraryFilterModel,
     LibraryModel,
 )
-from gremlin.ui.profile import InputItemModel
+from gremlin.ui.profile import (
+    ActionSequenceModel,
+    InputItemModel,
+)
 from test.unit.conftest import get_fake_device_guid
 
 _MODEL_ROLES = {name.data().decode(): role for role, name in LibraryModel.roles.items()}
+
+# Pause between simulated keystrokes, shorter than DEBOUNCE_INTERVAL_MS.
+_TYPING_PAUSE_MS = 15
 
 # Rows of library_filter.xml while no input item is selected and no filter is set.
 _FILTER_PROFILE_ROWS = [
@@ -170,8 +181,9 @@ def _retarget_afterburner(profile: Profile) -> None:
 
 
 def _clear_shield_control_description(profile: Profile) -> None:
-    _get_action_with_label(profile, "Shield control").action_label = ""
-    signal.actionTextChanged.emit()
+    action = _get_action_with_label(profile, "Shield control")
+    action.action_label = ""
+    notify_input_items_using_action(action, debounce=True)
 
 
 def _rename_alpha_mode(profile: Profile) -> None:
@@ -353,18 +365,49 @@ def test_library_empty_filter_shows_all_rows(
     assert _get_tree_representation(view) == _FILTER_PROFILE_ROWS
 
 
-def test_library_action_rename_reapplies_filter(load_library: LoadLibrary) -> None:
+def test_library_action_rename_reapplies_filter(
+    load_library: LoadLibrary, qtbot: pytestqt.qtbot.QtBot
+) -> None:
     profile, model, view = load_library("library_filter.xml")
     model.filterText = "flares"
 
-    _get_action_with_label(profile, "Lights").action_label = "Flares"
-    signal.actionTextChanged.emit()
+    action = _get_action_with_label(profile, "Lights")
+    action.action_label = "Flares"
+    with qtbot.waitSignal(model.dataChanged):
+        notify_input_items_using_action(action, debounce=True)
 
     assert _get_tree_representation(view) == [
         "Landing",
         "  Flares · Keyboard",
         "Not Assigned",
     ]
+
+
+def test_library_updates_once_after_label_edits_pause(
+    load_library: LoadLibrary, qtbot: pytestqt.qtbot.QtBot
+) -> None:
+    profile, model, _ = load_library("library_filter.xml")
+    input_item_model = InputItemModel(
+        _get_physical_input(profile, InputType.JoystickButton, 1)
+    )
+    (sequence_model,) = cast("list[ActionSequenceModel]", input_item_model.sequences)
+    root_model = cast("ActionModel", sequence_model.rootAction)
+    (chain_model,) = root_model.getActions("children")
+    is_top_level_change = []
+    model.dataChanged.connect(
+        lambda first, _last: is_top_level_change.append(not first.parent().isValid())
+    )
+
+    for label in ("S", "So", "Som", "Some"):
+        chain_model.actionLabel = label
+        qtbot.wait(_TYPING_PAUSE_MS)
+    assert is_top_level_change == []
+
+    qtbot.waitUntil(lambda: is_top_level_change != [])
+    # Wait for a bit to ensure there is only a single event emitted.
+    qtbot.wait(DEBOUNCE_INTERVAL_MS)
+    assert is_top_level_change.count(True) == 1
+    input_item_model.dispose()
 
 
 @pytest.mark.parametrize(

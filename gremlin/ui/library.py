@@ -615,7 +615,6 @@ class LibraryModel(QtCore.QAbstractItemModel):
         signal.reloadCurrentInputItem.connect(self._schedule_structure_update)
         signal.reloadUi.connect(self._schedule_structure_update)
         signal.modesChanged.connect(self._schedule_structure_update)
-        signal.actionTextChanged.connect(self._update_labels)
         signal.modeRenamed.connect(self._update_labels)
 
         self._filter_text = ""
