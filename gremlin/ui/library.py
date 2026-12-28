@@ -645,7 +645,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
     @QtCore.Slot()
     def _update_labels(self) -> None:
         if self._view_open:
-            self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
+            self._refresh_all_rows()
         else:
             self._needs_update = True
 
@@ -687,8 +687,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         # and linking changes the counts on rows of unchanged input items.
         self._occurrence_counts = profile.action_occurrence_counts()
         self._update_accepted_input_types()
-        self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
-        self._filtered_library_view.refilter()
+        self._refresh_all_rows()
 
     def _update_accepted_input_types(self) -> None:
         self._accepted_input_types = (
@@ -791,6 +790,15 @@ class LibraryModel(QtCore.QAbstractItemModel):
             return None
         node = source_index.internalPointer()
         return node if isinstance(node, ActionNode) else None
+
+    def _refresh_all_rows(self) -> None:
+        """Refreshes the data of every row, then sorts and filters the view once."""
+        # Disable dynamic filtering to avoid triggering filtering and sorting each time
+        # an entry changes.
+        self._filtered_library_view.setDynamicSortFilter(False)
+        self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
+        self._filtered_library_view.setDynamicSortFilter(True)
+        self._filtered_library_view.refilter()
 
     def _emit_data_changed(
         self, nodes: Sequence[LibraryNode], parent: ta.ModelIndex
@@ -920,8 +928,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
             self._input_item_model = input_item_model
             self.currentInputItemChanged.emit()
             self._update_accepted_input_types()
-            self._emit_data_changed(self._root_nodes, QtCore.QModelIndex())
-            self._filtered_library_view.refilter()
+            self._refresh_all_rows()
 
     def _get_hide_incompatible(self) -> bool:
         return self._hide_incompatible
