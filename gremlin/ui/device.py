@@ -507,13 +507,18 @@ class Device(QtCore.QAbstractListModel):
         """Returns the InputIdentifier for input with the specified index.
 
         Args:
-            index: the index of the input for which to generate the
-                InpuIdentifier instance
+            index: the index of the input for which to generate the InpuIdentifier
+            instance. Negative values indicate an invalid input.
 
         Returns:
             An InputIdentifier instance referring to the input item with
             the given index.
         """
+        assert self._device is not None
+
+        if index < 0:
+            return InputIdentifier(self._device.device_guid.uuid, parent=self)
+
         input_info = self._convert_index(index)
         return InputIdentifier(
             self._device.device_guid.uuid, input_info[0], input_info[1], parent=self
