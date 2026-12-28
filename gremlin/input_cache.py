@@ -168,20 +168,6 @@ class DeviceDatabase(metaclass=common.SingletonMetaclass):
             and device_data["vendor_id"] == device.vendor_id
         )
 
-    def get_mapping_by_uuid(self, device_uuid: uuid.UUID) -> DeviceMapping | None:
-        """Returns: DeviceMapping object for the given device GUID.
-
-        Args:
-            device_guid: Unique identifier of the device instance.
-
-        Returns:
-            A DeviceMapping instance matching the given device, or None if no
-            mapping is available.
-        """
-        return self.get_mapping(
-            DILL.get_device_information_by_guid(GUID.from_uuid(device_uuid))
-        )
-
     def get_mapping(self, device: DeviceSummary) -> DeviceMapping | None:
         """Returns: DeviceMapping object for the given device.
 

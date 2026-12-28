@@ -73,10 +73,7 @@ def input_to_ui_string(input_type: InputType, input_id: int | ScanCode) -> str:
         String for UI usage of the given data.
     """
     if input_type == InputType.JoystickAxis:
-        try:
-            return AxisNames.to_string(AxisNames(input_id))
-        except error.GremlinError:
-            return f"Axis {input_id:d}"
+        return AxisNames.to_string(AxisNames(input_id))
     elif input_type == InputType.Keyboard:
         assert isinstance(input_id, tuple) and len(input_id) == 2
         return key_from_code(*input_id).name
