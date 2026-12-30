@@ -2,7 +2,6 @@
 
 from typing import (
     TYPE_CHECKING,
-    cast,
 )
 
 from PySide6 import QtCore
@@ -17,7 +16,6 @@ if TYPE_CHECKING:
     from gremlin.base_classes import AbstractActionData
     from gremlin.profile import (
         InputItem,
-        Profile,
     )
 
 # Delay after the last edit of a label or parameter before notifying.
@@ -82,6 +80,6 @@ def notify_input_items_using_action(
         action: action whose containers, label, or parameters changed
         debounce: True for label and parameter edits, which arrive in bursts
     """
-    profile = cast("Profile", shared_state.current_profile)
+    profile = shared_state.get_current_profile()
     for input_item in profile.input_items_using_action(action):
         notify_input_item_changed(input_item, debounce)

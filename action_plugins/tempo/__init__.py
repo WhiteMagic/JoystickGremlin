@@ -176,6 +176,8 @@ class TempoFunctor(AbstractFunctor):
 
 
 class TempoModel(ActionModel):
+    _data: TempoData
+
     actionsChanged = QtCore.Signal()
     activateOnChanged = QtCore.Signal()
     thresholdChanged = QtCore.Signal()

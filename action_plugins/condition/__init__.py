@@ -214,6 +214,8 @@ class ConditionFunctor(AbstractFunctor):
 
 
 class ConditionModel(ActionModel):
+    _data: ConditionData
+
     logicalOperatorChanged = QtCore.Signal()
     conditionsChanged = QtCore.Signal()
     actionsChanged = QtCore.Signal()

@@ -56,6 +56,8 @@ class PlaySoundFunctor(AbstractFunctor):
 
 
 class PlaySoundModel(ActionModel):
+    _data: PlaySoundData
+
     soundFilenameChanged = QtCore.Signal()
     soundVolumeChanged = QtCore.Signal()
 

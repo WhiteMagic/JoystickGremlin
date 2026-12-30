@@ -65,6 +65,8 @@ class TextToSpeechFunctor(AbstractFunctor):
 
 
 class TextToSpeechModel(ActionModel):
+    _data: TextToSpeechData
+
     textChanged = QtCore.Signal()
     queueModeChanged = QtCore.Signal()
     playbackRateChanged = QtCore.Signal()

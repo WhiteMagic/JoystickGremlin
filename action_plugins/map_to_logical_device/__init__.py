@@ -202,6 +202,8 @@ class MapToLogicalDeviceFunctor(AbstractFunctor):
 
 
 class MapToLogicalDeviceModel(ActionModel):
+    _data: MapToLogicalDeviceData
+
     logicalInputIdentifierChanged = QtCore.Signal()
     logicalInputTypeChanged = QtCore.Signal()
     axisModeChanged = QtCore.Signal()

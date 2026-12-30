@@ -123,6 +123,8 @@ class SmartToggleFunctor(AbstractFunctor):
 
 
 class SmartToggleModel(ActionModel):
+    _data: SmartToggleData
+
     changed = QtCore.Signal()
 
     def __init__(

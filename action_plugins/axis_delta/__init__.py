@@ -88,6 +88,8 @@ class AxisDeltaFunctor(AbstractFunctor):
 
 
 class AxisDeltaModel(ActionModel):
+    _data: AxisDeltaData
+
     changed = QtCore.Signal()
 
     def __init__(

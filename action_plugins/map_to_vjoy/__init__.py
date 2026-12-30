@@ -183,6 +183,8 @@ class MapToVjoyFunctor(AbstractFunctor):
 
 
 class MapToVjoyModel(ActionModel):
+    _data: MapToVjoyData
+
     # Signals emitted when properties change
     vjoyDeviceIdChanged = QtCore.Signal()
     vjoyInputIdChanged = QtCore.Signal()

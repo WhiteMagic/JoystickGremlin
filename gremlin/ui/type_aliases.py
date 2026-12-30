@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import sys
-from typing import (
-    cast,
-)
 
 from PySide6 import (
     QtCore,
@@ -22,7 +19,7 @@ def QmlElement[T](cls: type[T]) -> type[T]:
     major = frame.f_globals.get("QML_IMPORT_MAJOR_VERSION", 1)
     minor = frame.f_globals.get("QML_IMPORT_MINOR_VERSION", 0)
     QtQml.qmlRegisterType(cls, uri, major, minor, cls.__name__)
-    return cast(type[T], cls)
+    return cls
 
 
 MI = QtCore.QModelIndex

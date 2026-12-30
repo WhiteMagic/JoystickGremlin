@@ -75,6 +75,8 @@ class PauseResumeFunctor(AbstractFunctor):
 
 
 class PauseResumeModel(ActionModel):
+    _data: PauseResumeData
+
     changed = QtCore.Signal()
 
     def __init__(

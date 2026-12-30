@@ -2,10 +2,10 @@
 
 import logging
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import (
     ClassVar,
-    cast,
 )
 
 from PySide6 import QtCore
@@ -54,7 +54,7 @@ class ConfigSectionModel(QtCore.QAbstractListModel):
         if index.row() >= len(sections):
             return None
 
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "name":
                 return sections[index.row()]
             case "groupModel":
@@ -116,7 +116,7 @@ class ConfigGroupModel(QtCore.QAbstractListModel):
         if index.row() >= len(groups):
             return None
 
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "entryModel":
                 group = groups[index.row()]
                 if group not in self._entry_models:
@@ -279,7 +279,7 @@ class ActionSequenceOrdering(QtCore.QAbstractListModel, BaseMetaConfigOptionWidg
             raise GremlinError("Invalid role encountered")
 
         data = self._config.value(*self._cfg_key)[index.row()]
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "name":
                 return data[0]
             case "visible":
@@ -296,7 +296,7 @@ class ActionSequenceOrdering(QtCore.QAbstractListModel, BaseMetaConfigOptionWidg
         role: int = QtCore.Qt.ItemDataRole.EditRole,
     ) -> bool:
         data = self._config.value(*self._cfg_key)
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "visible":
                 data[index.row()][1] = value
                 self._config.set(*self._cfg_key, data)
@@ -373,7 +373,7 @@ class ProfileAutoLoadingModel(QtCore.QAbstractListModel, BaseMetaConfigOptionWid
         self, index: ta.ModelIndex, role: int = QtCore.Qt.ItemDataRole.DisplayRole
     ) -> bool | str:
         data = self._config.value(*self._cfg_key)[index.row()]
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "profile":
                 return data[0]
             case "executable":
@@ -392,7 +392,7 @@ class ProfileAutoLoadingModel(QtCore.QAbstractListModel, BaseMetaConfigOptionWid
         role: int = QtCore.Qt.ItemDataRole.EditRole,
     ) -> bool:
         data = self._config.value(*self._cfg_key)
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "profile":
                 data[index.row()][0] = value
                 self._config.set(*self._cfg_key, data)
@@ -531,9 +531,17 @@ class ThemeSelectionModel(QtCore.QAbstractListModel, BaseMetaConfigOptionWidget)
     )
 
 
+@dataclass
+class MetaOption:
+    """Description and QML widget of an option registered with MetaConfigOption."""
+
+    description: str
+    qml_widget: type[BaseMetaConfigOptionWidget]
+
+
 class MetaConfigOption(metaclass=SingletonMetaclass):
     def __init__(self) -> None:
-        self._options = {}
+        self._options: dict[tuple[str, str, str], MetaOption] = {}
 
     def count(self) -> int:
         """Returns the number of registered options.
@@ -572,7 +580,7 @@ class MetaConfigOption(metaclass=SingletonMetaclass):
             )
             return
 
-        self._options[key] = {"description": description, "qml_widget": qml_widget}
+        self._options[key] = MetaOption(description, qml_widget)
 
     def sections(self) -> list[str]:
         """Returns the list of sections for which options have been registered.
@@ -620,12 +628,9 @@ class MetaConfigOption(metaclass=SingletonMetaclass):
         Returns:
             Class type of the QML widget to be used.
         """
-        return cast(
-            type[BaseMetaConfigOptionWidget],
-            self._retrieve_value(section, group, name, "qml_widget"),
-        )
+        return self._get_option(section, group, name).qml_widget
 
-    def description(self, section: str, group: str, name: str) -> str | None:
+    def description(self, section: str, group: str, name: str) -> str:
         """Returns the description associated with the given option.
 
         Args:
@@ -634,35 +639,25 @@ class MetaConfigOption(metaclass=SingletonMetaclass):
             name: name of the option
 
         Returns:
-            Description string or None if not found.
+            Description of the option.
         """
-        return cast(str, self._retrieve_value(section, group, name, "description"))
+        return self._get_option(section, group, name).description
 
-    def _retrieve_value(
-        self, section: str, group: str, name: str, entry: str
-    ) -> str | type[BaseMetaConfigOptionWidget]:
-        """Retrieves an entry from storage.
+    def _get_option(self, section: str, group: str, name: str) -> MetaOption:
+        """Returns the registered option.
 
         Args:
             section: name of the section
             group: name of the group
             name: name of the option
-            entry: which entry to retrieve
 
         Returns:
-            Value of the requested entry.
+            Option registered under the given section, group, and name.
         """
         key = (section, group, name)
         if key not in self._options:
             raise GremlinError(f"No option with key {key} exists.")
-
-        match entry:
-            case "description":
-                return self._options[key]["description"]
-            case "qml_widget":
-                return self._options[key]["qml_widget"]
-            case _:
-                raise GremlinError(f"Unknown entry '{entry}' requested.")
+        return self._options[key]
 
 
 MetaConfigOption().register(

@@ -25,7 +25,6 @@ from gremlin import (
 from gremlin.base_classes import Value
 from gremlin.error import GremlinError
 from gremlin.profile import (
-    InputItem,
     Library,
     Profile,
 )
@@ -43,10 +42,11 @@ def _profile_with_mappings(
     """Sets a current profile mapping vJoy 1 inputs by assigned or library actions."""
     profile = Profile()
     monkeypatch.setattr(shared_state, "current_profile", profile)
-    input_item = InputItem(profile.library)
+    input_item = profile.get_or_create_input_item(
+        uuid.uuid4(), input_type, input_id=1, mode="Default"
+    )
     root_action = RootData(input_type)
     input_item.action_sequences.append(root_action)
-    profile.inputs[uuid.uuid4()] = [input_item]
 
     for input_id in assigned_ids + (unassigned_ids or []):
         action = MapToVjoyData(input_type)
@@ -133,6 +133,7 @@ def test_to_xml() -> None:
     assert node.find("./property/name[.='axis-scaling']/../value").text == "0.75"
 
 
+# The fake vJoy device in conftest.py has axes 1, 2, 3, 6, 7, 8, 64 buttons, 2 hats.
 @pytest.mark.parametrize(
     ("input_type", "assigned_ids", "unassigned_ids", "expected_id"),
     [

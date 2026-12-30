@@ -80,6 +80,8 @@ class ChainFunctor(AbstractFunctor["ChainData"]):
 
 
 class ChainModel(ActionModel):
+    _data: ChainData
+
     # Signal emitted when the description variable's content changes
     changed = QtCore.Signal()
 

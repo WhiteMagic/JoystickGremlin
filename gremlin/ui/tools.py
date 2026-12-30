@@ -44,7 +44,7 @@ class Tools(QtCore.QObject):
         Returns:
             A string report for the user summarizing new mappings.
         """
-        mapper = auto_mapper.AutoMapper(shared_state.current_profile)
+        mapper = auto_mapper.AutoMapper(shared_state.get_current_profile())
         feedback_string = mapper.generate_mappings(
             [
                 dill.GUID.from_str(guid)
@@ -74,7 +74,7 @@ class Tools(QtCore.QObject):
             source_uuid = uuid.UUID(source_uuid_str)
             target_uuid = uuid.UUID(target_uuid_str)
             result = swap_devices.swap_devices(
-                shared_state.current_profile, source_uuid, target_uuid
+                shared_state.get_current_profile(), source_uuid, target_uuid
             )
             signal.signal.profileChanged.emit()
             signal.signal.reloadCurrentInputItem.emit()

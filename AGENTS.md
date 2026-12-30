@@ -94,6 +94,7 @@ Read before working on:
 - Put imports only needed for type hints under `if TYPE_CHECKING:`.
 - Annotate all function signatures.
   Use `list[str]` and `X | None`, not `List` and `Optional`.
+  Fix a wrong declaration instead of using `cast`, and use `assert` for facts the types cannot express.
 - Use `dataclasses` for simple data containers, `ElementTree` for XML, and `pathlib.Path` for file paths.
 
 ### Naming

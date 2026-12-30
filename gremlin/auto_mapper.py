@@ -64,7 +64,7 @@ class AutoMapper:
 
     @classmethod
     def from_current_profile(cls) -> Self:
-        return cls(shared_state.current_profile)
+        return cls(shared_state.get_current_profile())
 
     def generate_mappings(
         self,
@@ -136,12 +136,11 @@ class AutoMapper:
         for dev in input_devices:
             for linear_index in range(dev.axis_count):
                 axis_index = dev.axis_map[linear_index].axis_index
-                input_item = self._profile.get_input_item(
+                input_item = self._profile.get_or_create_input_item(
                     dev.device_guid.uuid,
                     types.InputType.JoystickAxis,
                     axis_index,
                     options.mode,
-                    create_if_missing=True,
                 )
                 if not input_item.action_sequences:
                     yield input_item
@@ -157,12 +156,11 @@ class AutoMapper:
         profile."""
         for dev in input_devices:
             for button in range(1, dev.button_count + 1):
-                input_item = self._profile.get_input_item(
+                input_item = self._profile.get_or_create_input_item(
                     dev.device_guid.uuid,
                     types.InputType.JoystickButton,
                     button,
                     options.mode,
-                    create_if_missing=True,
                 )
                 if not input_item.action_sequences:
                     yield input_item
@@ -178,12 +176,11 @@ class AutoMapper:
         profile."""
         for dev in input_devices:
             for hat in range(1, dev.hat_count + 1):
-                input_item = self._profile.get_input_item(
+                input_item = self._profile.get_or_create_input_item(
                     dev.device_guid.uuid,
                     types.InputType.JoystickHat,
                     hat,
                     options.mode,
-                    create_if_missing=True,
                 )
                 if not input_item.action_sequences:
                     yield input_item

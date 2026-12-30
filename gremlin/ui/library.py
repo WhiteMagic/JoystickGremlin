@@ -10,7 +10,6 @@ from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
-    cast,
 )
 
 from PySide6 import QtCore
@@ -18,9 +17,9 @@ from PySide6 import QtCore
 import gremlin.shared_state
 import gremlin.ui.type_aliases as ta
 from action_plugins.description import DescriptionData
-from action_plugins.root import RootData
 from gremlin.base_classes import AbstractActionData
 from gremlin.common import natural_key
+from gremlin.profile import is_root_action
 from gremlin.signal import signal
 from gremlin.ui.action_model import action_icon_uri
 from gremlin.ui.device import device_and_input_names
@@ -140,7 +139,7 @@ def _top_level_not_assigned_actions(profile: Profile) -> list[AbstractActionData
 
 def _not_assigned_sort_key(action: AbstractActionData) -> tuple:
     """Returns the display order key of a top-level Not Assigned action."""
-    if not isinstance(action, RootData):
+    if not is_root_action(action):
         return (2, natural_key(action.action_label))
     if action.description:
         return (0, natural_key(action.description))
@@ -159,7 +158,7 @@ def _get_compatible_input_types_of_actions(input_item: InputItem) -> set[InputTy
         for action in actions
         if action.child_behavior_type is not None
     }
-    return child_types | {cast("InputType", input_item.input_type)}
+    return child_types | {input_item.input_type}
 
 
 def _nodes_by_input_item(
@@ -183,9 +182,9 @@ def _input_item_label(input_item: InputItem) -> str:
         Single string locating the input item, the mode included.
     """
     device_name, input_name = device_and_input_names(
-        input_item.device_id,  # ty: ignore[invalid-argument-type]
-        input_item.input_type,  # ty: ignore[invalid-argument-type]
-        input_item.input_id,  # ty: ignore[invalid-argument-type]
+        input_item.device_id,
+        input_item.input_type,
+        input_item.input_id,
     )
     return f"{device_name} - {input_name} - {input_item.mode}"
 
@@ -198,18 +197,18 @@ def _root_action_sort_key(node: LibraryNode) -> tuple:
     if isinstance(node, HeaderNode):
         return (2, natural_key(node.label))
     assert isinstance(node, ActionNode)
-    assert isinstance(node.action, RootData)
+    assert is_root_action(node.action)
     assert node.input_item is not None
     if node.action.description:
         return (0, natural_key(node.action.description))
     device_name, input_name = device_and_input_names(
-        node.input_item.device_id,  # ty: ignore[invalid-argument-type]
-        node.input_item.input_type,  # ty: ignore[invalid-argument-type]
-        node.input_item.input_id,  # ty: ignore[invalid-argument-type]
+        node.input_item.device_id,
+        node.input_item.input_type,
+        node.input_item.input_id,
     )
     return (
         1,
-        natural_key(node.input_item.mode),  # ty: ignore[invalid-argument-type]
+        natural_key(node.input_item.mode),
         natural_key(device_name),
         natural_key(input_name),
         str(node.input_item.device_id),
@@ -277,7 +276,7 @@ class ActionNode(LibraryNode):
 
     @property
     def label(self) -> str:
-        if isinstance(self.action, RootData):
+        if is_root_action(self.action):
             return self.action.description or self.input_path or "Action Sequence"
         chip_label = self.action.chip_label
         if chip_label is not None:
@@ -288,7 +287,7 @@ class ActionNode(LibraryNode):
     def is_label_placeholder(self) -> bool:
         """Returns whether the label stands in for a missing description and input."""
         return (
-            isinstance(self.action, RootData)
+            is_root_action(self.action)
             and not self.action.description
             and self.input_item is None
         )
@@ -393,10 +392,10 @@ def _get_node_container(node: ActionNode) -> tuple[AbstractActionData, str, int]
 
 
 def _can_delete_action(node: ActionNode) -> bool:
-    assert gremlin.shared_state.current_profile is not None
     return (
-        not isinstance(node.action, RootData)
-        or node.action not in gremlin.shared_state.current_profile.assigned_roots()
+        not is_root_action(node.action)
+        or node.action
+        not in gremlin.shared_state.get_current_profile().assigned_roots()
     )
 
 
@@ -528,10 +527,9 @@ class LibraryModel(QtCore.QAbstractItemModel):
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
-        assert gremlin.shared_state.current_profile
-        self._root_nodes = _build_root_nodes(gremlin.shared_state.current_profile)
+        self._root_nodes = _build_root_nodes(gremlin.shared_state.get_current_profile())
         self._occurrence_counts = (
-            gremlin.shared_state.current_profile.action_occurrence_counts()
+            gremlin.shared_state.get_current_profile().action_occurrence_counts()
         )
 
         # Track state of the panel to avoid performing updates when not visible.
@@ -563,7 +561,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
 
     @QtCore.Slot()
     def _update_nodes(self) -> None:
-        profile = cast("Profile", gremlin.shared_state.current_profile)
+        profile = gremlin.shared_state.get_current_profile()
         self.beginResetModel()
         self._root_nodes = _build_root_nodes(profile)
         self._occurrence_counts = profile.action_occurrence_counts()
@@ -587,7 +585,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
     @QtCore.Slot()
     def _update_changed_input_items(self) -> None:
         """Replaces the rows of every input item whose action tree changed."""
-        profile = cast("Profile", gremlin.shared_state.current_profile)
+        profile = gremlin.shared_state.get_current_profile()
         old_nodes = _nodes_by_input_item(self._root_nodes)
         new_nodes = _nodes_by_input_item(_build_root_nodes(profile))
         unmodified_nodes = {
@@ -645,10 +643,9 @@ class LibraryModel(QtCore.QAbstractItemModel):
         if self._input_item_model is None:
             return True
         # Check against the action to which this container node belongs.
-        if isinstance(node, ContainerNode):
-            node = cast("ActionNode", node.parent_node)
-        return isinstance(node, ActionNode) and any(
-            node.action.is_compatible_with_behavior(accepted_type)
+        action_node = node.parent_node if isinstance(node, ContainerNode) else node
+        return isinstance(action_node, ActionNode) and any(
+            action_node.action.is_compatible_with_behavior(accepted_type)
             for accepted_type in self._accepted_input_types
         )
 
@@ -693,7 +690,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
                 f"Library: row {index.row()} holds no deletable action"
             )
             return
-        profile = cast("Profile", gremlin.shared_state.current_profile)
+        profile = gremlin.shared_state.get_current_profile()
         library = profile.library
         action = node.action
         # Cache input items that use the action being removed to notify them.
@@ -751,7 +748,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
             return ""
 
         node = index.internalPointer()
-        match cast(str, self.roles.get(role, "")):
+        match self.roles.get(role, ""):
             case "label":
                 return node.label
             case "isContainer":
@@ -759,8 +756,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
             case "iconPath":
                 return (
                     action_icon_uri(type(node.action))
-                    if isinstance(node, ActionNode)
-                    and not isinstance(node.action, RootData)
+                    if isinstance(node, ActionNode) and not is_root_action(node.action)
                     else ""
                 )
             case "typeMatchesCurrentInput":

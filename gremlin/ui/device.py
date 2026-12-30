@@ -8,7 +8,6 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from typing import (
     ClassVar,
-    cast,
 )
 
 from PySide6 import (
@@ -30,7 +29,10 @@ from gremlin.config import Configuration
 from gremlin.error import GremlinError
 from gremlin.input_cache import DeviceDatabase
 from gremlin.logical_device import LogicalDevice
-from gremlin.profile import InputItem
+from gremlin.profile import (
+    InputItem,
+    is_root_action,
+)
 from gremlin.signal import signal
 from gremlin.types import (
     Event,
@@ -64,7 +66,7 @@ def _action_labels_from_item(item: InputItem) -> list[str]:
         pending = list(reversed(root_action.get_actions()[0]))
         while pending:
             action = pending.pop()
-            if action.tag != "root":
+            if not is_root_action(action):
                 labels.append(action.chip_label or action.name)
             pending.extend(reversed(action.get_actions()[0]))
     return labels
@@ -72,7 +74,9 @@ def _action_labels_from_item(item: InputItem) -> list[str]:
 
 def _retrieve_device_name_from_database(device_guid: uuid.UUID) -> str:
     """Returns the name the profile stored for a device in its database."""
-    device_info = shared_state.current_profile.device_database.devices.get(device_guid)
+    device_info = shared_state.get_current_profile().device_database.devices.get(
+        device_guid
+    )
     return device_info.name if device_info else "Unknown Joystick"
 
 
@@ -161,15 +165,15 @@ class InputIdentifier(QtCore.QObject):
         Returns:
             The linear index of the input item
         """
-        if not self.isValid:
+        if self.device_guid is None or self.input_type is None or self.input_id is None:
             raise GremlinError("Cannot compute linear index of invalid input")
+        # Only keyboard inputs, which have no linear index, use a different type.
+        assert isinstance(self.input_id, int)
 
         device_info = dill.DILL.get_device_information_by_guid(
             dill.GUID.from_uuid(self.device_guid)
         )
-        return input_row(
-            device_info, cast(InputType, self.input_type), cast(int, self.input_id)
-        )
+        return input_row(device_info, self.input_type, self.input_id)
 
     def __eq__(self, other: InputIdentifier) -> bool:
         return (
@@ -285,7 +289,7 @@ class DeviceListModel(QtCore.QAbstractListModel):
             return "Unknown"
 
         device = self._devices[index.row()]
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "name":
                 if device.is_virtual:
                     return f"{device.name} {device.vjoy_id}"
@@ -411,12 +415,10 @@ class Device(QtCore.QAbstractListModel):
             or input_item.mode != self._mode
         ):
             return
+        # Only keyboard inputs have an id that is not an int.
+        assert isinstance(input_item.input_id, int)
         try:
-            row = input_row(
-                self._device,
-                cast(InputType, input_item.input_type),
-                cast(int, input_item.input_id),
-            )
+            row = input_row(self._device, input_item.input_type, input_item.input_id)
         except GremlinError:
             return
         self.dataChanged.emit(self.createIndex(row, 0), self.createIndex(row, 0))
@@ -482,7 +484,7 @@ class Device(QtCore.QAbstractListModel):
             return "Unknown"
 
         input_info = self._convert_index(index.row())
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "name":
                 return self._name(input_info)
             case "actionSequenceCount":
@@ -542,8 +544,8 @@ class Device(QtCore.QAbstractListModel):
         else:
             return (InputType.JoystickHat, index + 1 - axis_count - button_count)
 
-    def _get_input_item(self, input_info: tuple[InputType, int]) -> InputItem:
-        return shared_state.current_profile.get_input_item(
+    def _get_input_item(self, input_info: tuple[InputType, int]) -> InputItem | None:
+        return shared_state.get_current_profile().get_input_item(
             self._device.device_guid.uuid, input_info[0], input_info[1], self._mode
         )
 
@@ -627,9 +629,9 @@ class LogicalDeviceManagementModel(QtCore.QAbstractListModel):
             or input_item.mode != self._mode
         ):
             return
-        row = self._input_to_index(
-            cast(InputType, input_item.input_type), cast(int, input_item.input_id)
-        )
+        # Only keyboard inputs have an id that is not an int.
+        assert isinstance(input_item.input_id, int)
+        row = self._input_to_index(input_item.input_type, input_item.input_id)
         if row is not None:
             self.dataChanged.emit(self.createIndex(row, 0), self.createIndex(row, 0))
 
@@ -673,10 +675,10 @@ class LogicalDeviceManagementModel(QtCore.QAbstractListModel):
             return "Unknown"
 
         input_info = self._index_to_input(index.row())
-        input_item = shared_state.current_profile.get_input_item(
+        input_item = shared_state.get_current_profile().get_input_item(
             self._logical.device_guid, input_info.type, input_info.id, self._mode
         )
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "name":
                 return (
                     f"{InputType.to_string(input_info.type).capitalize()} "
@@ -810,7 +812,7 @@ class LogicalDeviceSelectorModel(QtCore.QAbstractListModel):
             raise GremlinError(f"Invalid role {role} in LogicalDeviceSelectorModel")
 
         input = self._logical.inputs_of_type(self._valid_types)[index.row()]
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "label":
                 return input.label
             case "id":
@@ -905,7 +907,7 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         self._action_sequence_display_mode = Configuration().value(
             "global", "appearance", "action-sequence-visualization"
         )
@@ -915,7 +917,7 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
 
     @QtCore.Slot()
     def _profile_changed_cb(self) -> None:
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         self.beginResetModel()
         self.endResetModel()
 
@@ -966,12 +968,11 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
             return
 
         self.beginResetModel()
-        self._profile.get_input_item(
+        self._profile.get_or_create_input_item(
             dill.UUID_Keyboard,
             InputType.Keyboard,
             data[0].identifier,
             backend.Backend().ui_state.currentMode,
-            True,
         )
         self.endResetModel()
 
@@ -1000,7 +1001,7 @@ class KeyboardManagerModel(QtCore.QAbstractListModel):
             return "Unknown"
 
         input_item = self._all_keyboard_inputs()[index.row()]
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "name":
                 return keyboard.key_from_code(*input_item.input_id).name
             case "actionSequenceCount":
@@ -1342,7 +1343,7 @@ class AbstractDeviceState(QtCore.QAbstractListModel):
         if role not in AbstractDeviceState.roles:
             return None
 
-        match cast(str, AbstractDeviceState.roles.get(role, "")):
+        match AbstractDeviceState.roles.get(role, ""):
             case "identifier":
                 return self._state[index.row()]["identifier"]
             case "value":
@@ -1550,7 +1551,7 @@ class AxisCalibration(QtCore.QAbstractListModel):
             return None
 
         state = self._state[index.row()]
-        match cast(str, self.roles.get(role, "")):
+        match self.roles.get(role, ""):
             case "identifier":
                 return state["identifier"]
             case "calibratedValue":
@@ -1583,7 +1584,7 @@ class AxisCalibration(QtCore.QAbstractListModel):
 
         # Update internal representation
         state = self._state[index.row()]
-        match cast(str, self.roles.get(role, "")):
+        match self.roles.get(role, ""):
             case "identifier":
                 state["identifier"] = value
             case "calibratedValue":

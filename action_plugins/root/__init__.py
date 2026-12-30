@@ -2,7 +2,6 @@
 
 from typing import (
     TYPE_CHECKING,
-    cast,
     override,
 )
 from xml.etree import ElementTree
@@ -49,6 +48,8 @@ class RootFunctor(AbstractFunctor):
 
 
 class RootModel(ActionModel):
+    _data: RootData
+
     descriptionChanged = QtCore.Signal()
 
     def __init__(
@@ -79,7 +80,7 @@ class RootModel(ActionModel):
     @QtCore.Property(str, notify=descriptionChanged)
     def description(self) -> str:
         """Returns the description of the action sequence, empty if it has none."""
-        return cast("RootData", self._data).description
+        return self._data.description
 
     def _qml_path_impl(self) -> str:
         return "file:///" + QtCore.QFile("core_plugins:root/RootAction.qml").fileName()

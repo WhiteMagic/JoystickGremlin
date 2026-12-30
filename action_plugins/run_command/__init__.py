@@ -63,6 +63,8 @@ class RunCommandFunctor(AbstractFunctor):
 
 
 class RunCommandModel(ActionModel):
+    _data: RunCommandData
+
     executableChanged = QtCore.Signal()
     argumentsChanged = QtCore.Signal()
 
