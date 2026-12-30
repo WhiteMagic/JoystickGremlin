@@ -4,6 +4,7 @@ NumericRangeSlider  NumericRangeSlider.qml
 HatDirectionToggle  HatDirectionToggle.qml
 VJoySelector        VJoySelector.qml
 AddActionMenuButton AddActionMenuButton.qml
+IconLabel           IconLabel.qml
 InputAssignButton  InputAssignButton.qml
 Spacer              Spacer.qml
 Divider             Divider.qml
