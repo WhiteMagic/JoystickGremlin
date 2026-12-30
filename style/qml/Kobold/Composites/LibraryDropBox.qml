@@ -4,9 +4,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
+import Kobold.Controls
 import Kobold.Foundation
 
 // Drop slot of a library drag: a "Copy" and a "Link" half, or a single rejected box when
@@ -24,11 +24,13 @@ Item {
 
         DropHalf {
             insertionMode: "copy"
+            iconName: "duplicate"
             text: "Copy"
         }
 
         DropHalf {
             insertionMode: "link"
+            iconName: "link"
             text: "Link"
         }
     }
@@ -44,8 +46,11 @@ Item {
         border.width: Metrics.hairline
         radius: Metrics.radius
 
-        RejectedLabel {
+        IconLabel {
             anchors.centerIn: parent
+
+            iconName: "not-allowed"
+            role: "error"
             text: "Actions incompatible"
         }
     }
@@ -56,6 +61,7 @@ Item {
         objectName: "libraryDropHalf_" + half.insertionMode
 
         required property string insertionMode
+        required property string iconName
         required property string text
 
         readonly property bool _isHovered: root.insertionMode === insertionMode
@@ -73,38 +79,14 @@ Item {
         border.width: Metrics.hairline
         radius: Metrics.radius
 
-        Label {
+        IconLabel {
             anchors.centerIn: parent
-            visible: half._isAccepted
 
+            iconName: half._isAccepted ? half.iconName : "not-allowed"
+            role: !half._isAccepted ? "error"
+                : half._isHovered ? "fg"
+                : "fgMuted"
             text: half.text
-            color: half._isHovered ? Theme.fg : Theme.fgMuted
-        }
-
-        RejectedLabel {
-            anchors.centerIn: parent
-            visible: !half._isAccepted
-
-            text: half.text
-        }
-    }
-
-    // Text preceded by the not-allowed icon.
-    component RejectedLabel: RowLayout {
-        id: rejected
-
-        property string text
-
-        spacing: Metrics.gapS
-
-        AppIcon {
-            name: "not-allowed"
-            role: "error"
-        }
-
-        Label {
-            text: rejected.text
-            color: Theme.error
         }
     }
 }
