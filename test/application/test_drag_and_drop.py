@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import pathlib
+from collections.abc import Callable
 
-from PySide6 import QtQuick
+from PySide6 import QtCore, QtQuick
 
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
@@ -15,6 +16,7 @@ from test.application.ui_interaction import (
     find_action,
     find_action_list,
     find_description,
+    find_new_sequence_divider,
     hold_action,
     move_held_action_to_top_of_list,
     save_and_reload,
@@ -119,3 +121,40 @@ def test_list_the_action_does_not_fit_offers_no_slot(
         )
     )
     ui.release()
+
+
+def test_holding_action_at_list_edge_scrolls_to_hidden_slot(
+    ui: UiDriver, load_profile: Callable[[str], None]
+) -> None:
+    load_profile("long_sequence.xml")
+    select_logical_input(ui, "Trigger")
+    top_level = find_action_list(ui, "children")
+    initial_order = action_order(ui, top_level)
+    sequence_list = ui.find_one_where(
+        lambda item: item.inherits("QQuickListView") and item.isAncestorOf(top_level),
+        "listing the action sequences",
+    )
+
+    handle = hold_action(ui, find_description(ui, "1"), top_level, position=2)
+    end_slot = ui.find_item(f"dropIndicator_{len(initial_order)}", top_level)
+    assert (
+        end_slot.mapToItem(sequence_list, QtCore.QPointF()).y() > sequence_list.height()
+    )
+
+    # Has to be within _scrollZone of InputConfiguration.qml. Once scrolled to the end,
+    # the last slot is above the new sequence divider.
+    divider = find_new_sequence_divider(ui, 0)
+    ui.drag_to(
+        sequence_list,
+        QtCore.QPointF(
+            handle.mapToItem(sequence_list, QtCore.QPointF()).x(),
+            sequence_list.height() - divider.height(),
+        ),
+    )
+    ui.wait_until(lambda: bool(end_slot.property("isOpen")))
+    ui.release()
+
+    ui.wait_for_value(
+        lambda: action_order(ui, find_action_list(ui, "children")),
+        [*initial_order[1:], "1"],
+    )

@@ -26,6 +26,9 @@ QtObject {
     // Action item being dragged.
     property Item draggedEntry: null
 
+    // Item following the cursor. For moves draggedEntry stays behind in its ActionList.
+    property Item draggedItem: null
+
     // Indicates if a drag is active.
     readonly property bool active: draggedEntry !== null
 
@@ -59,9 +62,10 @@ QtObject {
     property var _dropAction: null
 
     // Start a drag session moving an action shown in the editor.
-    function beginMove(entry, actionModel) {
+    function beginMove(entry, item, actionModel) {
         dragSource = "actionList"
         draggedAction = actionModel
+        draggedItem = item
         draggedEntry = entry
     }
 
@@ -69,7 +73,17 @@ QtObject {
     function beginInsertion(entry, draggedActionId) {
         dragSource = "library"
         actionId = draggedActionId
+        draggedItem = entry
         draggedEntry = entry
+    }
+
+    // Update the active drop area after the drop areas moved below the cursor.
+    function refreshDropAreas() {
+        if (!draggedItem) {
+            return
+        }
+        draggedItem.y += 1
+        draggedItem.y -= 1
     }
 
     function drop() {
@@ -110,6 +124,7 @@ QtObject {
 
         // Reset the drag session state.
         draggedEntry = null
+        draggedItem = null
         dragSource = "actionList"
         draggedAction = null
         actionId = ""

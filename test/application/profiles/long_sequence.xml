@@ -1,0 +1,255 @@
+<profile version="17">
+    <settings>
+        <startup-mode>Default</startup-mode>
+        <macro-default-delay>0.05</macro-default-delay>
+    </settings>
+    <inputs>
+        <input>
+            <device-id>f0af472f-8e17-493b-a1eb-7333ee8543f2</device-id>
+            <input-type>button</input-type>
+            <input-id>1</input-id>
+            <mode>Default</mode>
+            <root-action>5a200000-0000-4000-8000-000000000011</root-action>
+        </input>
+    </inputs>
+    <logical-device>
+        <input>
+            <input-type>button</input-type>
+            <input-id>1</input-id>
+            <label>Trigger</label>
+        </input>
+    </logical-device>
+
+    <modes>
+        <mode>Default</mode>
+    </modes>
+
+    <library>
+        <action id="5a200000-0000-4000-8000-000000000101" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>1</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000102" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>2</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000103" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>3</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000104" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>4</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000105" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>5</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000106" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>6</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000107" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>7</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000108" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>8</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000109" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>9</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000110" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>10</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000111" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>11</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000112" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>12</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000113" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>13</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000114" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>14</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Description</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a200000-0000-4000-8000-000000000011" type="root">
+            <actions>
+                <action-id>5a200000-0000-4000-8000-000000000101</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000102</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000103</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000104</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000105</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000106</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000107</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000108</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000109</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000110</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000111</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000112</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000113</action-id>
+                <action-id>5a200000-0000-4000-8000-000000000114</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+    </library>
+</profile>
