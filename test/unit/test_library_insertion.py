@@ -22,6 +22,7 @@ from action_plugins.description import DescriptionData
 from action_plugins.map_to_vjoy import MapToVjoyData
 from action_plugins.root import RootData
 from action_plugins.tempo import TempoData
+from action_plugins.virtual_button import VirtualButtonData
 from gremlin import shared_state
 from gremlin.base_classes import AbstractActionData
 from gremlin.profile import (
@@ -328,6 +329,54 @@ def test_remove_action_in_shared_container_removes_clicked_action(
 
     assert [action.action_label for action in tempo.get_actions("short")[0]] == ["Z"]
     assert shown_labels == [["Z"], ["Z"]]
+
+
+@pytest.mark.parametrize(
+    (
+        "create_action",
+        "use_count",
+        "uses_in_virtual_button",
+        "uses_in_action_sequence",
+    ),
+    [
+        (lambda: MapToVjoyData(InputType.JoystickAxis), 1, 0, 1),
+        (ConditionData, 1, 1, 0),
+        (ConditionData, 2, 0, 2),
+    ],
+    ids=["vjoy-axis", "condition-used-once", "condition-used-twice"],
+)
+def test_action_moves_into_virtual_button_only_if_it_fits(
+    profile: Profile,
+    create_action: Callable[[], AbstractActionData],
+    use_count: int,
+    uses_in_virtual_button: int,
+    uses_in_action_sequence: int,
+) -> None:
+    action = create_action()
+    virtual_button = VirtualButtonData(InputType.JoystickAxis)
+    # Axis 2 has an empty action sequence in library_filter.xml.
+    input_item = cast(
+        "InputItem",
+        profile.get_input_item(
+            device_guid=get_fake_device_guid(is_virtual=False).uuid,
+            input_type=InputType.JoystickAxis,
+            input_id=2,
+            mode="Default",
+        ),
+    )
+    (root_action,) = input_item.action_sequences
+    for entry in [action, virtual_button]:
+        profile.library.add_action(entry)
+    for child in [virtual_button] + [action] * use_count:
+        root_action.insert_action(child, "children")
+    sequence_model = ActionSequenceModel(input_item, root_action)
+    root_model = cast("ActionModel", sequence_model.rootAction)
+    virtual_button_model, action_model, *_ = root_model.getActions("children")
+
+    virtual_button_model.dropAction(action_model.sequence_index.index, "children", 0)
+
+    assert virtual_button.children.count(action) == uses_in_virtual_button
+    assert root_action.children.count(action) == uses_in_action_sequence
 
 
 @pytest.mark.parametrize(

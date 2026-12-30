@@ -409,6 +409,27 @@ def drag_action(
     position: int,
 ) -> None:
     """Drags the action by its handle to the boundary position of action_list."""
+    hold_action(ui, node, action_list, position)
+    ui.release()
+    try:
+        ui.wait_until(lambda: not shiboken6.isValid(node))
+    except pytestqt.exceptions.TimeoutError:
+        pass
+    assert not shiboken6.isValid(node), (
+        f"Dropping at indicator {position} did not rebuild the action nodes"
+    )
+
+
+def hold_action(
+    ui: UiDriver,
+    node: QtQuick.QQuickItem,
+    action_list: QtQuick.QQuickItem,
+    position: int,
+) -> QtQuick.QQuickItem:
+    """Drags the action to the boundary position of action_list without releasing it.
+
+    Returns the action's drag handle, which follows the mouse.
+    """
     handle = ui.find_one_where(
         lambda item: item.objectName() == "dragHandle",
         "being the action's drag handle",
@@ -420,14 +441,23 @@ def drag_action(
     ui.drag_by(QtCore.QPointF(0, threshold + 1))
     # The handle is centred on the header, as is the drag's hotspot.
     _drag_until_indicator_opens(ui, handle, action_list, position)
-    ui.release()
-    try:
-        ui.wait_until(lambda: not shiboken6.isValid(node))
-    except pytestqt.exceptions.TimeoutError:
-        pass
-    assert not shiboken6.isValid(node), (
-        f"Dropping at indicator {position} did not rebuild the action nodes"
-    )
+    return handle
+
+
+def move_held_action_to_top_of_list(
+    ui: UiDriver, handle: QtQuick.QQuickItem, action_list: QtQuick.QQuickItem
+) -> None:
+    """Moves the action held by its drag handle to the top edge of action_list."""
+
+    # Closing indicators move the list, thus its position is recomputed each step.
+    def is_at_top() -> bool:
+        distance = (
+            action_list.mapToScene(QtCore.QPointF()).y() - _scene_center(handle).y()
+        )
+        ui.drag_by(QtCore.QPointF(0, distance))
+        return abs(distance) < 1
+
+    ui.wait_until(is_at_top)
 
 
 def drag_library_entry(

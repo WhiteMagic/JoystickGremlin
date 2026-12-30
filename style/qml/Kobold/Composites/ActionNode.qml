@@ -75,7 +75,7 @@ Item {
             action.expanded = false
             _dragLeftInset = Metrics.gapS
             _dragRightInset = Metrics.gapS
-            DragSession.begin(dragEntry)
+            DragSession.beginMove(dragEntry, action)
         }
         // Upon terminating state is resolved here, including restoring the action's
         // expanded state and geometry.
@@ -160,9 +160,7 @@ Item {
                 root.action.activateOnRelease = value
             }
             onRemoveRequested: { root.action.removeAction(root.action.sequenceIndex) }
-            onDropRequested: {
-                DragSession.drop(root.action.sequenceIndex)
-            }
+            onDropRequested: () => { DragSession.drop() }
         }
 
         // Vertical line to the left of an action indicating its hierarchical depth.

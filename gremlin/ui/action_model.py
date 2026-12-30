@@ -397,6 +397,24 @@ class ActionModel(QtCore.QObject):
             self._data,
         )
 
+    @QtCore.Slot(QtCore.QObject, result=bool)
+    def isActionValidForMove(self, action_model: ActionModel) -> bool:
+        """Returns whether an action shown in the editor can be moved into this action.
+
+        Args:
+            action_model: model of the action to move
+
+        Returns:
+            True if the action is part of the same action sequence and fits this
+            action's containers
+        """
+        return (
+            action_model._sequence_model is self._sequence_model
+            and self._sequence_model.is_action_valid_for_move(
+                action_model.sequence_index.index, self._sequence_index.index
+            )
+        )
+
     @QtCore.Slot(int, str, int)
     def dropAction(self, source: int, container: str, position: int) -> None:
         """Moves the dragged action into one of this action's containers.

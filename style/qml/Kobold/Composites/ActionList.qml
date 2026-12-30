@@ -27,6 +27,11 @@ Item {
         })
         : []
 
+    // Determines if valid drop slots exists for the different drag modes.
+    readonly property bool _hasDropSlots: DragSession.active
+        && (DragSession.dragSource === "library"
+            || containerOwner.isActionValidForMove(DragSession.draggedAction))
+
     readonly property var _actions: containerOwner
         ? containerOwner.getActions(containerName)
         : []
@@ -87,6 +92,7 @@ Item {
                     // and covers _overhand space above and below it.
                     y: Metrics.actionSpacing - _overhang
                     height: Metrics.rowAction + 2 * _overhang
+                    enabled: root._hasDropSlots
                     keys: ["action"]
 
                     onEntered: (drag) => { _propose(drag) }
@@ -150,7 +156,7 @@ Item {
                 anchors.right: parent.right
 
                 topSpacing: 0
-                closedHeight: DragSession.active ? Metrics.rowAction : 0
+                closedHeight: root._hasDropSlots ? Metrics.rowAction : 0
                 isOpen: root._activeDropIndex === root._actions.length
             }
 
@@ -164,6 +170,7 @@ Item {
                 anchors.verticalCenter: parent.top
                 anchors.verticalCenterOffset: _defaultIndicator.closedHeight / 2
                 height: Metrics.rowAction * 2
+                enabled: root._hasDropSlots
                 keys: ["action"]
 
                 onEntered: (drag) => { _propose(drag) }

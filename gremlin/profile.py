@@ -327,16 +327,18 @@ class Library:
         return root
 
     def derive_action_behavior_type(
-        self, action: AbstractActionData
+        self,
+        action: AbstractActionData,
+        moved_from: tuple[AbstractActionData, AbstractActionData] | None = None,
     ) -> InputType | None:
         """Returns the InputType representing the action's current behavior.
 
         An action always has only a single behavior, even if used in multiple places.
-        The behavior is derived from the action itself if it only supports a single
-        type, otherwise actions in its subtree define it.
+        The behavior is derived based on the actions holding the action.
 
         Args:
             action: the action for which to determine the InputType
+            moved_from: an action that is being moved and the parent it is leaving
 
         Returns:
             The InputType the action runs as, None if nothing determines it.
@@ -352,10 +354,16 @@ class Library:
         ):
             return valid_types[0]
 
-        for parent, _ in self.parents_of(action):
+        # Determine the possibly multiple parents holding the action being moved. Only
+        # remove the parent from which the action is being moved away from when
+        # determining the behavior type.
+        parents = [parent for parent, _ in self.parents_of(action)]
+        if moved_from is not None and action is moved_from[0]:
+            parents.remove(moved_from[1])
+        for parent in parents:
             behavior_type = (
                 parent.child_behavior_type
-                or self.derive_action_behavior_type(parent)
+                or self.derive_action_behavior_type(parent, moved_from)
             )
             if behavior_type is not None:
                 return behavior_type
@@ -367,6 +375,7 @@ class Library:
         insertion_mode: ActionInsertionMode,
         container_type: InputType,
         container_owner: AbstractActionData | None,
+        moved_from: AbstractActionData | None = None,
     ) -> bool:
         """Returns whether the action can be inserted into a specific container.
 
@@ -376,6 +385,7 @@ class Library:
             container_type: behavior type of the receiving container
             container_owner: the action owning the container, None for a sequence
                 that does not exist yet
+            moved_from: the parent the action is leaving when it is moved
 
         Returns:
             True if the action is compatible with the container's behavior and, when
@@ -403,7 +413,9 @@ class Library:
             return False
 
         current_behavior_types = [
-            self.derive_action_behavior_type(entry)
+            self.derive_action_behavior_type(
+                entry, (action, moved_from) if moved_from is not None else None
+            )
             for entry in self._descendant_actions_inheriting_action_behavior(action)
         ]
         return all(
