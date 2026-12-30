@@ -39,7 +39,7 @@ The easiest way to get all the required libraries installed for Gremlin developm
 
 Abbreviated instructions from the [official documentation](https://python-poetry.org/docs/#installing-with-the-official-installer).
 
-- Install a Gremlin compatible version of Python, such as 3.13.x
+- Install a Gremlin compatible version of Python, such as 3.14.x
 - Open a new Terminal / Powershell instance
 - Run the command
   ```powershell
