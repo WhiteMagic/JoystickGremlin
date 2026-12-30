@@ -329,31 +329,36 @@ class Library:
     def derive_action_behavior_type(
         self, action: AbstractActionData
     ) -> InputType | None:
-        """Returns the InputType representing the action's behavior.
+        """Returns the InputType representing the action's current behavior.
 
         An action always has only a single behavior, even if used in multiple places.
-        Walking up from the action to the root permits finding the correct InputType.
+        The behavior is derived from the action itself if it only supports a single
+        type, otherwise actions in its subtree define it.
 
         Args:
             action: the action for which to determine the InputType
 
         Returns:
-            The InputType the action runs as, None if no sequence holds it.
+            The InputType the action runs as, None if nothing determines it.
         """
+        # Root action is always linked to an input item, thus it's type is returned.
         if action.tag == "root":
             return cast("RootData", action).input_type
-        current = action
-        while parents := self.parents_of(current):
-            parent = parents[0][0]
-            # If a child behavior is set up the tree then this is the behavior of
-            # the action.
-            if parent.child_behavior_type is not None:
-                return parent.child_behavior_type
-            # Reaching the root node implies no child behavior and thus the input item
-            # dictates the behavior.
-            if parent.tag == "root":
-                return cast("RootData", parent).input_type
-            current = parent
+        # Ensure a single valid type combination exists.
+        valid_types = action.valid_subtree_behavior_types
+        if (
+            len(valid_types) == 1
+            or set(valid_types) == {InputType.JoystickButton, InputType.Keyboard}
+        ):
+            return valid_types[0]
+
+        for parent, _ in self.parents_of(action):
+            behavior_type = (
+                parent.child_behavior_type
+                or self.derive_action_behavior_type(parent)
+            )
+            if behavior_type is not None:
+                return behavior_type
         return None
 
     def is_action_valid_for_insertion(
@@ -368,33 +373,65 @@ class Library:
         Args:
             action: the action to insert
             insertion_mode: how the action is to be inserted
-            container_type: input type of the receiving container
+            container_type: behavior type of the receiving container
             container_owner: the action owning the container, None for a sequence
                 that does not exist yet
 
         Returns:
-            True if the types are compatible and the insertion creates no cycle
+            True if the action is compatible with the container's behavior and, when
+            linking, causes no cycles and behaves the same everywhere it is used.
         """
-        action_list = self._actions_to_insert_for(action)
-        if not action_list:
-            return False
-
-        behavior_type = self.derive_action_behavior_type(action)
-        behavior_types = (
-            (behavior_type,) if behavior_type is not None else type(action).input_types
-        )
-
-        if not any(
-            are_input_types_compatible(container_type, entry)
-            for entry in behavior_types
+        # Check actions to insert are compatible with the container.
+        if insertion_mode == ActionInsertionMode.Copy:
+            actions = self._actions_to_insert_for(action)
+        else:
+            actions = [action]
+        if len(actions) == 0 or not all(
+            entry.is_compatible_with_behavior(container_type) for entry in actions
         ):
             return False
 
-        if container_owner is None or insertion_mode == ActionInsertionMode.Copy:
+        if insertion_mode == ActionInsertionMode.Copy:
             return True
-        return not any(
-            self.would_create_cycle(entry, container_owner) for entry in action_list
+
+        # For action linking we need to ensure that no cycles are created and that
+        # actions are only linked in places where incompatible action types could not
+        # possible be inserted in the future.
+        if container_owner is not None and self.would_create_cycle(
+            action, container_owner
+        ):
+            return False
+
+        current_behavior_types = [
+            self.derive_action_behavior_type(entry)
+            for entry in self._descendant_actions_inheriting_action_behavior(action)
+        ]
+        return all(
+            behavior_type is None
+            or are_input_types_compatible(container_type, behavior_type)
+            for behavior_type in current_behavior_types
         )
+
+    def _descendant_actions_inheriting_action_behavior(
+        self, action: AbstractActionData
+    ) -> list[AbstractActionData]:
+        """Returns the child actions holding additional actions without overriding the
+        action's behavior type.
+
+        Args:
+            action: the top action of the subtree to search
+
+        Returns:
+            The action itself and its descendants, without actions that hold no child
+            actions and actions below one that changes the behavior
+        """
+        if not action._valid_selectors():
+            return []
+        entries = [action]
+        if action.child_behavior_type is None:
+            for child in action.get_actions()[0]:
+                entries.extend(self._descendant_actions_inheriting_action_behavior(child))
+        return entries
 
     def insert_action_into_container(
         self,

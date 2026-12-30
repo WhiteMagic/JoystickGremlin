@@ -322,15 +322,24 @@ class VirtualButtonData(AbstractActionData):
     def __init__(self, behavior_type: InputType = InputType.JoystickAxis) -> None:
         super().__init__(behavior_type)
 
+        self.behavior_type = behavior_type
         self.lower_limit = -0.1
         self.upper_limit = 0.1
         self.direction = AxisButtonDirection.Anywhere
         self.hat_directions: list[HatDirection] = []
         self.children: list[AbstractActionData] = []
 
+    @property
+    @override
+    def valid_behavior_types(self) -> tuple[InputType, ...]:
+        return (self.behavior_type,)
+
     @override
     def _from_xml(self, node: ElementTree.Element, library: Library) -> None:
         self._id = util.read_action_id(node)
+        self.behavior_type = util.read_property(
+            node, "behavior-type", PropertyType.InputType
+        )
         self.lower_limit = util.read_property(
             node, "lower-limit", PropertyType.Float, self.lower_limit
         )
@@ -362,6 +371,7 @@ class VirtualButtonData(AbstractActionData):
         util.append_property_nodes(
             node,
             [
+                ["behavior-type", self.behavior_type, PropertyType.InputType],
                 ["lower-limit", self.lower_limit, PropertyType.Float],
                 ["upper-limit", self.upper_limit, PropertyType.Float],
                 [

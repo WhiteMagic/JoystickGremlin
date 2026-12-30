@@ -8,6 +8,7 @@ from abc import (
     abstractmethod,
 )
 from typing import (
+    ClassVar,
     Self,
     override,
 )
@@ -93,6 +94,14 @@ class AbstractCondition(QtCore.QObject):
     conditionTypeChanged = QtCore.Signal()
     comparatorChanged = QtCore.Signal()
     statesChanged = QtCore.Signal(list)
+
+    # Type of comparator used to evaluate each type of input.
+    _comparator_types: ClassVar[dict[InputType, type[AbstractComparator]]] = {
+        InputType.JoystickAxis: RangeComparator,
+        InputType.JoystickButton: PressedComparator,
+        InputType.JoystickHat: DirectionComparator,
+        InputType.Keyboard: PressedComparator,
+    }
 
     def __init__(self, parent: ta.OQO = None) -> None:
         """Creates a new AbstractCondition instance."""
@@ -280,15 +289,8 @@ class AbstractCondition(QtCore.QObject):
         Args:
             input_type: Type of input the comparator is meant for.
         """
-        comparator_map = {
-            InputType.JoystickAxis: RangeComparator,
-            InputType.JoystickButton: PressedComparator,
-            InputType.JoystickHat: DirectionComparator,
-            InputType.Keyboard: PressedComparator,
-        }
-
-        if not isinstance(self._comparator, comparator_map[input_type]):
-            self._comparator = comparator_map[input_type]()
+        if not isinstance(self._comparator, self._comparator_types[input_type]):
+            self._comparator = self._comparator_types[input_type]()
             self._comparator_ui = self._comparator.model(self._comparator)
             self.comparatorChanged.emit()
 
@@ -716,6 +718,17 @@ class CurrentInputCondition(AbstractCondition):
 
     def to_xml(self) -> ElementTree.Element:
         return self._create_condition_node()
+
+    def is_compatible_with_behavior(self, behavior_type: InputType) -> bool:
+        """Returns whether the comparator can evaluate inputs of the given behavior.
+
+        Args:
+            behavior_type: type of behavior of the action holding the condition
+
+        Returns:
+            True if the comparator is the one used for the behavior type
+        """
+        return isinstance(self._comparator, self._comparator_types[behavior_type])
 
     def _update_comparator_if_needed(self, input_type: InputType) -> None:
         # Create a new comparator as the InputType of the selected input

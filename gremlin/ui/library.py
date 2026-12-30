@@ -24,7 +24,6 @@ from action_plugins.root import RootData
 from gremlin.base_classes import AbstractActionData
 from gremlin.common import natural_key
 from gremlin.signal import signal
-from gremlin.types import are_input_types_compatible
 from gremlin.ui.action_model import action_icon_uri
 from gremlin.ui.device import device_and_input_names
 from gremlin.ui.input_item_notifier import notify_input_item_changed
@@ -49,24 +48,19 @@ NOT_ASSIGNED_IDENTITY = "not_assigned"
 def _build_node_from_action(
     action: AbstractActionData,
     parent_node: LibraryNode | None,
-    action_behavior_type: InputType | None,
     input_item: InputItem | None = None,
 ) -> ActionNode:
     """Returns the node of an action including its entire subtree.
 
-    Action's can have a behavior that differs from the type of the input item they are
-    assigned to. Therefore, each action is given its designed behavior type.
-
     Args:
         action: action represented by the node
         parent_node: node the new node is a child of, None for root nodes
-        action_behavior_type: behavior type of the action, None if unknown
         input_item: input item the action is assigned to, only set for root nodes
 
     Returns:
         Node representing the action and all its descendants.
     """
-    node = ActionNode(parent_node, [], action_behavior_type, action, input_item)
+    node = ActionNode(parent_node, [], action, input_item)
     node.children = _child_nodes(node)
     return node
 
@@ -81,26 +75,20 @@ def _child_nodes(node: ActionNode) -> list[LibraryNode]:
         One container node per selector, or the child action nodes directly if the
         action has a single selector.
     """
-    child_input_type = node.action.child_behavior_type or node.input_type
     selectors = node.action._valid_selectors()
     if len(selectors) > 1:
-        return [
-            _build_container_node(selector, node, child_input_type)
-            for selector in selectors
-        ]
+        return [_build_container_node(selector, node) for selector in selectors]
     else:
         return [
-            _build_node_from_action(child, node, child_input_type)
+            _build_node_from_action(child, node)
             for child in node.action.get_actions()[0]
         ]
 
 
-def _build_container_node(
-    selector: str, parent_node: ActionNode, input_type: InputType | None
-) -> ContainerNode:
-    node = ContainerNode(parent_node, [], input_type, selector)
+def _build_container_node(selector: str, parent_node: ActionNode) -> ContainerNode:
+    node = ContainerNode(parent_node, [], selector)
     node.children = [
-        _build_node_from_action(child, node, input_type)
+        _build_node_from_action(child, node)
         for child in parent_node.action.get_actions(selector)[0]
     ]
     return node
@@ -110,7 +98,7 @@ def _build_root_nodes(profile: Profile) -> list[LibraryNode]:
     """Returns a node per non-empty sequence assigned to an input, followed by the node
     holding all unassigned entries."""
     nodes: list[LibraryNode] = [
-        _build_node_from_action(root_action, None, root_action.input_type, input_item)
+        _build_node_from_action(root_action, None, input_item)
         for input_items in profile.inputs.values()
         for input_item in input_items
         for root_action in input_item.action_sequences
@@ -118,11 +106,7 @@ def _build_root_nodes(profile: Profile) -> list[LibraryNode]:
     ]
     not_assigned = HeaderNode("Not Assigned", NOT_ASSIGNED_IDENTITY)
     not_assigned.children = [
-        _build_node_from_action(
-            action,
-            not_assigned,
-            action.input_type if isinstance(action, RootData) else None,
-        )
+        _build_node_from_action(action, not_assigned)
         for action in _top_level_not_assigned_actions(profile)
     ]
     nodes.append(not_assigned)
@@ -244,9 +228,6 @@ class LibraryNode(ABC):
 
     parent_node: LibraryNode | None
     children: list[LibraryNode]
-    # Behavior type of the node's action, or of a container's actions. None for orphaned
-    # actions that have no way of knowing their type.
-    input_type: InputType | None
 
     @property
     @abstractmethod
@@ -359,7 +340,7 @@ class HeaderNode(LibraryNode):
     """Section header, grouping the nodes below it."""
 
     def __init__(self, label: str, identity: str) -> None:
-        super().__init__(None, [], None)
+        super().__init__(None, [])
         self._label = label
         self._identity = identity
 
@@ -383,29 +364,6 @@ def _is_node_orphaned(node: LibraryNode) -> bool:
             return True
         ancestor = ancestor.parent_node
     return False
-
-
-def _get_node_behavior_types(node: LibraryNode) -> tuple[InputType, ...]:
-    """Returns the behavior types the node's actions can run as.
-
-    Without a known behavior type the types for which the action can be created for
-    is returned.
-
-    Args:
-        node: node whose behavior types are returned
-
-    Returns:
-        The node's behavior type, or every valid type if no type is specified unknown.
-    """
-    if node.input_type is not None:
-        return (node.input_type,)
-    match node:
-        case ActionNode():
-            return type(node.action).input_types
-        case ContainerNode(parent_node=ActionNode() as parent):
-            return _get_node_behavior_types(parent)
-        case _:
-            return ()
 
 
 def _get_node_container(node: ActionNode) -> tuple[AbstractActionData, str, int] | None:
@@ -697,21 +655,24 @@ class LibraryModel(QtCore.QAbstractItemModel):
         )
 
     def type_matches_current_input(self, node: LibraryNode) -> bool:
-        """Returns whether the node's behavior type matches the current input item.
+        """Returns whether the node's action is compatible with the current input item.
 
         Args:
-            node: node whose behavior type is checked
+            node: node whose action is checked, for a container the action owning it
 
         Returns:
-            True if the node's behavior type is compatible or no input item is set,
-            False otherwise
+            True if the action is compatible with a behavior type found in the input
+            item or no input item is set, False otherwise
         """
+        # Without an associated input item all input types are valid.
         if self._input_item_model is None:
             return True
-        return any(
-            are_input_types_compatible(accepted_type, behavior_type)
+        # Check against the action to which this container node belongs.
+        if isinstance(node, ContainerNode):
+            node = cast("ActionNode", node.parent_node)
+        return isinstance(node, ActionNode) and any(
+            node.action.is_compatible_with_behavior(accepted_type)
             for accepted_type in self._accepted_input_types
-            for behavior_type in _get_node_behavior_types(node)
         )
 
     @QtCore.Slot(QtCore.QModelIndex)

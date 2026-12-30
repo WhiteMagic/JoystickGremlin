@@ -99,6 +99,11 @@ class RootData(AbstractActionData):
         """Returns the sequence's description, empty unless the user set one."""
         return "" if self.action_label in ("", "Root") else self.action_label
 
+    @property
+    @override
+    def valid_behavior_types(self) -> tuple[InputType, ...]:
+        return (self.input_type,)
+
     @override
     def _from_xml(self, node: ElementTree.Element, library: Library) -> None:
         self._id = util.read_action_id(node)

@@ -135,30 +135,37 @@ def test_from_xml(xml_dir: pathlib.Path) -> None:
     assert action.time_to_max_speed == 2.5
 
 
-@pytest.mark.parametrize("mode", [MapToMouseMode.Button, MapToMouseMode.Motion])
-def test_roundtrip(mode: MapToMouseMode) -> None:
+@pytest.mark.parametrize(
+    ("mode", "settings"),
+    [
+        (MapToMouseMode.Button, {"button": MouseButton.Middle}),
+        (
+            MapToMouseMode.Motion,
+            {
+                "direction": 135,
+                "min_speed": 25,
+                "max_speed": 175,
+                "time_to_max_speed": 2.5,
+            },
+        ),
+    ],
+    ids=["button", "motion"],
+)
+def test_roundtrip(mode: MapToMouseMode, settings: dict[str, object]) -> None:
     """Both modes serialize a different set of properties."""
-    action = MapToMouseData(InputType.JoystickButton)
+    action = MapToMouseData(InputType.JoystickHat)
     action.mode = mode
-    action.button = MouseButton.Middle
-    action.direction = 135
-    action.min_speed = 25
-    action.max_speed = 175
-    action.time_to_max_speed = 2.5
+    for name, value in settings.items():
+        setattr(action, name, value)
 
     node = action.to_xml()
     assert node is not None
     restored = MapToMouseData(InputType.JoystickButton)
     restored.from_xml(node, Library())
 
+    assert restored.behavior_type == InputType.JoystickHat
     assert restored.mode == mode
-    if mode == MapToMouseMode.Button:
-        assert restored.button == MouseButton.Middle
-    else:
-        assert restored.direction == 135
-        assert restored.min_speed == 25
-        assert restored.max_speed == 175
-        assert restored.time_to_max_speed == 2.5
+    assert {name: getattr(restored, name) for name in settings} == settings
 
 
 @pytest.mark.parametrize(

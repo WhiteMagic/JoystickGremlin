@@ -376,6 +376,19 @@ class ConditionData(AbstractActionData):
         self.false_actions = []
         self.conditions = []
 
+    @property
+    @override
+    def valid_behavior_types(self) -> tuple[InputType, ...]:
+        return tuple(
+            behavior_type
+            for behavior_type in self.input_types
+            if all(
+                condition.is_compatible_with_behavior(behavior_type)
+                for condition in self.conditions
+                if isinstance(condition, ca.CurrentInputCondition)
+            )
+        )
+
     @override
     def _from_xml(self, node: ElementTree.Element, library: Library) -> None:
         self._id = util.read_action_id(node)

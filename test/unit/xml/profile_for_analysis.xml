@@ -326,6 +326,10 @@
             </property>
         </action>
         <action id="fe798485-3a70-4e1e-9641-fd4a5f436172" type="map-to-mouse">
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>axis</value>
+            </property>
             <property type="string">
                 <name>mode</name>
                 <value>Motion</value>

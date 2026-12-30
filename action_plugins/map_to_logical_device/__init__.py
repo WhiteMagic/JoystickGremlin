@@ -360,6 +360,11 @@ class MapToLogicalDeviceData(AbstractActionData):
             f"{self.logical_input_id}"
         )
 
+    @property
+    @override
+    def valid_behavior_types(self) -> tuple[InputType, ...]:
+        return (self.logical_input_type,)
+
     @override
     def _from_xml(self, node: ElementTree.Element, library: Library) -> None:
         self._id = util.read_action_id(node)

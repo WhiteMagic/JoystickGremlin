@@ -259,6 +259,10 @@
             <actions>
                 <action-id>c1b00000-0000-4000-8000-000000000004</action-id>
             </actions>
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>axis</value>
+            </property>
             <property type="float">
                 <name>lower-limit</name>
                 <value>0.5</value>
@@ -323,6 +327,10 @@
             <actions>
                 <action-id>c1b00000-0000-4000-8000-000000000005</action-id>
             </actions>
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>axis</value>
+            </property>
             <property type="float">
                 <name>lower-limit</name>
                 <value>0.5</value>
@@ -387,6 +395,10 @@
             <actions>
                 <action-id>c1b00000-0000-4000-8000-000000000006</action-id>
             </actions>
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>axis</value>
+            </property>
             <property type="float">
                 <name>lower-limit</name>
                 <value>0.5</value>

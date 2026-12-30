@@ -7,19 +7,32 @@ import sys
 sys.path.append(".")
 
 import pathlib
-from collections.abc import Iterator
+from collections.abc import (
+    Callable,
+    Iterator,
+)
+from itertools import pairwise
 from typing import cast
 
 import pytest
 import pytestqt.qtbot
 
+from action_plugins.condition import ConditionData
+from action_plugins.description import DescriptionData
+from action_plugins.map_to_vjoy import MapToVjoyData
+from action_plugins.root import RootData
+from action_plugins.tempo import TempoData
 from gremlin import shared_state
 from gremlin.base_classes import AbstractActionData
 from gremlin.profile import (
     InputItem,
+    Library,
     Profile,
 )
-from gremlin.types import InputType
+from gremlin.types import (
+    ActionInsertionMode,
+    InputType,
+)
 from gremlin.ui.action_model import ActionModel
 from gremlin.ui.input_item_notifier import InputItemNotifier
 from gremlin.ui.profile import (
@@ -259,3 +272,110 @@ def test_occurence_count_increases_when_sharing_action(
         InputItemNotifier().flush()
 
     assert front.occurrenceCount == count + 1
+
+
+@pytest.mark.parametrize(
+    (
+        "create_holder",
+        "create_child",
+        "condition_count",
+        "insertion_mode",
+        "container_type",
+        "expected",
+    ),
+    [
+        (
+            lambda: RootData(InputType.JoystickAxis),
+            DescriptionData,
+            1,
+            ActionInsertionMode.Link,
+            InputType.JoystickAxis,
+            True,
+        ),
+        (
+            lambda: RootData(InputType.JoystickAxis),
+            DescriptionData,
+            1,
+            ActionInsertionMode.Link,
+            InputType.JoystickButton,
+            False,
+        ),
+        (
+            lambda: RootData(InputType.JoystickAxis),
+            DescriptionData,
+            2,
+            ActionInsertionMode.Link,
+            InputType.JoystickButton,
+            False,
+        ),
+        (
+            TempoData,
+            DescriptionData,
+            1,
+            ActionInsertionMode.Link,
+            InputType.JoystickAxis,
+            False,
+        ),
+        (
+            ConditionData,
+            DescriptionData,
+            1,
+            ActionInsertionMode.Link,
+            InputType.JoystickAxis,
+            True,
+        ),
+        (
+            lambda: RootData(InputType.JoystickAxis),
+            DescriptionData,
+            1,
+            ActionInsertionMode.Copy,
+            InputType.JoystickButton,
+            True,
+        ),
+        (
+            lambda: RootData(InputType.JoystickAxis),
+            lambda: MapToVjoyData(InputType.JoystickAxis),
+            1,
+            ActionInsertionMode.Copy,
+            InputType.JoystickButton,
+            False,
+        ),
+    ],
+    ids=[
+        "link-to-same-behavior",
+        "link-to-other-behavior",
+        "link-inside-another-condition",
+        "link-used-in-unassigned-tempo",
+        "link-used-in-unassigned-condition",
+        "copy-to-other-behavior",
+        "copy-holding-vjoy-axis",
+    ],
+)
+def test_used_condition_is_linked_under_one_behavior_and_copied_where_it_fits(
+    create_holder: Callable[[], AbstractActionData],
+    create_child: Callable[[], AbstractActionData],
+    condition_count: int,
+    insertion_mode: ActionInsertionMode,
+    container_type: InputType,
+    expected: bool,
+) -> None:
+    library = Library()
+    child = create_child()
+    conditions = [ConditionData() for _ in range(condition_count)]
+    for held_action, condition in pairwise([child, *conditions]):
+        condition.insert_action(held_action, "true")
+    # Only the innermost Condition is used, the outermost one is inserted.
+    holder = create_holder()
+    holder.insert_action(conditions[0], holder._valid_selectors()[0])
+    for action in [child, *conditions, holder]:
+        library.add_action(action)
+
+    assert (
+        library.is_action_valid_for_insertion(
+            action=conditions[-1],
+            insertion_mode=insertion_mode,
+            container_type=container_type,
+            container_owner=None,
+        )
+        is expected
+    )

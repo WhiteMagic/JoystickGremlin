@@ -9,6 +9,10 @@
             <actions>
                 <action-id>b7c10000-0000-4000-8000-000000000011</action-id>
             </actions>
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>axis</value>
+            </property>
             <property type="float">
                 <name>lower-limit</name>
                 <value>0.5</value>
@@ -35,13 +39,17 @@
             <actions>
                 <action-id>b7c10000-0000-4000-8000-000000000012</action-id>
             </actions>
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>axis</value>
+            </property>
             <property type="float">
                 <name>lower-limit</name>
                 <value>0.5</value>
             </property>
             <property type="float">
                 <name>upper-limit</name>
-                <value>1.0</value>
+                <value>0.9</value>
             </property>
             <property type="string">
                 <name>axis-button-direction</name>
@@ -61,6 +69,10 @@
             <actions>
                 <action-id>b7c10000-0000-4000-8000-000000000013</action-id>
             </actions>
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>hat</value>
+            </property>
             <property type="hat_direction">
                 <name>hat-direction</name>
                 <value>north</value>
@@ -72,6 +84,36 @@
             <property type="string">
                 <name>action-label</name>
                 <value>Hat up</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+
+        <action id="b7c10000-0000-4000-8000-000000000004" type="virtual-button">
+            <actions>
+                <action-id>b7c10000-0000-4000-8000-000000000014</action-id>
+            </actions>
+            <property type="input_type">
+                <name>behavior-type</name>
+                <value>axis</value>
+            </property>
+            <property type="float">
+                <name>lower-limit</name>
+                <value>-0.5</value>
+            </property>
+            <property type="float">
+                <name>upper-limit</name>
+                <value>0.5</value>
+            </property>
+            <property type="string">
+                <name>axis-button-direction</name>
+                <value>above</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Idle cutoff from above</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
@@ -113,6 +155,21 @@
             <property type="string">
                 <name>description</name>
                 <value>hat up</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value></value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+
+        <action id="b7c10000-0000-4000-8000-000000000014" type="description">
+            <property type="string">
+                <name>description</name>
+                <value>idle cutoff</value>
             </property>
             <property type="string">
                 <name>action-label</name>

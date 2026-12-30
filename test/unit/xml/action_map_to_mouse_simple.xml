@@ -1,4 +1,8 @@
 <action id="3f8c1d07-5b2a-4e61-9c84-06ad7e2b41f9" type="map-to-mouse">
+    <property type="input_type">
+        <name>behavior-type</name>
+        <value>axis</value>
+    </property>
     <property type="string">
         <name>mode</name>
         <value>Motion</value>
