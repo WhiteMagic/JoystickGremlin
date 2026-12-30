@@ -22,6 +22,7 @@ from test.application.fakes import (
 )
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
+    HAT_DIRECTIONS,
     INPUT_TYPE_NAMES,
     INPUTS,
     action_order,
@@ -44,16 +45,6 @@ from test.application.ui_interaction import (
 )
 
 ACTION = "Condition"
-HAT_DIRECTIONS = [
-    "north",
-    "northEast",
-    "east",
-    "southEast",
-    "south",
-    "southWest",
-    "west",
-    "northWest",
-]
 
 
 @dataclasses.dataclass(frozen=True)

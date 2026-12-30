@@ -44,6 +44,17 @@ INPUTS = {
     "Button": (InputType.JoystickButton, 3),
     "Hat": (InputType.JoystickHat, 1),
 }
+# Direction names used by the buttons of a HatDirectionToggle.
+HAT_DIRECTIONS = [
+    "north",
+    "northEast",
+    "east",
+    "southEast",
+    "south",
+    "southWest",
+    "west",
+    "northWest",
+]
 # Middle of each insertion mode's half of a library drop slot, as fraction of parent
 # width.
 _INSERTION_MODE_OFFSETS = {"copy": 0.25, "link": 0.75}
@@ -642,6 +653,18 @@ def set_spin_box_value(
 ) -> None:
     ui.type_text(spin_box, typed_number(value))
     ui.wait_for_value(lambda: spin_box.property("value"), pytest.approx(value))
+
+
+def number_field_value(field: QtQuick.QQuickItem) -> float:
+    """Returns the number shown by a text field."""
+    value, is_valid = QtCore.QLocale().toDouble(field.property("text"))
+    assert is_valid, f"Field shows '{field.property('text')}'"
+    return value
+
+
+def set_number_field(ui: UiDriver, field: QtQuick.QQuickItem, value: float) -> None:
+    ui.type_text(field, typed_number(value))
+    ui.wait_for_value(lambda: number_field_value(field), pytest.approx(value))
 
 
 def click_and_validate(

@@ -19,9 +19,10 @@ from gremlin.types import Point2D
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
     add_logical_input_with_action,
+    number_field_value,
     reload_action,
+    set_number_field,
     set_spin_box_value,
-    typed_number,
 )
 
 ACTION = "Response Curve"
@@ -131,17 +132,6 @@ def _wait_for_points(ui: UiDriver, expected: Points) -> None:
     except pytestqt.exceptions.TimeoutError:
         pass
     assert matches(), f"Control points are {_centers()} instead of {expected}"
-
-
-def _field_value(field: QtQuick.QQuickItem) -> float:
-    value, is_valid = QtCore.QLocale().toDouble(field.property("text"))
-    assert is_valid, f"Field shows '{field.property('text')}'"
-    return value
-
-
-def _set_field(ui: UiDriver, field: QtQuick.QQuickItem, value: float) -> None:
-    ui.type_text(field, typed_number(value))
-    ui.wait_for_value(lambda: _field_value(field), pytest.approx(value))
 
 
 @pytest.mark.parametrize("curve_type", CURVE_TYPES)
@@ -264,10 +254,10 @@ def test_deadzone(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     label, action = _add_response_curve(ui)
     lower_slider = ui.find_item("lowerDeadzoneSlider", action)
     upper_slider = ui.find_item("upperDeadzoneSlider", action)
-    _set_field(ui, ui.find_item("firstValueField", lower_slider), -0.9)
-    _set_field(ui, ui.find_item("secondValueField", lower_slider), -0.1)
-    _set_field(ui, ui.find_item("firstValueField", upper_slider), 0.1)
-    _set_field(ui, ui.find_item("secondValueField", upper_slider), 0.9)
+    set_number_field(ui, ui.find_item("firstValueField", lower_slider), -0.9)
+    set_number_field(ui, ui.find_item("secondValueField", lower_slider), -0.1)
+    set_number_field(ui, ui.find_item("firstValueField", upper_slider), 0.1)
+    set_number_field(ui, ui.find_item("secondValueField", upper_slider), 0.9)
     expected = [-0.9, -0.1, 0.1, 0.9]
     assert _response_curve().deadzone == pytest.approx(expected)
 
@@ -276,7 +266,7 @@ def test_deadzone(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     lower_slider = ui.find_item("lowerDeadzoneSlider", action)
     upper_slider = ui.find_item("upperDeadzoneSlider", action)
     shown = [
-        _field_value(ui.find_item(field, slider))
+        number_field_value(ui.find_item(field, slider))
         for slider in [lower_slider, upper_slider]
         for field in ["firstValueField", "secondValueField"]
     ]
