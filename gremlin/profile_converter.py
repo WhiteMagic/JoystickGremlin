@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Converts a Joystick Gremlin R13 profile (version 9) to the current format.
+"""Upgrades a Joystick Gremlin R13 profile (version 9) to the R14 format.
 
-The converter writes a profile in the R14 format (profile version 14) as plain
-XML and lets profile_migration bring it up to the current version. It does not
-use any action or profile class, so changes to those cannot break it, a new
-profile version only needs a migration step.
+This is the first step of profile_migration, later steps bring the R14 format
+(profile version 14) up to the current version. It works on plain XML and does
+not use any action or profile class, so changes to those cannot break it.
 
 R13 shape: mappings live inside each device/mode, a control holds one or more
 <container>, each with one or more <action-set>:
@@ -58,8 +57,8 @@ Mapping of R13 constructs:
 
 R13 runs response curves before everything else in an action-set regardless
 of where they appear; a sequence runs in order, so curves are moved to the
-front. Anything that cannot be converted is listed in the report rather than
-dropped silently.
+front. Anything that cannot be converted is logged rather than dropped
+silently.
 
 Text to speech did not exist in R14, its action is written in the current
 format.
@@ -68,17 +67,14 @@ format.
 from __future__ import annotations
 
 import collections
+import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
-from xml.dom import minidom
 from xml.etree import ElementTree
 
-from gremlin import error, profile_migration, util
+from gremlin import error, util
 
-LEGACY_VERSION = 9
-OUTPUT_VERSION = 14
 CONTROL_KINDS = ("axis", "button", "hat", "key")
 
 # Names used by the R14 format.
@@ -139,66 +135,23 @@ _DEFAULT_MACRO_DELAY = 0.05
 _TTS_DEFAULT_QUEUE_MODE = "queue-back"
 
 
-def profile_version(fpath: Path) -> int:
-    """Returns the version of the profile stored in the given file.
-
-    Only the root element is parsed, so this is cheap even for large profiles.
+def upgrade_from_9(root: ElementTree.Element) -> None:
+    """Upgrades a version 9 profile to version 14 in place.
 
     Args:
-        fpath: path to the profile file
-
-    Returns:
-        Profile version, 0 if the file has none
+        root: root element of the profile's XML document
     """
-    for _, elem in ElementTree.iterparse(str(fpath), events=("start",)):
-        return int(elem.get("version", "0"))
-    return 0
+    try:
+        converted = Converter(root).convert()
+    except ValueError as e:
+        raise error.ProfileError(f"Invalid R13 profile content: {e}") from e
+    root.clear()
+    root.extend(converted)
 
 
-def app_release() -> int:
-    """Returns the release of the running application, e.g. 16 for 16.2.0."""
-    return util.parse_version(util.get_code_version())[0]
-
-
-def converted_path(src: Path) -> Path:
-    """Returns the path a converted copy of the given R13 profile is saved to."""
-    return src.with_name(f"{src.stem}-R{app_release()}{src.suffix}")
-
-
-def report_path(dst: Path) -> Path:
-    """Returns the path of the report accompanying a converted profile."""
-    return dst.with_name(f"{dst.stem}.report.txt")
-
-
-def convert_file(src: Path, dst: Path, block_uninherited: bool = True) -> Report:
-    """Converts an R13 profile into one of the current version.
-
-    Args:
-        src: R13 profile to convert
-        dst: path to write the converted profile to
-        block_uninherited: add empty action sequences where R13's per-device
-            inheritance did not inherit but the global mode tree would
-
-    Returns:
-        Report listing everything that could not be converted
-    """
-    src_root = ElementTree.parse(str(src)).getroot()
-    version = int(src_root.get("version", "0"))
-    if version != LEGACY_VERSION:
-        raise error.ProfileError(
-            f"Expected profile version {LEGACY_VERSION}, got {version}."
-        )
-
-    report = Report()
-    root = Converter(src_root, report).convert(block_uninherited)
-    # The converted file is not a user's profile to back up.
-    profile_migration.migrate_profile(root, dst, backup=False)
-
-    ugly_xml = ElementTree.tostring(root, encoding="utf-8")
-    dom_xml = minidom.parseString(ugly_xml)
-    with open(dst, "w", encoding="utf-8-sig") as out:
-        out.write(dom_xml.toprettyxml(indent="    "))
-    return report
+def _warn(where: object, msg: str) -> None:
+    """Logs something of the R13 profile that could not be converted."""
+    logging.getLogger("system").warning(f"R13 profile conversion, {where}: {msg}")
 
 
 def guid(text: str) -> uuid.UUID:
@@ -276,26 +229,8 @@ def _axis_mode(step: ElementTree.Element) -> str:
 
 
 @dataclass
-class Report:
-    issues: list[str] = field(default_factory=list)
-    counts: collections.Counter[str] = field(default_factory=collections.Counter)
-
-    def __len__(self) -> int:
-        return len(self.issues)
-
-    def add(self, where: str, msg: str) -> None:
-        self.issues.append(f"{where}: {msg}")
-
-    def lines(self) -> list[str]:
-        return [f"{len(self.issues)} issue(s)"] + self.issues
-
-    def write(self, fpath: Path) -> None:
-        fpath.write_text("\n".join(self.lines()) + "\n", encoding="utf-8")
-
-
-@dataclass
 class Ctx:
-    """Where we are in the R13 profile, for report lines."""
+    """Where we are in the R13 profile, for log messages."""
 
     device: str
     mode: str
@@ -327,9 +262,8 @@ def _input_id(ctrl: ElementTree.Element) -> int:
 class Converter:
     """Builds the R14 profile XML from the root element of an R13 profile."""
 
-    def __init__(self, src: ElementTree.Element, report: Report) -> None:
+    def __init__(self, src: ElementTree.Element) -> None:
         self.src = src
-        self.report = report
         self.library = ElementTree.Element("library")
         self.actions: dict[uuid.UUID, ElementTree.Element] = {}
         self.items: dict[tuple[uuid.UUID, str, str, int], ElementTree.Element] = {}
@@ -358,7 +292,6 @@ class Converter:
         node.append(_prop("activation-mode", activation, "activation-mode"))
         self.library.append(node)
         self.actions[action_id] = node
-        self.report.counts[tag] += 1
         return action_id
 
     def set_activation(self, action_id: uuid.UUID, activation: str) -> None:
@@ -422,7 +355,7 @@ class Converter:
         parents: dict[str, str | None] = {}
         for name, parent in tree.items():
             if parent and parent not in tree:
-                self.report.add(name, f"inherits from unknown mode '{parent}'")
+                _warn(name, f"inherits from unknown mode '{parent}'")
                 parent = None
             parents[name] = parent
 
@@ -473,7 +406,7 @@ class Converter:
 
     # -- main loop ----------------------------------------------------------
 
-    def convert(self, block_uninherited: bool) -> ElementTree.Element:
+    def convert(self) -> ElementTree.Element:
         tree = self.mode_tree()
 
         for dev in self._devices():
@@ -493,7 +426,7 @@ class Converter:
                         ctrl.get("description", ""),
                     )
                     self.convert_control(dev_id, ctrl, ctx)
-            self.check_inheritance(dev, dev_id, dev_name, tree, block_uninherited)
+            self.block_inheritance(dev, dev_id, dev_name, tree)
 
         # vJoy-as-input mappings; the current format configures those
         # differently, so only list them.
@@ -511,12 +444,12 @@ class Converter:
                         ctrl.get("id", ""),
                         ctrl.get("description", ""),
                     )
-                    self.report.add(
+                    _warn(
                         str(ctx),
                         f"vJoy-as-input mapping not converted: {', '.join(tags)}",
                     )
 
-        root = ElementTree.Element("profile", {"version": str(OUTPUT_VERSION)})
+        root = ElementTree.Element("profile")
         inputs = ElementTree.SubElement(root, "inputs")
         inputs.extend(
             item
@@ -557,7 +490,7 @@ class Converter:
         ctype = container.get("type", "basic")
         sets = container.findall("action-set")
         if container.find("activation-condition") is not None:
-            self.report.add(
+            _warn(
                 str(ctx), f"container-level activation-condition on '{ctype}' ignored"
             )
 
@@ -631,7 +564,7 @@ class Converter:
             ]
             return seq
 
-        self.report.add(str(ctx), f"container type '{ctype}' not supported, skipped")
+        _warn(str(ctx), f"container type '{ctype}' not supported, skipped")
         return None
 
     def virtual_button(
@@ -681,7 +614,7 @@ class Converter:
                 self, "a_" + elem.tag.replace("-", "_"), None
             )
             if fn is None:
-                self.report.add(str(ctx), f"action '{elem.tag}' not supported, skipped")
+                _warn(str(ctx), f"action '{elem.tag}' not supported, skipped")
                 continue
             action_id = fn(elem, ctx)
             if action_id is None:
@@ -707,7 +640,7 @@ class Converter:
             elif comps == {"released"}:
                 self.set_activation(action_id, "release")
             else:
-                self.report.add(
+                _warn(
                     str(ctx),
                     f"'{elem.tag}' action condition {sorted(map(str, comps))} "
                     "not converted",
@@ -758,9 +691,7 @@ class Converter:
                 _hat("direction", comparison or ""),
             )
         if comparator is None:
-            self.report.add(
-                str(ctx), f"condition on '{input_kind}' input not converted"
-            )
+            _warn(str(ctx), f"condition on '{input_kind}' input not converted")
             return None
 
         condition = _node("condition")
@@ -796,7 +727,7 @@ class Converter:
                 )
             )
         else:
-            self.report.add(str(ctx), f"condition type '{ctype}' not converted")
+            _warn(str(ctx), f"condition type '{ctype}' not converted")
             return None
         return condition
 
@@ -852,7 +783,7 @@ class Converter:
         filename = e.get("file", "")
         # A profile with a missing sound file does not load.
         if not util.file_exists_and_is_accessible(filename):
-            self.report.add(str(ctx), f"sound file {filename!r} not found, skipped")
+            _warn(str(ctx), f"sound file {filename!r} not found, skipped")
             return None
         return self.new_action(
             "play-sound",
@@ -864,7 +795,7 @@ class Converter:
 
     def a_text_to_speech(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID | None:
         if not e.get("text", "").strip():
-            self.report.add(str(ctx), "text to speech without text, skipped")
+            _warn(str(ctx), "text to speech without text, skipped")
             return None
         return self.new_action(
             "text-to-speech",
@@ -880,7 +811,7 @@ class Converter:
     def a_load_profile(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID | None:
         filename = e.get("file", "")
         if not util.file_exists_and_is_accessible(filename):
-            self.report.add(str(ctx), f"profile {filename!r} not found, skipped")
+            _warn(str(ctx), f"profile {filename!r} not found, skipped")
             return None
         return self.new_action(
             "load-profile",
@@ -908,7 +839,7 @@ class Converter:
 
     def a_map_to_keyboard(self, e: ElementTree.Element, ctx: Ctx) -> uuid.UUID | None:
         if e.find(".//key") is None:
-            self.report.add(str(ctx), "map to keyboard without keys, skipped")
+            _warn(str(ctx), "map to keyboard without keys, skipped")
             return None
         return self.new_action(
             "map-to-keyboard",
@@ -965,7 +896,7 @@ class Converter:
             elif mtype in ("piecewise-linear", "linear"):
                 points = sorted(raw)
             else:
-                self.report.add(
+                _warn(
                     str(ctx), f"response curve type '{mtype}' unknown, kept as linear"
                 )
 
@@ -1086,21 +1017,23 @@ class Converter:
                     ]
                 )
         else:
-            self.report.add(str(ctx), f"macro step '{tag}' not supported, skipped")
+            _warn(str(ctx), f"macro step '{tag}' not supported, skipped")
             return None
         return node
 
     # -- inheritance differences --------------------------------------------
 
-    def check_inheritance(
+    def block_inheritance(
         self,
         dev: ElementTree.Element,
         dev_id: uuid.UUID,
         dev_name: str,
         tree: dict[str, str | None],
-        block: bool,
     ) -> None:
-        """Report (or block) inputs a global mode tree would newly inherit."""
+        """Blocks inputs the global mode tree would newly inherit.
+
+        R13 inheritance was per device, such inputs get an empty action sequence.
+        """
         modes = {m.get("name", ""): m for m in dev.findall("mode")}
 
         def mapped(mode_name: str) -> dict[tuple[str, str], ElementTree.Element]:
@@ -1140,26 +1073,20 @@ class Converter:
             ids = ", ".join(
                 f"{k} {i}" for k, i in sorted(leaks, key=lambda x: (x[0], int(x[1])))
             )
-            action = (
-                "blocked with empty action sequences"
-                if block
-                else "may inherit via the global mode tree"
-            )
-            self.report.add(
-                f"{dev_name} / {name}",
+            logging.getLogger("system").info(
+                f"R13 profile conversion, {dev_name} / {name}: "
                 f"R13 inherit={m.get('inherit')!r}, global parent={tree.get(name)!r}; "
-                f"{len(leaks)} inputs {action}: {ids}",
+                f"{len(leaks)} inputs blocked with empty action sequences: {ids}"
             )
-            if block:
-                for kind, cid in leaks:
-                    item = self.input_item(
-                        dev_id,
-                        kind,
-                        _input_id(ElementTree.Element(kind, id=cid)),
-                        name,
-                    )
-                    if item.find("action-configuration") is None:
-                        self.add_sequence(item, kind, Sequence())
+            for kind, cid in leaks:
+                item = self.input_item(
+                    dev_id,
+                    kind,
+                    _input_id(ElementTree.Element(kind, id=cid)),
+                    name,
+                )
+                if item.find("action-configuration") is None:
+                    self.add_sequence(item, kind, Sequence())
 
 
 def _sorted_bezier_points(

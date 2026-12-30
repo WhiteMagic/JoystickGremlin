@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import collections
+import logging
 import pathlib
+import shutil
 import uuid
 from unittest import mock
 from xml.etree import ElementTree
@@ -14,7 +16,7 @@ from action_plugins.description import DescriptionData
 from action_plugins.map_to_vjoy import MapToVjoyData
 from action_plugins.smart_toggle import SmartToggleData
 from action_plugins.virtual_button import VirtualButtonData
-from gremlin import error, profile, profile_converter, shared_state
+from gremlin import profile, profile_converter, profile_migration, shared_state
 from gremlin.base_classes import AbstractActionData
 from gremlin.types import AxisButtonDirection, InputType
 
@@ -98,8 +100,13 @@ def _load(fpath: pathlib.Path) -> profile.Profile:
     return loaded
 
 
-def _inputs(fpath: pathlib.Path) -> set[tuple[str, str, str, str]]:
+def _convert(fpath: pathlib.Path) -> ElementTree.Element:
     root = ElementTree.parse(str(fpath)).getroot()
+    profile_migration.migrate_profile(root, fpath)
+    return root
+
+
+def _inputs(root: ElementTree.Element) -> set[tuple[str, str, str, str]]:
     return {
         (
             node.findtext("device-id", ""),
@@ -111,75 +118,45 @@ def _inputs(fpath: pathlib.Path) -> set[tuple[str, str, str, str]]:
     }
 
 
-def _modes(fpath: pathlib.Path) -> list[tuple[str | None, str | None]]:
-    root = ElementTree.parse(str(fpath)).getroot()
+def _modes(root: ElementTree.Element) -> list[tuple[str | None, str | None]]:
     return [(node.get("parent"), node.text) for node in root.findall("./modes/mode")]
 
 
-def test_profile_version(xml_dir: pathlib.Path) -> None:
-    assert profile_converter.profile_version(xml_dir / "R13-profile.xml") == 9
-    assert (
-        profile_converter.profile_version(xml_dir / "R13-profile-R16.xml")
-        == profile.Profile.current_version
-    )
+def test_load_r13_profile(xml_dir: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    src = tmp_path / "R13-profile.xml"
+    shutil.copyfile(xml_dir / "R13-profile.xml", src)
+    original = src.read_bytes()
 
+    loaded = _load(src)
 
-def test_paths() -> None:
-    release = profile_converter.app_release()
-    dst = profile_converter.converted_path(pathlib.Path("p/R13-profile.xml"))
-    assert dst == pathlib.Path(f"p/R13-profile-R{release}.xml")
-    assert profile_converter.report_path(dst) == pathlib.Path(
-        f"p/R13-profile-R{release}.report.txt"
-    )
-
-
-def test_release_follows_app_version() -> None:
-    with mock.patch.object(profile_converter.util, "get_code_version") as version:
-        version.return_value = "17.3.1"
-        assert profile_converter.app_release() == 17
-
-
-@pytest.mark.parametrize("block_uninherited", [False, True])
-def test_convert_file(
-    xml_dir: pathlib.Path, tmp_path: pathlib.Path, block_uninherited: bool
-) -> None:
-    src = xml_dir / "R13-profile.xml"
-    dst = tmp_path / "converted.xml"
-    profile_converter.convert_file(src, dst, block_uninherited)
-
-    # The output is in the current format, without a backup of an older one.
-    assert profile_converter.profile_version(dst) == profile.Profile.current_version
-    assert [p.name for p in tmp_path.iterdir()] == [dst.name]
+    # Loading leaves the file alone and keeps a backup of the old version.
+    assert src.read_bytes() == original
+    assert src.with_suffix(".xml.r9").read_bytes() == original
 
     want = r13_remaps(ElementTree.parse(str(src)).getroot())
-    got, tags = r16_remaps(_load(dst))
+    got, tags = r16_remaps(loaded)
     assert got == want
     assert tags["map-to-vjoy"] == 39
 
-    # The reference is the conversion without blocking.
-    reference = xml_dir / "R13-profile-R16.xml"
-    assert _modes(dst) == _modes(reference)
-    if block_uninherited:
-        assert len(_inputs(dst)) > len(_inputs(reference))
-    else:
-        assert _inputs(dst) == _inputs(reference)
 
+def test_converted_structure(xml_dir: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    src = tmp_path / "R13-profile.xml"
+    shutil.copyfile(xml_dir / "R13-profile.xml", src)
+    converted = _convert(src)
+    reference = ElementTree.parse(str(xml_dir / "R13-profile-R16.xml")).getroot()
 
-def test_convert_file_rejects_current_version(
-    xml_dir: pathlib.Path, tmp_path: pathlib.Path
-) -> None:
-    with pytest.raises(error.ProfileError):
-        profile_converter.convert_file(
-            xml_dir / "R13-profile-R16.xml", tmp_path / "out.xml"
-        )
+    assert converted.get("version") == str(profile.Profile.current_version)
+    assert _modes(converted) == _modes(reference)
+    # The reference lacks the empty sequences which block mode inheritance.
+    assert _inputs(reference) < _inputs(converted)
 
 
 def test_axis_virtual_button_becomes_action(
     xml_dir: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
-    dst = tmp_path / "converted.xml"
-    profile_converter.convert_file(xml_dir / "R13-profile.xml", dst)
-    converted = _load(dst)
+    src = tmp_path / "R13-profile.xml"
+    shutil.copyfile(xml_dir / "R13-profile.xml", src)
+    converted = _load(src)
 
     # MOZA AB9 "VR ZOOM" axis: two smart toggles, each on an axis range.
     item = converted.get_input_item(
@@ -273,21 +250,26 @@ _ALL_ACTIONS = f"""<?xml version="1.0"?>
 """
 
 
-def test_convert_all_actions(tmp_path: pathlib.Path) -> None:
+def test_convert_all_actions(
+    tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture
+) -> None:
     src = tmp_path / "all.xml"
     src.write_text(_ALL_ACTIONS)
-    dst = tmp_path / "converted.xml"
-    report = profile_converter.convert_file(src, dst)
+    with caplog.at_level(logging.WARNING, logger="system"):
+        loaded = _load(src)
 
-    # Actions that would keep the profile from loading are reported and left out.
-    assert [issue.split(": ", 1)[1] for issue in report.issues] == [
+    # Actions that would keep the profile from loading are logged and left out.
+    messages = [r.getMessage() for r in caplog.records]
+    assert [
+        m.split(": ", 1)[1] for m in messages if m.startswith("R13 profile conversion")
+    ] == [
         "sound file 'missing.wav' not found, skipped",
         "text to speech without text, skipped",
         "profile 'missing.xml' not found, skipped",
         "map to keyboard without keys, skipped",
     ]
 
-    _, tags = r16_remaps(_load(dst))
+    _, tags = r16_remaps(loaded)
     assert tags == {
         "root": 7,
         "tempo": 1,

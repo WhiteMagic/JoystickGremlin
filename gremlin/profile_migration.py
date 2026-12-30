@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 
 from gremlin import (
     error,
+    profile_converter,
     util,
 )
 from gremlin.types import (
@@ -181,13 +182,12 @@ def _create_backup_on_migration(fpath: Path, version: int) -> None:
 # Sequentially ordered list of profile upgrades, each turning a profile of the
 # first version into one of the second.
 _UPGRADES = [
+    (9, 14, profile_converter.upgrade_from_9),
     (14, 17, _upgrade_from_14),
 ]
 
 
-def migrate_profile(
-    root: ElementTree.Element, fpath: Path, backup: bool = True
-) -> None:
+def migrate_profile(root: ElementTree.Element, fpath: Path) -> None:
     """Upgrades a profile's XML document to the current format in place.
 
     Profiles of a version without an upgrade path are left unchanged.
@@ -195,11 +195,9 @@ def migrate_profile(
     Args:
         root: root element of the profile's XML document
         fpath: path of the profile file, used in the upgrade log message
-        backup: whether to back up the profile file before upgrading it
     """
     version = int(root.get("version", "0"))
-    if backup:
-        _create_backup_on_migration(Path(fpath), version)
+    _create_backup_on_migration(Path(fpath), version)
     for source_version, target_version, upgrade in _UPGRADES:
         if version == source_version:
             upgrade(root)
