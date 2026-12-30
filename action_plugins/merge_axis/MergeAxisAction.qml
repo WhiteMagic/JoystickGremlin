@@ -66,6 +66,10 @@ Item {
                 Component.onCompleted: () => {
                     currentIndex = root.actionModel.currentSelectionIndex
                 }
+                // Replacing the model resets the index.
+                onModelChanged: () => {
+                    currentIndex = root.actionModel.currentSelectionIndex
+                }
                 Connections {
                     target: root.actionModel
                     function onSelectionChanged() {

@@ -437,6 +437,34 @@ class ActionSequenceModel(QtCore.QObject):
             self._create_action_models()
             self.rootActionChanged.emit()
 
+    def replace_action(
+        self, action_index: SequenceIndex, action: AbstractActionData
+    ) -> list[gremlin.profile.InputItem]:
+        """Replaces the specified action with another one without updating the models.
+
+        Args:
+            action_index: sequence index of the action to replace
+            action: the action to put in its place
+
+        Returns:
+            Input items of the inputs that no longer use the replaced action in any mode
+        """
+        profile = cast(gremlin.profile.Profile, shared_state.current_profile)
+        replaced_action = self.get_action_model_by_sidx(action_index.index).action_data
+
+        previous_items = profile.input_items_using_action(replaced_action)
+        self.append_action(action, action_index)
+        self.remove_action(action_index, perform_sync=False)
+        remaining_inputs = {
+            (item.device_id, item.input_type, item.input_id)
+            for item in profile.input_items_using_action(replaced_action)
+        }
+        return [
+            item
+            for item in previous_items
+            if (item.device_id, item.input_type, item.input_id) not in remaining_inputs
+        ]
+
     def append_action(
         self,
         action_data: AbstractActionData,

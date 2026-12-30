@@ -190,7 +190,6 @@ class AbstractActionData(ABC):
             return obj
         else:
             obj = cls._do_create(mode, behavior_type)
-            obj.action_label = cls.name
             if obj is None:
                 raise GremlinError("Unable to create an object")
             return obj

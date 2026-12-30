@@ -38,6 +38,7 @@ from gremlin.ui.action_model import (
     SequenceIndex,
 )
 from gremlin.ui.device import InputIdentifier
+from gremlin.ui.input_item_notifier import notify_input_items_using_action
 from gremlin.ui.profile import (
     LabelValueSelectionModel,
     reuse_or_replace_selection_model,
@@ -142,15 +143,18 @@ class DualAxisDeadzoneModel(ActionModel):
         action = DualAxisDeadzoneData.create(
             DataCreationMode.Create, self._sequence_model.input_type
         )
-        action.label = "Dual Axis Deadzone"
-
         self.library.add_action(action)
         self.modelChanged.emit()
 
     @QtCore.Property(LabelValueSelectionModel, notify=modelChanged)
     def deadzoneActionList(self) -> LabelValueSelectionModel:
+        parent = self._sequence_model.get_parent_action(self.sequence_index.index)
         deadzone_actions = sorted(
-            self.library.actions_by_type(DualAxisDeadzoneData),
+            (
+                action
+                for action in self.library.actions_by_type(DualAxisDeadzoneData)
+                if not self.library.would_create_cycle(action, parent)
+            ),
             key=lambda x: x.label,
         )
 
@@ -188,22 +192,26 @@ class DualAxisDeadzoneModel(ActionModel):
         if util.parse_id_or_uuid(uuid_str) == self._data.id:
             return
 
-        # Remove current input item assignments from the action being deselected
-        item = self._sequence_model.input_item
-        identifier = InputIdentifier(item.device_id, item.input_type, item.input_id)
+        action = self.library.get_action(util.parse_id_or_uuid(uuid_str))
+        parent = self._sequence_model.get_parent_action(self.sequence_index.index)
+        if self.library.would_create_cycle(action, parent):
+            # Puts the dropdown back to the current action.
+            self.modelChanged.emit()
+            return
 
-        if self._data.axis1 == identifier:
+        # Remove assignments of inputs that no longer use the deselected action
+        unassigned_inputs = [
+            InputIdentifier(item.device_id, item.input_type, item.input_id)
+            for item in self._sequence_model.replace_action(self.sequence_index, action)
+        ]
+        if self._data.axis1 in unassigned_inputs:
             self._data.axis1 = InputIdentifier()
-        if self._data.axis2 == identifier:
+        if self._data.axis2 in unassigned_inputs:
             self._data.axis2 = InputIdentifier()
 
-        # Update the library and action entries
-        self._sequence_model.append_action(
-            self.library.get_action(util.parse_id_or_uuid(uuid_str)),
-            self.sequence_index,
-        )
-        self._sequence_model.remove_action(self.sequence_index)
-        self._sequence_model.rootActionChanged.emit()
+        self._sequence_model.sync_data()
+        notify_input_items_using_action(parent)
+        notify_input_items_using_action(self._data)
 
     @QtCore.Property(float, notify=modelChanged)
     def innerDeadzone(self) -> float:
@@ -273,7 +281,7 @@ class DualAxisDeadzoneData(AbstractActionData):
     def __init__(self, behavior_type: InputType = InputType.JoystickAxis) -> None:
         super().__init__(behavior_type)
 
-        self.label = ""
+        self.label = self.name
         self.inner_deadzone = 0.0
         self.outer_deadzone = 1.0
         self.axis1 = InputIdentifier()
