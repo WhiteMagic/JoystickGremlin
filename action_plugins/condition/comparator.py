@@ -155,6 +155,8 @@ class DirectionComparatorModel(AbstractComparatorModel):
 class AbstractComparator(metaclass=ABCMeta):
     """Base class of all comparators, provides logic and data."""
 
+    model: type[Any]
+
     @abstractmethod
     def from_xml(self, node: ElementTree.Element) -> None:
         pass
