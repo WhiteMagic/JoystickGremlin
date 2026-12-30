@@ -91,11 +91,13 @@ def profile_setup(
     merge_axis_action.insert_action(map_to_logical_action, "children")
     for input_id in [logical_input_axis_1.id, logical_input_axis_2.id]:
         # Add input item and its action sequence.
-        input_item = profile.InputItem(profile_for_test.library)
-        input_item.device_id = dill.UUID_LogicalDevice
-        input_item.input_id = input_id
-        input_item.input_type = types.InputType.JoystickAxis
-        input_item.mode = mode_manager.ModeManager().current.name
+        input_item = profile.InputItem(
+            profile_for_test.library,
+            device_id=dill.UUID_LogicalDevice,
+            input_type=types.InputType.JoystickAxis,
+            input_id=input_id,
+            mode=mode_manager.ModeManager().current.name,
+        )
         input_item.action_sequences.append(root_action)
         profile_for_test.inputs.setdefault(dill.UUID_LogicalDevice, []).append(
             input_item

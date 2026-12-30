@@ -54,6 +54,8 @@ class SplitAxisFunctor(AbstractFunctor):
 
 
 class SplitAxisModel(ActionModel):
+    _data: SplitAxisData
+
     splitValueChanged = QtCore.Signal()
 
     def __init__(

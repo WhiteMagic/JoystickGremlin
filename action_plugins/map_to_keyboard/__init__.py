@@ -55,6 +55,8 @@ class MapToKeyboardFunctor(AbstractFunctor):
 
 
 class MapToKeyboardModel(ActionModel):
+    _data: MapToKeyboardData
+
     # Signal emitted when the description variable's content changes
     changed = QtCore.Signal()
 

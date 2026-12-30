@@ -70,12 +70,11 @@ def test_delete_action_sequence_removes_root_and_unused_children_from_library(
     p = Profile()
     # Sequence creation adds the Root to the current profile's library.
     monkeypatch.setattr(shared_state, "current_profile", p)
-    input_item = p.get_input_item(
+    input_item = p.get_or_create_input_item(
         device_guid=get_fake_device_guid(is_virtual=False).uuid,
         input_type=InputType.JoystickButton,
         input_id=1,
         mode="Default",
-        create_if_missing=True,
     )
     model = InputItemModel(input_item=input_item, enumeration_index=0)
     model.createActionSequenceAtIndex(0)

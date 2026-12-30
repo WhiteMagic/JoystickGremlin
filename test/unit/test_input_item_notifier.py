@@ -22,7 +22,7 @@ from gremlin.ui.input_item_notifier import (
 )
 from test.unit.conftest import get_fake_device_guid
 
-# Ensure that the test waits long enough for the immediate emit to arrive.
+# Shorter than DEBOUNCE_INTERVAL_MS, so a debounced emit does not arrive in time.
 IMMEDIATE_EMIT_TIMEOUT_MS = 50
 # Two pauses outlast DEBOUNCE_INTERVAL_MS, one does not.
 TYPING_PAUSE_MS = 100
@@ -30,14 +30,12 @@ TYPING_PAUSE_MS = 100
 
 def _create_button(profile: Profile, input_id: int) -> InputItem:
     """Creates a button input item for the given profile and input ID."""
-    input_item = profile.get_input_item(
+    input_item = profile.get_or_create_input_item(
         get_fake_device_guid(is_virtual=False).uuid,
         InputType.JoystickButton,
         input_id,
         mode="Default",
-        create_if_missing=True,
     )
-    assert input_item is not None
     return input_item
 
 

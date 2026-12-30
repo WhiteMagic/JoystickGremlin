@@ -6,7 +6,6 @@ from abc import (
 )
 from typing import (
     TYPE_CHECKING,
-    cast,
     override,
 )
 from xml.etree import ElementTree
@@ -112,7 +111,8 @@ class VirtualAxisButton(VirtualButton):
         self._last_value = None
 
     def __call__(self, event: Event, value: Value) -> list[bool]:
-        position = cast(float, value.current) if value.current is not None else 0.0
+        assert not isinstance(value.current, HatDirection)
+        position = value.current if value.current is not None else 0.0
         forced_activation = False
         direction = AxisButtonDirection.Anywhere
 
@@ -234,6 +234,8 @@ class VirtualButtonFunctor(AbstractFunctor):
 
 
 class VirtualButtonModel(ActionModel):
+    _data: VirtualButtonData
+
     changed = QtCore.Signal()
 
     def __init__(

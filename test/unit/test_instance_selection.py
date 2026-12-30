@@ -53,15 +53,11 @@ def _get_input_item(
     profile: Profile, input_id: int, mode: str = "Default"
 ) -> InputItem:
     """Returns the axis with the given id, created if missing."""
-    return cast(
-        "InputItem",
-        profile.get_input_item(
-            device_guid=get_fake_device_guid(is_virtual=False).uuid,
-            input_type=InputType.JoystickAxis,
-            input_id=input_id,
-            mode=mode,
-            create_if_missing=True,
-        ),
+    return profile.get_or_create_input_item(
+        device_guid=get_fake_device_guid(is_virtual=False).uuid,
+        input_type=InputType.JoystickAxis,
+        input_id=input_id,
+        mode=mode,
     )
 
 

@@ -211,6 +211,8 @@ class ControlPoint(QtCore.QObject):
 
 
 class ResponseCurveModel(ActionModel):
+    _data: ResponseCurveData
+
     changed = QtCore.Signal()
     deadzoneChanged = QtCore.Signal()
     curveChanged = QtCore.Signal()

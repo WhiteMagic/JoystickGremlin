@@ -4,7 +4,6 @@ import enum
 import math
 from typing import (
     TYPE_CHECKING,
-    cast,
     override,
 )
 from xml.etree import ElementTree
@@ -195,9 +194,10 @@ class MapToMouseFunctor(AbstractFunctor):
         if value.current == HatDirection.Center:
             self._motion.clear(key)
         else:
+            assert isinstance(value.current, HatDirection)
             # Hat directions are cartesian with y pointing up, screen
             # coordinates have y growing downwards.
-            hat_x, hat_y = cast(HatDirection, value.current).value
+            hat_x, hat_y = value.current.value
             self._motion.set_accelerated_motion(
                 key,
                 sendinput.Vector2(hat_x, -hat_y).normalize(),
@@ -208,6 +208,8 @@ class MapToMouseFunctor(AbstractFunctor):
 
 
 class MapToMouseModel(ActionModel):
+    _data: MapToMouseData
+
     # Signal emitted when the description variable's content changes
     changed = QtCore.Signal()
 

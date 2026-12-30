@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     ClassVar,
-    cast,
 )
 
 from PySide6 import QtCore
@@ -19,7 +18,10 @@ from gremlin.error import (
     MissingImplementationError,
 )
 from gremlin.plugin_manager import PluginManager
-from gremlin.profile import Library
+from gremlin.profile import (
+    Library,
+    is_root_action,
+)
 from gremlin.signal import signal
 from gremlin.types import (
     ActionActivationMode,
@@ -31,7 +33,6 @@ from gremlin.ui.input_item_notifier import notify_input_items_using_action
 from gremlin.util import resource_path
 
 if TYPE_CHECKING:
-    from action_plugins.root import RootData
     from gremlin.base_classes import AbstractActionData
     from gremlin.ui.profile import ActionSequenceModel
 
@@ -379,8 +380,8 @@ class ActionModel(QtCore.QObject):
         # a simple single chain sequence the top action carries the description.
         if (
             action_insertion_mode == ActionInsertionMode.Copy
-            and action.tag == "root"
-            and (description := cast("RootData", action).description)
+            and is_root_action(action)
+            and (description := action.description)
             and len(inserted_actions) == 1
             and inserted_actions[0].action_label == type(inserted_actions[0]).name
         ):
@@ -585,7 +586,7 @@ class ActionPriorityListModel(QtCore.QAbstractListModel):
             raise GremlinError("Invalid role encountered")
 
         data = self._config.value(*self._cfg_key)[index.row()]
-        match cast(str, self.roles.get(role, "")):
+        match self.roles.get(role, ""):
             case "name":
                 return data[0]
             case "visible":

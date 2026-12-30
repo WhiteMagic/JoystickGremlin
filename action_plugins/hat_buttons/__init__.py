@@ -153,6 +153,8 @@ class HatButtonsFunctor(AbstractFunctor):
 
 
 class HatButtonsModel(ActionModel):
+    _data: HatButtonsData
+
     # Signal emitted when the description variable's content changes
     changed = QtCore.Signal()
 

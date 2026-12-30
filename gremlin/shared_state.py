@@ -24,6 +24,12 @@ _suspend_timer = None
 current_profile: None | profile.Profile = None
 
 
+def get_current_profile() -> profile.Profile:
+    """Returns the current profile, which is set once the backend exists."""
+    assert current_profile is not None
+    return current_profile
+
+
 def suspend_input_highlighting() -> bool:
     """Returns whether or not input highlighting is suspended.
 

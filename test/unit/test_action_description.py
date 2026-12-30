@@ -15,12 +15,13 @@ from action_plugins.description import (
     DescriptionModel,
 )
 from action_plugins.root import RootData
+from gremlin import shared_state
 from gremlin.error import GremlinError
 from gremlin.profile import (
-    InputItem,
     Library,
     Profile,
 )
+from gremlin.types import InputType
 from gremlin.ui.action_model import SequenceIndex
 from gremlin.ui.profile import ActionSequenceModel
 
@@ -58,9 +59,15 @@ def test_actions(xml_dir: pathlib.Path) -> None:
         a.remove_action(0, "something")
 
 
-def test_model_setter_getter() -> None:
+def test_model_setter_getter(monkeypatch: pytest.MonkeyPatch) -> None:
     p = Profile()
-    ii = InputItem(p.library)
+    monkeypatch.setattr(shared_state, "current_profile", p)
+    ii = p.get_or_create_input_item(
+        uuid.uuid4(),
+        InputType.JoystickButton,
+        input_id=1,
+        mode="Default",
+    )
     sequence_model = ActionSequenceModel(ii, RootData())
     a = DescriptionData()
     m = DescriptionModel(
@@ -95,9 +102,15 @@ def test_model_from_xml(xml_dir: pathlib.Path) -> None:
     assert a._id == uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609")
 
 
-def test_model_to_xml() -> None:
+def test_model_to_xml(monkeypatch: pytest.MonkeyPatch) -> None:
     p = Profile()
-    ii = InputItem(p.library)
+    monkeypatch.setattr(shared_state, "current_profile", p)
+    ii = p.get_or_create_input_item(
+        uuid.uuid4(),
+        InputType.JoystickButton,
+        input_id=1,
+        mode="Default",
+    )
     sequence_model = ActionSequenceModel(ii, RootData())
     a = DescriptionData()
     m = DescriptionModel(
@@ -111,10 +124,9 @@ def test_model_to_xml() -> None:
     m.description = "Test"
     a._to_xml()
 
-    # Should not raise an exception because we implicitely convert the value
-    # to its string representation
+    # The value is implicitly converted to its string representation.
     m.description = 42
-    a._to_xml()
+    assert a._to_xml().find("property/value").text == "42"
 
     m.description = "This is a test"
     a._id = uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609")

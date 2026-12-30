@@ -92,7 +92,7 @@ class UIState(QtCore.QObject):
 
     @QtCore.Slot()
     def _modes_changed(self) -> None:
-        modes = shared_state.current_profile.modes
+        modes = shared_state.get_current_profile().modes
         if not modes.mode_exists(self._current_mode):
             self.setCurrentMode(modes.first_mode)
 
@@ -464,7 +464,6 @@ class Backend(QtCore.QObject):
                 identifier.input_type,
                 identifier.input_id,
                 self.ui_state.currentMode,
-                False,
             )
             return len(item.action_sequences)
         except error.ProfileError:
@@ -483,12 +482,11 @@ class Backend(QtCore.QObject):
         if identifier is None or not identifier.isValid:
             return
         try:
-            item = self.profile.get_input_item(
+            item = self.profile.get_or_create_input_item(
                 identifier.device_guid,
                 identifier.input_type,
                 identifier.input_id,
                 self.ui_state.currentMode,
-                True,
             )
             if self._current_input_item_model is not None:
                 self._current_input_item_model.dispose()

@@ -67,6 +67,8 @@ class LoadProfileFunctor(AbstractFunctor):
 
 
 class LoadProfileModel(ActionModel):
+    _data: LoadProfileData
+
     fileChanged = QtCore.Signal()
 
     def __init__(

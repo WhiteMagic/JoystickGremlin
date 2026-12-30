@@ -14,7 +14,8 @@ from collections.abc import (
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
-    cast,
+    Self,
+    TypeIs,
 )
 from xml.dom import minidom
 from xml.etree import ElementTree
@@ -52,6 +53,11 @@ from gremlin.util import (
 if TYPE_CHECKING:
     from action_plugins.root import RootData
     from gremlin.base_classes import AbstractActionData
+
+
+def is_root_action(action: AbstractActionData) -> TypeIs[RootData]:
+    """Returns whether the action is the root action of an action sequence."""
+    return action.tag == "root"
 
 
 class Settings:
@@ -349,8 +355,8 @@ class Library:
             The InputType the action runs as, None if nothing determines it.
         """
         # Root action is always linked to an input item, thus it's type is returned.
-        if action.tag == "root":
-            return cast("RootData", action).input_type
+        if is_root_action(action):
+            return action.input_type
         # Ensure a single valid type combination exists.
         valid_types = action.valid_subtree_behavior_types
         if len(valid_types) == 1 or set(valid_types) == {
@@ -479,7 +485,7 @@ class Library:
             action_copy = self.clone_subtree(action)
             inserted_actions = self._actions_to_insert_for(action_copy)
             # Only the Root's children are inserted, the copied Root itself is unused.
-            if action_copy.tag == "root":
+            if is_root_action(action_copy):
                 self.delete_action(action_copy.id)
         elif insertion_mode == ActionInsertionMode.Link:
             inserted_actions = [action]
@@ -505,7 +511,7 @@ class Library:
         Returns:
             The top-level actions of a sequence's Root, otherwise the action itself.
         """
-        if action.tag == "root":
+        if is_root_action(action):
             return list(action.get_actions("children")[0])
         return [action]
 
@@ -871,7 +877,6 @@ class Profile:
         input_type: InputType,
         input_id: int | ScanCode,
         mode: str,
-        create_if_missing: bool = False,
     ) -> InputItem | None:
         """Returns the InputItem corresponding to the provided information.
 
@@ -880,11 +885,9 @@ class Profile:
             input_type: type of the input
             input_id: id of the input
             mode: name of the mode of the input item
-            create_if_missing: If True will create an empty InputItem if none
-                exists
 
         Returns:
-            InputItem corresponding to the given information
+            InputItem corresponding to the given information, None if none exists
         """
         # Verify provided information has correct type information
         if not (
@@ -895,30 +898,39 @@ class Profile:
         ):
             raise error.ProfileError("Invalid input specification provided.")
 
-        if device_guid not in self.inputs:
-            if create_if_missing:
-                self.inputs[device_guid] = []
-            else:
-                return None
-
-        for item in self.inputs[device_guid]:
+        for item in self.inputs.get(device_guid, []):
             if (
                 item.input_type == input_type
                 and item.input_id == input_id
                 and item.mode == mode
             ):
                 return item
+        return None
 
-        if create_if_missing:
-            item = InputItem(self.library)
-            item.device_id = device_guid
-            item.input_type = input_type
-            item.input_id = input_id
-            item.mode = mode
-            self.inputs[device_guid].append(item)
-            return item
-        else:
-            return None
+    def get_or_create_input_item(
+        self,
+        device_guid: uuid.UUID,
+        input_type: InputType,
+        input_id: int | ScanCode,
+        mode: str,
+    ) -> InputItem:
+        """Returns the InputItem corresponding to the provided information, creating
+        an empty one if none exists.
+
+        Args:
+            device_guid: GUID of the device
+            input_type: type of the input
+            input_id: id of the input
+            mode: name of the mode of the input item
+
+        Returns:
+            InputItem corresponding to the given information
+        """
+        item = self.get_input_item(device_guid, input_type, input_id, mode)
+        if item is None:
+            item = InputItem(self.library, device_guid, input_type, input_id, mode)
+            self.inputs.setdefault(device_guid, []).append(item)
+        return item
 
     def assigned_roots(self) -> list[RootData]:
         """Returns the Root of every action sequence assigned to an input."""
@@ -1044,8 +1056,7 @@ class Profile:
         Args:
             node: XML node containing InputItem data
         """
-        item = InputItem(self.library)
-        item.from_xml(node)
+        item = InputItem.from_xml(node, self.library)
 
         if item.device_id not in self.inputs:
             self.inputs[item.device_id] = []
@@ -1074,40 +1085,64 @@ class Profile:
 class InputItem:
     """Represents the configuration of a single input in a particular mode."""
 
-    def __init__(self, library: Library) -> None:
+    def __init__(
+        self,
+        library: Library,
+        device_id: uuid.UUID,
+        input_type: InputType,
+        input_id: int | ScanCode,
+        mode: str,
+    ) -> None:
         """Creates a new instance.
 
         Args:
             library: library instance that contains all action definitions
+            device_id: id of the device the input belongs to
+            input_type: type of the input
+            input_id: id of the input, an int for joysticks and a scan code for
+                keyboards
+            mode: name of the mode the configuration applies to
         """
-        self.device_id: uuid.UUID | None = None
-        self.input_type: InputType | None = None
-        # Int for joysticks, tuple of two ints for keyboard.
-        self.input_id: int | ScanCode | None = None
-        self.mode: str | None = None
+        self.device_id = device_id
+        self.input_type = input_type
+        self.input_id = input_id
+        self.mode = mode
         self.library = library
         self.action_sequences: list[RootData] = []
         self.is_active = True
 
-    def from_xml(self, node: ElementTree.Element) -> None:
-        self.device_id = read_subelement(node, "device-id")
-        self.input_type = read_subelement(node, "input-type")
-        self.input_id = read_subelement(node, "input-id")
-        self.mode = read_subelement(node, "mode")
+    @classmethod
+    def from_xml(cls, node: ElementTree.Element, library: Library) -> Self:
+        """Creates an instance from the content of an XML node.
+
+        Args:
+            node: XML node containing the input item's data
+            library: library instance that contains all action definitions
+
+        Returns:
+            Input item described by the node
+        """
+        device_id = read_subelement(node, "device-id")
+        input_type = read_subelement(node, "input-type")
+        input_id = read_subelement(node, "input-id")
 
         # If the input is from a keyboard convert the input id into
         # the scan code and extended input flag
-        if self.input_type == InputType.Keyboard:
-            self.input_id = (self.input_id & 0xFF, self.input_id >> 8 == 1)
+        if input_type == InputType.Keyboard:
+            input_id = (input_id & 0xFF, input_id >> 8 == 1)
 
+        item = cls(
+            library, device_id, input_type, input_id, read_subelement(node, "mode")
+        )
         for root_id in read_subelements(node, "root-action"):
-            if not self.library.has_action(root_id):
+            if not library.has_action(root_id):
                 raise error.ProfileError(
-                    f"{self.descriptor()} links to an invalid library item {root_id}"
+                    f"{item.descriptor()} links to an invalid library item {root_id}"
                 )
-            self.action_sequences.append(
-                cast("RootData", self.library.get_action(root_id))
-            )
+            root_action = library.get_action(root_id)
+            assert is_root_action(root_action)
+            item.action_sequences.append(root_action)
+        return item
 
     def to_xml(self) -> ElementTree.Element:
         node = ElementTree.Element("input")
@@ -1149,10 +1184,10 @@ class InputItem:
         Returns:
             Root action of the new sequence
         """
-        root_action = cast(
-            "RootData",
-            plugin_manager.PluginManager().create_instance("Root", self.input_type),
+        root_action = plugin_manager.PluginManager().create_instance(
+            "Root", self.input_type
         )
+        assert root_action is not None and is_root_action(root_action)
         self.action_sequences.insert(index, root_action)
         return root_action
 

@@ -123,7 +123,7 @@ class PluginManager(metaclass=SingletonMetaclass):
             if ActionProperty.ReuseByDefault in cls.properties:
                 creation_mode = DataCreationMode.Reuse
             instance = cls.create(creation_mode, input_type)
-            shared_state.current_profile.library.add_action(instance)
+            shared_state.get_current_profile().library.add_action(instance)
             return instance
 
     def _create_type_action_map(self) -> None:

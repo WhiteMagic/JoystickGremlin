@@ -125,6 +125,8 @@ class ChangeModeFunctor(AbstractFunctor):
 
 
 class ChangeModeModel(ActionModel):
+    _data: ChangeModeData
+
     modelChanged = QtCore.Signal()
 
     def __init__(
@@ -167,7 +169,7 @@ class ChangeModeModel(ActionModel):
     @QtCore.Slot()
     def addTargetMode(self) -> None:
         modes = self._data.target_modes
-        modes.append(shared_state.current_profile.modes.first_mode)
+        modes.append(shared_state.get_current_profile().modes.first_mode)
         self._data.target_modes = modes
         self.modelChanged.emit()
 
@@ -226,7 +228,7 @@ class ChangeModeData(AbstractActionData):
         super().__init__(behavior_type)
 
         self._change_type = ChangeType.Switch
-        self._target_modes = [shared_state.current_profile.modes.first_mode]
+        self._target_modes = [shared_state.get_current_profile().modes.first_mode]
 
     @property
     def change_type(self) -> ChangeType:
@@ -240,7 +242,9 @@ class ChangeModeData(AbstractActionData):
         self._change_type = value
         match value:
             case ChangeType.Switch | ChangeType.Temporary:
-                self._target_modes = [shared_state.current_profile.modes.first_mode]
+                self._target_modes = [
+                    shared_state.get_current_profile().modes.first_mode
+                ]
             case ChangeType.Previous | ChangeType.Unwind | ChangeType.Cycle:
                 self._target_modes = []
 

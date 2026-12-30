@@ -27,6 +27,7 @@ def test_average(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert jgbot.axis("out_merged") == 0.0
 
     jgbot.set_axis_absolute("Merge 1st input: out_merged", 1.0)
+    assert jgbot.axis("out_merged") == -0.25
     jgbot.set_axis_absolute("Merge 2nd input: out_merged", -1.0)
     assert jgbot.axis("out_merged") == 0.0
 
@@ -67,6 +68,10 @@ def test_maximum(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.set_axis_absolute("Merge 2nd input: out_merged", 0.0)
     assert jgbot.axis("out_merged") == -0.5
 
+    jgbot.set_axis_absolute("Merge 1st input: out_merged", -1.0)
+    jgbot.set_axis_absolute("Merge 2nd input: out_merged", 1.0)
+    assert jgbot.axis("out_merged") == -0.5
+
 
 def test_minimum(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.load_profile(profile_dir / "merge_axis.xml")
@@ -91,6 +96,10 @@ def test_minimum(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.set_axis_absolute("Merge 1st input: out_merged", 1.0)
     jgbot.set_axis_absolute("Merge 2nd input: out_merged", 0.0)
     assert jgbot.axis("out_merged") == 0.0
+
+    jgbot.set_axis_absolute("Merge 1st input: out_merged", -1.0)
+    jgbot.set_axis_absolute("Merge 2nd input: out_merged", 1.0)
+    assert jgbot.axis("out_merged") == 0.5
 
 
 def test_sum(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:

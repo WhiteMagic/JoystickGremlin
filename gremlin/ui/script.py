@@ -4,7 +4,6 @@ import uuid
 from pathlib import Path
 from typing import (
     ClassVar,
-    cast,
 )
 
 from PySide6 import QtCore
@@ -461,7 +460,7 @@ class ScriptListModel(QtCore.QAbstractListModel):
             raise GremlinError(f"Invalid role {role} in ScriptListModel")
 
         script = self._script_manager.scripts[index.row()]
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "path":
                 return str(script.path)
             case "name":

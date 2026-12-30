@@ -90,7 +90,9 @@ class ModeManager(QtCore.QObject):
         return self._mode_stack[-1]
 
     def reset(self) -> None:
-        self._mode_stack = [Mode(shared_state.current_profile.modes.first_mode, None)]
+        self._mode_stack = [
+            Mode(shared_state.get_current_profile().modes.first_mode, None)
+        ]
 
     def _exists(self, mode: Mode) -> bool:
         return mode in self._mode_stack

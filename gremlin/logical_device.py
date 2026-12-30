@@ -2,7 +2,6 @@
 
 import collections
 import time
-from typing import cast
 
 import dill
 from gremlin.common import (
@@ -274,26 +273,23 @@ class LogicalDevice(metaclass=SingletonMetaclass):
     def axis(self, index: int) -> Axis:
         if index not in [e.id for e in self.inputs_of_type([InputType.JoystickAxis])]:
             raise GremlinError(f"No logical axis with id {index} exists.")
-        return cast(
-            LogicalDevice.Axis,
-            self[LogicalDevice.Input.Identifier(InputType.JoystickAxis, index)],
-        )
+        axis = self[LogicalDevice.Input.Identifier(InputType.JoystickAxis, index)]
+        assert isinstance(axis, LogicalDevice.Axis)
+        return axis
 
     def button(self, index: int) -> Button:
         if index not in [e.id for e in self.inputs_of_type([InputType.JoystickButton])]:
             raise GremlinError(f"No logical button with id {index} exists.")
-        return cast(
-            LogicalDevice.Button,
-            self[LogicalDevice.Input.Identifier(InputType.JoystickButton, index)],
-        )
+        button = self[LogicalDevice.Input.Identifier(InputType.JoystickButton, index)]
+        assert isinstance(button, LogicalDevice.Button)
+        return button
 
     def hat(self, index: int) -> Hat:
         if index not in [e.id for e in self.inputs_of_type([InputType.JoystickHat])]:
             raise GremlinError(f"No logical hat with id {index} exists.")
-        return cast(
-            LogicalDevice.Hat,
-            self[LogicalDevice.Input.Identifier(InputType.JoystickHat, index)],
-        )
+        hat = self[LogicalDevice.Input.Identifier(InputType.JoystickHat, index)]
+        assert isinstance(hat, LogicalDevice.Hat)
+        return hat
 
     def _lowest_available_id(self, type: InputType) -> int:
         """Returns the next lowest available id for the specified input type.

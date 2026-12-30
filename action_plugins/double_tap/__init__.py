@@ -176,6 +176,8 @@ class DoubleTapFunctor(AbstractFunctor):
 
 
 class DoubleTapModel(ActionModel):
+    _data: DoubleTapData
+
     actionsChanged = QtCore.Signal()
     activateOnChanged = QtCore.Signal()
     thresholdChanged = QtCore.Signal()

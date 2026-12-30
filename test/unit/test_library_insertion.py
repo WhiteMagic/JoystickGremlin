@@ -234,16 +234,12 @@ def test_new_sequence_from_existing_action_works(
     profile = load_profile("library_filter.xml")
     source = _get_action_by_label(profile, source_label)
     original_child = _get_action_by_label(profile, child_label)
-    input_item = cast(
-        "InputItem",
-        # Button 4 has no sequences in library_filter.xml.
-        profile.get_input_item(
-            device_guid=get_fake_device_guid(is_virtual=False).uuid,
-            input_type=InputType.JoystickButton,
-            input_id=4,
-            mode="Default",
-            create_if_missing=True,
-        ),
+    # Button 4 has no sequences in library_filter.xml.
+    input_item = profile.get_or_create_input_item(
+        device_guid=get_fake_device_guid(is_virtual=False).uuid,
+        input_type=InputType.JoystickButton,
+        input_id=4,
+        mode="Default",
     )
 
     InputItemModel(input_item).createActionSequenceFromExistingActionAtIndex(

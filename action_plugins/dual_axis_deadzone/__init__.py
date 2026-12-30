@@ -109,6 +109,8 @@ class DualAxisDeadzoneFunctor(AbstractFunctor):
 
 
 class DualAxisDeadzoneModel(ActionModel):
+    _data: DualAxisDeadzoneData
+
     modelChanged = QtCore.Signal()
 
     def __init__(

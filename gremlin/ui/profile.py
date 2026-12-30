@@ -6,7 +6,6 @@ from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
-    cast,
     override,
 )
 
@@ -25,6 +24,7 @@ from gremlin import (
     tree,
 )
 from gremlin.error import GremlinError
+from gremlin.profile import is_root_action
 from gremlin.signal import signal
 from gremlin.types import (
     ActionInsertionMode,
@@ -208,9 +208,9 @@ class ActionSequenceModel(QtCore.QObject):
 
         # Reset storage
         self._structure = _get_action_structure(self._root_action)
-        self._occurrence_counts = cast(
-            gremlin.profile.Profile, shared_state.current_profile
-        ).action_occurrence_counts()
+        self._occurrence_counts = (
+            shared_state.get_current_profile().action_occurrence_counts()
+        )
         self._action_models = {}
         self._index_lookup = {}
         self._child_lookup = {}
@@ -447,7 +447,7 @@ class ActionSequenceModel(QtCore.QObject):
         Returns:
             Input items of the inputs that no longer use the replaced action in any mode
         """
-        profile = cast(gremlin.profile.Profile, shared_state.current_profile)
+        profile = shared_state.get_current_profile()
         replaced_action = self.get_action_model_by_sidx(action_index.index).action_data
 
         previous_items = profile.input_items_using_action(replaced_action)
@@ -543,9 +543,9 @@ class ActionSequenceModel(QtCore.QObject):
     @QtCore.Slot(object)
     def _update_occurrence_counts(self, _input_item: gremlin.profile.InputItem) -> None:
         old_counts = self._occurrence_counts
-        self._occurrence_counts = cast(
-            gremlin.profile.Profile, shared_state.current_profile
-        ).action_occurrence_counts()
+        self._occurrence_counts = (
+            shared_state.get_current_profile().action_occurrence_counts()
+        )
         for model in self._action_models.values():
             if old_counts.get(model.actionData.id) != self._occurrence_counts.get(
                 model.actionData.id
@@ -673,17 +673,13 @@ class InputItemModel(QtCore.QAbstractListModel):
 
         self.beginInsertRows(QtCore.QModelIndex(), index, index)
         # Link to the root action itself to capture the entire action sequence.
-        if action_insertion_mode == ActionInsertionMode.Link and action.tag == "root":
-            self._input_item.link_action_sequence_at_index(
-                cast("RootData", action), index
-            )
+        if action_insertion_mode == ActionInsertionMode.Link and is_root_action(action):
+            self._input_item.link_action_sequence_at_index(action, index)
         # Link or copy actions as they are into a new root action, copying the
         # description of the original data.
         else:
             root_action = self._input_item.create_action_sequence_at_index(index)
-            if action.tag == "root" and (
-                description := cast("RootData", action).description
-            ):
+            if is_root_action(action) and (description := action.description):
                 root_action.action_label = description
             self._input_item.library.insert_action_into_container(
                 action,
@@ -703,7 +699,7 @@ class InputItemModel(QtCore.QAbstractListModel):
             self._input_item.library,
             action_id,
             insertion_mode,
-            cast(InputType, self._input_item.input_type),
+            self._input_item.input_type,
             None,
         )
         # The sequences of an input are identified by their Root, which only occurs once
@@ -722,9 +718,7 @@ class InputItemModel(QtCore.QAbstractListModel):
             self.beginRemoveRows(QtCore.QModelIndex(), index, index)
             self._input_item.remove_action_sequence(sequence.root_action)
             self.endRemoveRows()
-            cast(gremlin.profile.Profile, shared_state.current_profile).remove_unused(
-                sequence.root_action
-            )
+            shared_state.get_current_profile().remove_unused(sequence.root_action)
             cached = self._sequence_cache.pop(sequence.root_action, None)
             if cached is not None:
                 cached.dispose()
@@ -844,7 +838,7 @@ class ModeListModel(QtCore.QAbstractListModel):
         self.beginResetModel()
         self._lookup = {}
         self._names = []
-        for mode in shared_state.current_profile.modes.mode_list():
+        for mode in shared_state.get_current_profile().modes.mode_list():
             self._names.append(mode.value)
             self._lookup[mode.value] = mode
         self._names = sorted(self._names)
@@ -860,7 +854,7 @@ class ModeListModel(QtCore.QAbstractListModel):
             raise GremlinError(f"Invalid role {role} in ModeListModel")
 
         node = self._lookup[self._names[index.row()]]
-        match cast(str, self.roles.get(role, "")):
+        match self.roles.get(role, ""):
             case "name":
                 return node.value
             case "parentName":
@@ -887,7 +881,7 @@ class ModeHierarchyModel(QtCore.QObject):
 
     @property
     def current_modes(self) -> gremlin.profile.ModeHierarchy:
-        return shared_state.current_profile.modes
+        return shared_state.get_current_profile().modes
 
     @QtCore.Slot(str)
     def newMode(self, name: str) -> None:
@@ -971,7 +965,7 @@ class LabelValueSelectionModel(QtCore.QAbstractListModel):
             raise GremlinError(f"Invalid role {role} in LabelValueSelectionModel")
 
         row = index.row()
-        match cast(str, self.roles.get(role, "")):
+        match self.roles.get(role, ""):
             case "label":
                 return self._labels[row]
             case "value":
@@ -1065,7 +1059,7 @@ class StartupModeModel(QtCore.QAbstractListModel):
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
-        self._profile = cast(gremlin.profile.Profile, shared_state.current_profile)
+        self._profile = shared_state.get_current_profile()
         self._valid_names = [
             "Use Heuristic",
             "Last Active",
@@ -1076,7 +1070,7 @@ class StartupModeModel(QtCore.QAbstractListModel):
     @QtCore.Slot()
     def _reset(self) -> None:
         self.beginResetModel()
-        self._profile = cast(gremlin.profile.Profile, shared_state.current_profile)
+        self._profile = shared_state.get_current_profile()
         self._valid_names = [
             "Use Heuristic",
             "Last Active",
@@ -1095,7 +1089,7 @@ class StartupModeModel(QtCore.QAbstractListModel):
         if not index.isValid() or index.row() >= len(self._valid_names):
             return None
 
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "label":
                 return self._valid_names[index.row()]
             case "value":
@@ -1134,14 +1128,14 @@ class VJoyInputOrOutputModel(QtCore.QAbstractListModel):
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         self._vjoy_devices = device_initialization.vjoy_devices()
         signal.profileChanged.connect(self._reset)
 
     @QtCore.Slot()
     def _reset(self) -> None:
         self.beginResetModel()
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         self._vjoy_devices = device_initialization.vjoy_devices()
         self.endResetModel()
 
@@ -1156,7 +1150,7 @@ class VJoyInputOrOutputModel(QtCore.QAbstractListModel):
         if not index.isValid() or index.row() >= len(self._vjoy_devices):
             return None
 
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "vid":
                 return self._vjoy_devices[index.row()].vjoy_id
             case "isInput":
@@ -1172,7 +1166,7 @@ class VJoyInputOrOutputModel(QtCore.QAbstractListModel):
         value: Any,
         role: int = QtCore.Qt.ItemDataRole.EditRole,
     ) -> bool:
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "isInput":
                 vid = self._vjoy_devices[index.row()].vjoy_id
                 self._profile.settings.vjoy_as_input[vid] = bool(value)
@@ -1199,7 +1193,7 @@ class OutputVJoyListModel(QtCore.QAbstractListModel):
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         self._vjoy_devices = self._output_devices()
         self._initial_values_models = self._create_initial_values_models()
         signal.profileChanged.connect(self._reset)
@@ -1207,7 +1201,7 @@ class OutputVJoyListModel(QtCore.QAbstractListModel):
     @QtCore.Slot()
     def _reset(self) -> None:
         self.beginResetModel()
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         self._vjoy_devices = self._output_devices()
         for model in self._initial_values_models:
             model.deleteLater()
@@ -1225,7 +1219,7 @@ class OutputVJoyListModel(QtCore.QAbstractListModel):
         if not index.isValid() or index.row() >= len(self._vjoy_devices):
             return None
 
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "vjoyId":
                 return self._vjoy_devices[index.row()].vjoy_id
             case "initialValuesModel":
@@ -1261,7 +1255,7 @@ class OutputVJoyInitialValuesModel(QtCore.QAbstractListModel):
         super().__init__(parent)
 
         self._device = device
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
 
     @override
     def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
@@ -1274,7 +1268,7 @@ class OutputVJoyInitialValuesModel(QtCore.QAbstractListModel):
         if not index.isValid() or index.row() >= self._device.axis_count:
             return None
 
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "label":
                 return common.input_to_ui_string(
                     InputType.JoystickAxis,
@@ -1295,7 +1289,7 @@ class OutputVJoyInitialValuesModel(QtCore.QAbstractListModel):
         if not index.isValid() or index.row() >= self._device.axis_count:
             return False
 
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "value":
                 self._profile.settings.set_initial_vjoy_axis_value(
                     self._device.vjoy_id,
@@ -1320,12 +1314,12 @@ class ProfileSettingsModel(QtCore.QObject):
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         signal.profileChanged.connect(self._reset)
 
     @QtCore.Slot()
     def _reset(self) -> None:
-        self._profile = shared_state.current_profile
+        self._profile = shared_state.get_current_profile()
         self.settingsChanged.emit()
 
     def _set_macro_default_delay(self, delay: float) -> None:
@@ -1364,7 +1358,9 @@ class ProfileDeviceListModel(QtCore.QAbstractListModel):
     def update_model(self) -> None:
         """Updates the model if the connected devices change."""
         self.beginResetModel()
-        self._devices = swap_devices.get_profile_devices(shared_state.current_profile)
+        self._devices = swap_devices.get_profile_devices(
+            shared_state.get_current_profile()
+        )
         self.endResetModel()
 
     def rowCount(self, parent: ta.MI = QtCore.QModelIndex()) -> int:
@@ -1377,7 +1373,7 @@ class ProfileDeviceListModel(QtCore.QAbstractListModel):
             return None
 
         device = self._devices[index.row()]
-        match cast(str, self.roles[role]):
+        match self.roles[role]:
             case "name":
                 return device.name
             case "nameAndActions":

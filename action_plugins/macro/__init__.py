@@ -6,7 +6,6 @@ import uuid
 from typing import (
     TYPE_CHECKING,
     ClassVar,
-    cast,
     override,
 )
 from xml.etree import ElementTree
@@ -637,7 +636,7 @@ class ActionListModel(QtCore.QAbstractListModel):
     ) -> AbstractActionModel | str | None:
         if not index.isValid() or not (0 <= index.row() < len(self._actions)):
             return None
-        match cast(str, self.roles.get(role, "")):
+        match self.roles.get(role, ""):
             case "modelData":
                 return self._wrappers[index.row()]
             case "actionType":
@@ -726,6 +725,8 @@ class ActionListModel(QtCore.QAbstractListModel):
 
 
 class MacroModel(ActionModel):
+    _data: MacroData
+
     # Signal emitted when the description variable's content changes
     changed = QtCore.Signal()
     recordingChanged = QtCore.Signal()
@@ -759,7 +760,7 @@ class MacroModel(ActionModel):
         parent: QtCore.QObject,
     ) -> None:
         super().__init__(data, sequence_model, action_index, parent_index, parent)
-        self._action_list_model = ActionListModel(cast(MacroData, data).actions, self)
+        self._action_list_model = ActionListModel(self._data.actions, self)
         self._recorder = MacroRecorder(self._action_list_model.append)
 
         self._events_to_record: list[InputType] = [

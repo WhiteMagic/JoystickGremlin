@@ -914,7 +914,7 @@ class ModeVariable(AbstractVariable):
     def __init__(self, name: str, description: str, is_optional: bool) -> None:
         super().__init__(name, description, is_optional)
 
-        self._mode = shared_state.current_profile.modes.first_mode
+        self._mode = shared_state.get_current_profile().modes.first_mode
         self._initialize_from_registry()
 
     @property
@@ -926,7 +926,7 @@ class ModeVariable(AbstractVariable):
         self._mode = value
 
     def is_valid(self) -> bool:
-        return self._mode in shared_state.current_profile.modes.mode_names()
+        return self._mode in shared_state.get_current_profile().modes.mode_names()
 
     def _from_xml(self, node: ElementTree.Element) -> None:
         self._mode = util.read_property(node, "value", PropertyType.String)

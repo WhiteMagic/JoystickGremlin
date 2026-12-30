@@ -192,6 +192,8 @@ class MergeAxisFunctor(AbstractFunctor):
 
 
 class MergeAxisModel(ActionModel):
+    _data: MergeAxisData
+
     modelChanged = QtCore.Signal()
 
     def __init__(
@@ -459,7 +461,7 @@ class MergeAxisData(AbstractActionData):
         cls, mode: DataCreationMode, behavior_type: InputType
     ) -> AbstractActionData:
         if mode == DataCreationMode.Reuse:
-            all_actions = shared_state.current_profile.library.actions_by_type(
+            all_actions = shared_state.get_current_profile().library.actions_by_type(
                 PluginManager().get_class(MergeAxisData.name)
             )
             if len(all_actions) == 0:

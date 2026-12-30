@@ -51,6 +51,8 @@ class DescriptionFunctor(AbstractFunctor):
 
 
 class DescriptionModel(ActionModel):
+    _data: DescriptionData
+
     # Signal emitted when the description variable's content changes
     descriptionChanged = QtCore.Signal()
 
