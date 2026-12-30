@@ -255,12 +255,17 @@ class LibraryNode(ABC):
         The panel's collapse key. Made of ids and selectors only, so it survives a
         rebuild of the tree.
         """
-        identities = []
+        identity_parts = []
         node: LibraryNode | None = self
         while node is not None:
-            identities.append(str(node.identity))
+            identity_parts.append(str(node.identity))
+            # Include input item information to disambiguate actions assigned to
+            # multiple inputs.
+            if isinstance(node, ActionNode) and node.input_item is not None:
+                input_item = node.input_item
+                identity_parts.append(f"{input_item.descriptor()} {input_item.mode}")
             node = node.parent_node
-        return "/".join(reversed(identities))
+        return "/".join(reversed(identity_parts))
 
     def matches_filter(self, text: str) -> bool:
         return False
@@ -396,13 +401,15 @@ def _get_node_container(node: ActionNode) -> tuple[AbstractActionData, str, int]
 
 
 def _can_delete_action(node: ActionNode) -> bool:
-    # Sequences assigned to an input are deleted in the input editor, not here.
-    return not isinstance(node.action, RootData) or _is_node_orphaned(node)
+    assert gremlin.shared_state.current_profile is not None
+    return (
+        not isinstance(node.action, RootData)
+        or node.action not in gremlin.shared_state.current_profile.assigned_roots()
+    )
 
 
 def _can_remove_action(node: ActionNode) -> bool:
-    # Not Assigned rows can only be deleted.
-    return _can_delete_action(node) and not _is_node_orphaned(node)
+    return _get_node_container(node) is not None and not _is_node_orphaned(node)
 
 
 @ta.QmlElement
@@ -710,7 +717,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
             for container_index in reversed(range(len(container))):
                 if container[container_index] is action:
                     parent_action.remove_action(container_index, selector)
-        library.remove_unused(action, recursive=True)
+        profile.remove_unused(action)
         signal.reloadCurrentInputItem.emit()
         for input_item in input_items:
             notify_input_item_changed(input_item)

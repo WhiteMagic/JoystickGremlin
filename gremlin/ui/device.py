@@ -66,7 +66,8 @@ def _action_labels_from_item(item: InputItem) -> list[str]:
         pending = list(reversed(root_action.get_actions()[0]))
         while pending:
             action = pending.pop()
-            labels.append(action.chip_label or action.name)
+            if action.tag != "root":
+                labels.append(action.chip_label or action.name)
             pending.extend(reversed(action.get_actions()[0]))
     return labels
 

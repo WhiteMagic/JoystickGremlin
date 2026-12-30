@@ -675,15 +675,17 @@ def test_library_remove_and_delete_reject_invalid_actions(
 
 
 @pytest.mark.parametrize(
-    ("label", "can_remove", "can_delete"),
+    ("file_name", "path", "can_remove", "can_delete"),
     [
-        ("Cockpit", False, False),
-        ("Shared", True, True),
-        ("Spare chain", False, True),
-        ("Nested", False, True),
-        ("Unbound", False, True),
-        ("Not Assigned", False, False),
-        ("0", False, False),
+        ("library_not_assigned.xml", ["Cockpit"], False, False),
+        ("library_not_assigned.xml", ["Shared"], True, True),
+        ("library_not_assigned.xml", ["Spare chain"], False, True),
+        ("library_not_assigned.xml", ["Nested"], False, True),
+        ("library_not_assigned.xml", ["Unbound"], False, True),
+        ("library_not_assigned.xml", ["Not Assigned"], False, False),
+        ("library_not_assigned.xml", ["0"], False, False),
+        ("library_linked_sequences.xml", ["Linked", "Weapons"], True, False),
+        ("library_linked_sequences.xml", ["Linked", "Action Sequence"], True, True),
     ],
     ids=[
         "sequence",
@@ -693,14 +695,20 @@ def test_library_remove_and_delete_reject_invalid_actions(
         "sequence-without-input",
         "header",
         "container",
+        "linked-sequence-with-input",
+        "linked-sequence-without-input",
     ],
 )
 def test_library_remove_and_delete_shown_on_valid_rows_only(
-    load_library: LoadLibrary, label: str, can_remove: bool, can_delete: bool
+    load_library: LoadLibrary,
+    file_name: str,
+    path: list[str],
+    can_remove: bool,
+    can_delete: bool,
 ) -> None:
-    _, _, view = load_library("library_not_assigned.xml")
-    # Shared and the containers are shown in several places, each must agree.
-    occurrences = _get_rows_at_path_end(view, label)
+    _, _, view = load_library(file_name)
+    # Shared, Weapons and the containers are shown in several places, each must agree.
+    occurrences = _get_rows_at_path_end(view, *path)
     assert occurrences
 
     assert [
@@ -742,12 +750,15 @@ def test_library_descendant_count_works(
         (["Cockpit", "Gear"], 3),
         # Only a sequence without an input holds it.
         (["Not Assigned", "Alpha spare"], 1),
+        # Assigned to an input, no action holds it.
+        (["Cockpit"], 1),
     ],
     ids=[
         "sequence-and-chain",
         "single-holder",
         "duplicates-in-one-holder",
         "sequence-without-input",
+        "sequence-with-input",
     ],
 )
 def test_library_occurrence_count_works(
@@ -774,13 +785,22 @@ def test_library_occurence_count_updates_for_new_references(
     assert _get_role_data_for_index(gear, "occurrenceCount") == 4
 
 
+@pytest.mark.parametrize(
+    ("file_name", "label"),
+    [
+        # Shown in Cockpit and in Combo under both sequences.
+        ("library_not_assigned.xml", "Shared"),
+        # Assigned to two inputs, one of them in two modes.
+        ("library_linked_sequences.xml", "First"),
+    ],
+    ids=["action", "sequence"],
+)
 def test_library_shared_action_occurrences_have_distinct_path_descriptors(
-    load_library: LoadLibrary,
+    load_library: LoadLibrary, file_name: str, label: str
 ) -> None:
-    _, model, _ = load_library("library_not_assigned.xml")
+    _, model, _ = load_library(file_name)
 
-    # Shared is shown in Cockpit and in Combo under both sequences.
-    occurrences = _get_rows_at_path_end(model, "Shared")
+    occurrences = _get_rows_at_path_end(model, label)
     assert (
         len(
             {_get_role_data_for_index(index, "pathDescriptor") for index in occurrences}

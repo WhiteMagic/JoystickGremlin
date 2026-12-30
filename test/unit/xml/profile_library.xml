@@ -41,6 +41,20 @@
             <mode>Default</mode>
             <root-action>5a1c0000-0000-4000-8000-000000000062</root-action>
         </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>6</input-id>
+            <mode>Default</mode>
+            <root-action>5a1c0000-0000-4000-8000-000000000082</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>button</input-type>
+            <input-id>7</input-id>
+            <mode>Default</mode>
+            <root-action>5a1c0000-0000-4000-8000-000000000084</root-action>
+        </input>
     </inputs>
 
     <modes>
@@ -592,6 +606,77 @@
             <property type="string">
                 <name>action-label</name>
                 <value>Second binding</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <!-- Action sequence assigned to an input and linked into another one. -->
+        <action id="5a1c0000-0000-4000-8000-000000000081" type="description">
+            <property type="string">
+                <name>description</name>
+                <value></value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Linked child</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000082" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000081</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Linked sequence</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000083" type="tempo">
+            <short-actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000082</action-id>
+            </short-actions>
+            <long-actions/>
+            <property type="float">
+                <name>threshold</name>
+                <value>0.5</value>
+            </property>
+            <property type="string">
+                <name>activate-on</name>
+                <value>release</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Holds linked sequence</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1c0000-0000-4000-8000-000000000084" type="root">
+            <actions>
+                <action-id>5a1c0000-0000-4000-8000-000000000083</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>button</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Linking sequence</value>
             </property>
             <property type="activation-mode">
                 <name>activation-mode</name>
