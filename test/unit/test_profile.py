@@ -11,6 +11,7 @@ sys.path.append(".")
 import pathlib
 import tempfile
 import uuid
+from typing import cast
 from xml.etree import ElementTree
 
 import pytest
@@ -88,6 +89,38 @@ def test_library_remove_unused_keeps_child_shared_with_other_root(
     assert not library.has_action(private_child_id)
     assert library.has_action(shared_child_id)
     assert library.has_action(kept_root_id)
+
+
+def test_remove_unused_keeps_linked_action_sequence_assigned_to_input(
+    library_profile: Profile, tmp_path: pathlib.Path
+) -> None:
+    child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000081")
+    linked_root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000082")
+    tempo_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000083")
+    linking_root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000084")
+    linking_root = library_profile.library.get_action(linking_root_id)
+    assert isinstance(linking_root, RootData)
+    input_item = cast(
+        "profile.InputItem",
+        library_profile.get_input_item(
+            device_guid=get_fake_device_guid(is_virtual=False).uuid,
+            input_type=InputType.JoystickButton,
+            input_id=7,
+            mode="Default",
+        ),
+    )
+
+    input_item.remove_action_sequence(linking_root)
+    library_profile.remove_unused(linking_root)
+    library_profile.to_xml(tmp_path / "profile.xml")
+    # Loading fails if an input refers to an action the library does not have.
+    reloaded = Profile()
+    reloaded.from_xml(tmp_path / "profile.xml")
+
+    assert reloaded.library.has_action(linked_root_id)
+    assert reloaded.library.has_action(child_id)
+    assert not reloaded.library.has_action(tempo_id)
+    assert not reloaded.library.has_action(linking_root_id)
 
 
 def test_library_parents_of_lists_every_container_holding_action(

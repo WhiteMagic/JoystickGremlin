@@ -72,20 +72,63 @@ def _get_action_model_by_label(profile: Profile, label: str) -> ActionModel:
     raise LookupError(label)
 
 
-def _get_first_child_model(sequence_model: ActionSequenceModel) -> ActionModel:
+def _get_child_model_by_label(
+    sequence_model: ActionSequenceModel, label: str
+) -> ActionModel:
     root_model = cast("ActionModel", sequence_model.rootAction)
-    return root_model.getActions("children")[0]
+    (child_model,) = [
+        model
+        for model in root_model.getActions("children")
+        if model.action_data.action_label == label
+    ]
+    return child_model
+
+
+def _get_labels(action: AbstractActionData, selector: str) -> list[str]:
+    return [child.action_label for child in action.get_actions(selector)[0]]
 
 
 @pytest.fixture
-def profile(
+def load_profile(
     xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Profile]:
-    profile = Profile()
-    profile.from_xml(xml_dir / "library_filter.xml")
-    monkeypatch.setattr(shared_state, "current_profile", profile)
-    yield profile
+) -> Iterator[Callable[[str], Profile]]:
+    def load(file_name: str) -> Profile:
+        profile = Profile()
+        profile.from_xml(xml_dir / file_name)
+        monkeypatch.setattr(shared_state, "current_profile", profile)
+        return profile
+
     InputItemNotifier().flush()
+    yield load
+    InputItemNotifier().flush()
+
+
+@pytest.fixture
+def linked_sequence_models(
+    load_profile: Callable[[str], Profile],
+) -> Iterator[tuple[ActionSequenceModel, ActionModel, ActionModel, ActionModel]]:
+    """Returns the "Linked" action sequence, its Tempo, and both displays of "Weapons".
+
+    The first display is inside the Tempo, the second next to it.
+    """
+    profile = load_profile("library_linked_sequences.xml")
+    input_item_model = InputItemModel(
+        cast(
+            "InputItem",
+            profile.get_input_item(
+                device_guid=get_fake_device_guid(is_virtual=False).uuid,
+                input_type=InputType.JoystickButton,
+                input_id=4,
+                mode="Default",
+            ),
+        )
+    )
+    (sequence_model,) = cast("list[ActionSequenceModel]", input_item_model.sequences)
+    root_model = cast("ActionModel", sequence_model.rootAction)
+    tempo_model, second_display, _ = root_model.getActions("children")
+    (first_display,) = tempo_model.getActions("short")
+    yield sequence_model, tempo_model, first_display, second_display
+    input_item_model.dispose()
 
 
 @pytest.mark.parametrize(
@@ -110,12 +153,13 @@ def profile(
     ],
 )
 def test_action_validity_for_insertion_follows_type_and_subtree(
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     action_label: str,
     target_label: str,
     insertion_mode: str,
     expected: bool,
 ) -> None:
+    profile = load_profile("library_filter.xml")
     action = _get_action_by_label(profile, action_label)
     target = _get_action_model_by_label(profile, target_label)
 
@@ -127,19 +171,20 @@ def test_action_validity_for_insertion_follows_type_and_subtree(
     [
         ("Front", "Gear up", "link", ["Front"], True),
         ("Front", "Gear up", "copy", ["Front"], False),
-        ("Throttle", "Root", "link", ["Throttle curve", "Throttle detent"], True),
+        ("Throttle", "Root", "link", ["Throttle"], True),
         ("Throttle", "Root", "copy", ["Throttle curve", "Throttle detent"], False),
     ],
     ids=["link", "copy", "link-sequence", "copy-sequence"],
 )
 def test_insert_action_links_or_copies_into_container(
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     source_label: str,
     target_label: str,
     insertion_mode: str,
     inserted_labels: list[str],
     keeps_ids: bool,
 ) -> None:
+    profile = load_profile("library_filter.xml")
     source = _get_action_by_label(profile, source_label)
     original_ids = [
         _get_action_by_label(profile, label).id for label in inserted_labels
@@ -163,23 +208,32 @@ def test_insert_action_links_or_copies_into_container(
 
 
 @pytest.mark.parametrize(
-    ("source_label", "child_label", "description"),
-    [("Fire", "Fire", ""), ("Gear up", "Gear", "Gear up")],
-    ids=["action", "sequence"],
-)
-@pytest.mark.parametrize(
-    ("insertion_mode", "keeps_id"),
-    [("link", True), ("copy", False)],
-    ids=["link", "copy"],
+    (
+        "source_label",
+        "insertion_mode",
+        "child_label",
+        "description",
+        "keeps_id",
+        "keeps_root",
+    ),
+    [
+        ("Fire", "link", "Fire", "", True, False),
+        ("Fire", "copy", "Fire", "", False, False),
+        ("Gear up", "link", "Gear", "Gear up", True, True),
+        ("Gear up", "copy", "Gear", "Gear up", False, False),
+    ],
+    ids=["link", "copy", "link-sequence", "copy-sequence"],
 )
 def test_new_sequence_from_existing_action_works(
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     source_label: str,
+    insertion_mode: str,
     child_label: str,
     description: str,
-    insertion_mode: str,
     keeps_id: bool,
+    keeps_root: bool,
 ) -> None:
+    profile = load_profile("library_filter.xml")
     source = _get_action_by_label(profile, source_label)
     original_child = _get_action_by_label(profile, child_label)
     input_item = cast(
@@ -203,26 +257,36 @@ def test_new_sequence_from_existing_action_works(
     assert root_action.description == description
     assert child.action_label == child_label
     assert (child.id == original_child.id) is keeps_id
+    assert (root_action is source) is keeps_root
+
+
+def test_input_rejects_linking_action_sequence_it_already_uses(
+    load_profile: Callable[[str], Profile],
+) -> None:
+    profile = load_profile("library_filter.xml")
+    gear_up = _get_action_by_label(profile, "Gear up")
+    (input_item,) = profile.input_items_using_action(gear_up)
+    input_item_model = InputItemModel(input_item)
+
+    assert not input_item_model.isActionValidForInsertion(str(gear_up.id), "link")
+    assert input_item_model.isActionValidForInsertion(str(gear_up.id), "copy")
 
 
 @pytest.mark.parametrize(
     (
         "source_label",
         "target_label",
-        "insertion_mode",
         "default_labelled",
         "inserted_labels",
     ),
     [
-        ("Gear up", "Shield control", "copy", ["Gear"], ["Gear up"]),
-        ("Gear up", "Shield control", "copy", [], ["Gear"]),
-        ("Gear up", "Shield control", "link", ["Gear"], ["Description"]),
-        ("Fire", "Shield control", "copy", ["Fire"], ["Description"]),
-        ("Gear up", "Shield control", "copy", ["Gear up", "Gear"], ["Description"]),
+        ("Gear up", "Shield control", ["Gear"], ["Gear up"]),
+        ("Gear up", "Shield control", [], ["Gear"]),
+        ("Fire", "Shield control", ["Fire"], ["Description"]),
+        ("Gear up", "Shield control", ["Gear up", "Gear"], ["Description"]),
         (
             "Throttle",
             "Root",
-            "copy",
             ["Throttle curve"],
             ["Response Curve", "Throttle detent"],
         ),
@@ -230,20 +294,19 @@ def test_new_sequence_from_existing_action_works(
     ids=[
         "copy-default-label",
         "copy-custom-label",
-        "link",
         "non-root",
         "no-description",
         "multiple-children",
     ],
 )
 def test_copied_sequence_labels_its_single_default_labelled_action(
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     source_label: str,
     target_label: str,
-    insertion_mode: str,
     default_labelled: list[str],
     inserted_labels: list[str],
 ) -> None:
+    profile = load_profile("library_filter.xml")
     source = _get_action_by_label(profile, source_label)
     target = _get_action_model_by_label(profile, target_label)
     for label in default_labelled:
@@ -254,7 +317,7 @@ def test_copied_sequence_labels_its_single_default_labelled_action(
         action_id=str(source.id),
         container="children",
         position=0,
-        insertion_mode=insertion_mode,
+        insertion_mode="copy",
     )
 
     inserted = target.action_data.get_actions("children")[0][: len(inserted_labels)]
@@ -262,8 +325,10 @@ def test_copied_sequence_labels_its_single_default_labelled_action(
 
 
 def test_occurence_count_increases_when_sharing_action(
-    profile: Profile, qtbot: pytestqt.qtbot.QtBot
+    load_profile: Callable[[str], Profile],
+    qtbot: pytestqt.qtbot.QtBot,
 ) -> None:
+    profile = load_profile("library_filter.xml")
     front = _get_action_model_by_label(profile, "Front")
     target = _get_action_model_by_label(profile, "Gear up")
     count = front.occurrenceCount
@@ -280,55 +345,89 @@ def test_occurence_count_increases_when_sharing_action(
     assert front.occurrenceCount == count + 1
 
 
-def test_remove_action_in_shared_container_removes_clicked_action(
-    profile: Profile,
+@pytest.mark.parametrize(
+    ("container_label", "selector", "removed_labels", "remaining_labels"),
+    [
+        ("Shared tempo", "short", ["x", "y"], ["z"]),
+        ("Weapons", "children", ["a", "b"], ["c"]),
+    ],
+    ids=["tempo", "linked-action-sequence"],
+)
+def test_remove_action_in_shared_container_removes_it_everywhere(
+    load_profile: Callable[[str], Profile],
+    container_label: str,
+    selector: str,
+    removed_labels: list[str],
+    remaining_labels: list[str],
 ) -> None:
-    tempo = TempoData()
-    profile.library.add_action(tempo)
-    for label in ["X", "Y", "Z"]:
-        action = DescriptionData()
-        action.action_label = label
-        profile.library.add_action(action)
-        tempo.insert_action(action, "short")
+    profile = load_profile("library_linked_sequences.xml")
+    container = _get_action_by_label(profile, container_label)
     input_item = cast(
         "InputItem",
-        # Button 4 has no sequences in library_filter.xml.
+        # Both action sequences of button 6 hold both shared containers.
         profile.get_input_item(
             device_guid=get_fake_device_guid(is_virtual=False).uuid,
             input_type=InputType.JoystickButton,
-            input_id=4,
+            input_id=6,
             mode="Default",
-            create_if_missing=True,
         ),
     )
-    for index in range(2):
-        input_item.create_action_sequence_at_index(index).insert_action(
-            tempo, "children"
-        )
     input_item_model = InputItemModel(input_item)
     sequence_models = cast("list[ActionSequenceModel]", input_item_model.sequences)
 
-    for sequence_model, label in zip(sequence_models, ["X", "Y"], strict=True):
-        tempo_model = _get_first_child_model(sequence_model)
+    for sequence_model, label in zip(sequence_models, removed_labels, strict=True):
+        container_model = _get_child_model_by_label(sequence_model, container_label)
         (clicked,) = [
             model
-            for model in tempo_model.getActions("short")
+            for model in container_model.getActions(selector)
             if model.action_data.action_label == label
         ]
-        tempo_model.removeAction(clicked.sequence_index.index)
+        container_model.removeAction(clicked.sequence_index.index)
         InputItemNotifier().flush()
 
     shown_labels = [
         [
             model.action_data.action_label
-            for model in _get_first_child_model(sequence_model).getActions("short")
+            for model in _get_child_model_by_label(
+                sequence_model, container_label
+            ).getActions(selector)
         ]
         for sequence_model in sequence_models
     ]
     input_item_model.dispose()
 
-    assert [action.action_label for action in tempo.get_actions("short")[0]] == ["Z"]
-    assert shown_labels == [["Z"], ["Z"]]
+    assert _get_labels(container, selector) == remaining_labels
+    assert shown_labels == [remaining_labels] * 2
+
+
+def test_move_action_into_linked_action_sequence_it_holds_is_rejected(
+    linked_sequence_models: tuple[
+        ActionSequenceModel, ActionModel, ActionModel, ActionModel
+    ],
+) -> None:
+    sequence_model, tempo_model, _, second_display = linked_sequence_models
+
+    second_display.dropAction(tempo_model.sequence_index.index, "children", 0)
+
+    assert _get_labels(second_display.action_data, "children") == ["a", "b", "c"]
+    assert _get_labels(sequence_model.root_action, "children") == [
+        "Tempo 3",
+        "Weapons",
+        "Root",
+    ]
+
+
+def test_move_between_displays_of_linked_action_sequence_uses_drop_position(
+    linked_sequence_models: tuple[
+        ActionSequenceModel, ActionModel, ActionModel, ActionModel
+    ],
+) -> None:
+    _, _, first_display, second_display = linked_sequence_models
+    moved = first_display.getActions("children")[0]
+
+    second_display.dropAction(moved.sequence_index.index, "children", 3)
+
+    assert _get_labels(second_display.action_data, "children") == ["b", "c", "a"]
 
 
 @pytest.mark.parametrize(
@@ -346,12 +445,13 @@ def test_remove_action_in_shared_container_removes_clicked_action(
     ids=["vjoy-axis", "condition-used-once", "condition-used-twice"],
 )
 def test_action_moves_into_virtual_button_only_if_it_fits(
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     create_action: Callable[[], AbstractActionData],
     use_count: int,
     uses_in_virtual_button: int,
     uses_in_action_sequence: int,
 ) -> None:
+    profile = load_profile("library_filter.xml")
     action = create_action()
     virtual_button = VirtualButtonData(InputType.JoystickAxis)
     # Axis 2 has an empty action sequence in library_filter.xml.

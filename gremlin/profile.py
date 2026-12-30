@@ -9,6 +9,7 @@ import os
 import uuid
 from collections.abc import (
     Callable,
+    Collection,
     Iterable,
     Sequence,
 )
@@ -213,17 +214,23 @@ class Library:
         if key in self._actions:
             del self._actions[key]
 
-    def remove_unused(self, action: AbstractActionData, recursive: bool = True) -> None:
+    def remove_unused(
+        self,
+        action: AbstractActionData,
+        recursive: bool = True,
+        assigned_ids: Collection[uuid.UUID] = (),
+    ) -> None:
         """Removes the provided action and all its children if unsued.
 
         Args:
             action: the action to remove
             recursive: if true all children of the action will be subjected
                 to the same removal check
+            assigned_ids: ids of the Roots assigned to inputs, which are kept
         """
         # A child can exist multiple times on a parent and thus can be removed more than
         # once.
-        if action.id not in self._actions:
+        if action.id not in self._actions or action.id in assigned_ids:
             return
 
         # If the action occurs in another action we can abort any further
@@ -237,7 +244,7 @@ class Library:
         del self._actions[action.id]
 
         for child in children:
-            self.remove_unused(child, True)
+            self.remove_unused(child, True, assigned_ids)
 
     def remove_orphaned_invalid_actions(self) -> bool:
         """Removes invalid actions that no valid action holds, directly or indirectly.
@@ -455,8 +462,8 @@ class Library:
     ) -> list[AbstractActionData]:
         """Inserts an existing action into a container by linking or copying.
 
-        If the action corresponds to a Root action it will insert its contained actions
-        into the desired container.
+        Linking a Root action inserts the Root itself, copying it inserts copies of its
+        contained actions.
 
         Args:
             action: the action to insert
@@ -475,7 +482,7 @@ class Library:
             if action_copy.tag == "root":
                 self.delete_action(action_copy.id)
         elif insertion_mode == ActionInsertionMode.Link:
-            inserted_actions = self._actions_to_insert_for(action)
+            inserted_actions = [action]
 
         for offset, entry in enumerate(inserted_actions):
             container_owner.insert_action(
@@ -486,7 +493,7 @@ class Library:
     def _actions_to_insert_for(
         self, action: AbstractActionData
     ) -> list[AbstractActionData]:
-        """Returns the actions that need to be inserted for the given action.
+        """Returns the actions that need to be inserted for a copy of the given action.
 
         Handles both normal actions and the special Root action in a single function.
         Root action always returns the list of its contained children. All other actions
@@ -918,6 +925,15 @@ class Profile:
         else:
             return None
 
+    def assigned_roots(self) -> list[RootData]:
+        """Returns the Root of every action sequence assigned to an input."""
+        return [
+            root_action
+            for input_items in self.inputs.values()
+            for input_item in input_items
+            for root_action in input_item.action_sequences
+        ]
+
     def assigned_actions_by_type[T: AbstractActionData](
         self, action_type: type[T]
     ) -> list[T]:
@@ -929,15 +945,9 @@ class Profile:
         Returns:
             All assigned actions of the given type, each listed once
         """
-        roots: list[AbstractActionData] = [
-            root_action
-            for input_items in self.inputs.values()
-            for input_item in input_items
-            for root_action in input_item.action_sequences
-        ]
         return [
             action
-            for action in self.library.depth_first_traversal(roots)
+            for action in self.library.depth_first_traversal(self.assigned_roots())
             if isinstance(action, action_type)
         ]
 
@@ -963,7 +973,7 @@ class Profile:
         ]
 
     def action_occurrence_counts(self) -> dict[uuid.UUID, int]:
-        """Returns the number of container slots holding each action.
+        """Returns the number of container slots and inputs holding each action.
 
         An action listed twice by one container counts twice.
 
@@ -974,7 +984,23 @@ class Profile:
         for container in self.library.actions_by_predicate(lambda _: True):
             for child in container.get_actions()[0]:
                 counts[child.id] = counts.get(child.id, 0) + 1
+        for root_action in self.assigned_roots():
+            counts[root_action.id] = counts.get(root_action.id, 0) + 1
         return counts
+
+    def remove_unused(self, action: AbstractActionData) -> None:
+        """Removes the action and its descendants from the library if unused.
+
+        Actions held by a container and Roots assigned to an input are in use.
+
+        Args:
+            action: the action to remove
+        """
+        self.library.remove_unused(
+            action,
+            recursive=True,
+            assigned_ids={root_action.id for root_action in self.assigned_roots()},
+        )
 
     def remove_action(self, action: AbstractActionData, root_action: RootData) -> None:
         """Removes an action from the specified action sequence.
@@ -995,7 +1021,7 @@ class Profile:
 
         # Remove the action and its children from the library if they are
         # unused
-        self.library.remove_unused(action, recursive=True)
+        self.remove_unused(action)
 
     def has_unsaved_changes(self) -> bool:
         """Checks if the profile has unsaved changes.
@@ -1134,6 +1160,15 @@ class InputItem:
         )
         self.action_sequences.insert(index, root_action)
         return root_action
+
+    def link_action_sequence_at_index(self, root_action: RootData, index: int) -> None:
+        """Adds an existing action sequence at the given index of this input item.
+
+        Args:
+            root_action: root action of the sequence to link
+            index: position of the sequence among this input item's sequences
+        """
+        self.action_sequences.insert(index, root_action)
 
     def remove_action_sequence(self, root_action: RootData) -> None:
         """Removes the action sequence with the given root action if present.

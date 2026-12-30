@@ -614,7 +614,8 @@ class InputItemModel(QtCore.QAbstractListModel):
             insertion_mode: "link" to insert the action itself, "copy" to insert a copy
 
         Returns:
-            True if the action fits this input's type
+            True if the action fits this input's type and, when linking, is not a
+            sequence the input already uses
         """
         return (
             self._get_action_by_id_if_insertable(
@@ -628,6 +629,8 @@ class InputItemModel(QtCore.QAbstractListModel):
         self, action_id: str, insertion_mode: str, index: int
     ) -> None:
         """Creates a new sequence holding an existing action or a copy of it.
+
+        Linking an action sequence adds the sequence itself to the input.
 
         Args:
             action_id: id of the library action to insert
@@ -643,18 +646,26 @@ class InputItemModel(QtCore.QAbstractListModel):
             return
 
         self.beginInsertRows(QtCore.QModelIndex(), index, index)
-        root_action = self._input_item.create_action_sequence_at_index(index)
-        if action.tag == "root" and (
-            description := cast("RootData", action).description
-        ):
-            root_action.action_label = description
-        self._input_item.library.insert_action_into_container(
-            action,
-            action_insertion_mode,
-            root_action,
-            "children",
-            0,
-        )
+        # Link to the root action itself to capture the entire action sequence.
+        if action_insertion_mode == ActionInsertionMode.Link and action.tag == "root":
+            self._input_item.link_action_sequence_at_index(
+                cast("RootData", action), index
+            )
+        # Link or copy actions as they are into a new root action, copying the
+        # description of the original data.
+        else:
+            root_action = self._input_item.create_action_sequence_at_index(index)
+            if action.tag == "root" and (
+                description := cast("RootData", action).description
+            ):
+                root_action.action_label = description
+            self._input_item.library.insert_action_into_container(
+                action,
+                action_insertion_mode,
+                root_action,
+                "children",
+                0,
+            )
         self.endInsertRows()
         self.sequencesChanged.emit()
         notify_input_item_changed(self._input_item)
@@ -662,13 +673,21 @@ class InputItemModel(QtCore.QAbstractListModel):
     def _get_action_by_id_if_insertable(
         self, action_id: str, insertion_mode: ActionInsertionMode
     ) -> AbstractActionData | None:
-        return get_action_by_id_if_insertable(
+        action = get_action_by_id_if_insertable(
             self._input_item.library,
             action_id,
             insertion_mode,
             cast(InputType, self._input_item.input_type),
             None,
         )
+        # The sequences of an input are identified by their Root, which only occurs once
+        # per input item.
+        if (
+            insertion_mode == ActionInsertionMode.Link
+            and action in self._input_item.action_sequences
+        ):
+            return None
+        return action
 
     @QtCore.Slot(ActionSequenceModel)
     def deleteActionSequence(self, sequence: ActionSequenceModel) -> None:
@@ -677,7 +696,9 @@ class InputItemModel(QtCore.QAbstractListModel):
             self.beginRemoveRows(QtCore.QModelIndex(), index, index)
             self._input_item.remove_action_sequence(sequence.root_action)
             self.endRemoveRows()
-            self._input_item.library.remove_unused(sequence.root_action, recursive=True)
+            cast(gremlin.profile.Profile, shared_state.current_profile).remove_unused(
+                sequence.root_action
+            )
             cached = self._sequence_cache.pop(sequence.root_action, None)
             if cached is not None:
                 cached.dispose()
