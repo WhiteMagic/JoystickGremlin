@@ -78,8 +78,8 @@ def test_delete_action_sequence_removes_root_and_unused_children_from_library(
         create_if_missing=True,
     )
     model = InputItemModel(input_item=input_item, enumeration_index=0)
-    model.newActionSequence()
-    model.newActionSequence()
+    model.createActionSequenceAtIndex(0)
+    model.createActionSequenceAtIndex(1)
     deleted, kept = input_item.action_sequences
     private = DescriptionData()
     shared = DescriptionData()

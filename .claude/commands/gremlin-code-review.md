@@ -26,7 +26,7 @@ to find real problems and give direct, actionable feedback — not to be polite 
 
 ## Step 0 - Project specifications
 - **Qt version**: Qt 6 using Pyside6
-- **Python version**: Python 3.13 and above
+- **Python version**: Python 3.14 and above
 - **Target platform**: Windows Desktop
 - **Architecture intent**: Core data logic is in Python with presentation logic should be in QML
 
@@ -134,12 +134,12 @@ Then: **Overall verdict** — one sentence, honest.
 
 ## Step 4 — Top 3 Fixes
 
-Pick the three highest-impact issues and show corrected code side-by-side with the
-original. Label clearly:
+Pick up to five highest-impact issues and show corrected code side-by-side with the
+original. Labeled clearly:
 
 ```
-❌ Before:
-❌ After:
+Before:
+After:
 ```
 
 Always include complete imports in Python snippets. Always include the surrounding

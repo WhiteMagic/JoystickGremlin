@@ -21,7 +21,7 @@ concrete maintenance or diagnosis cost that can be stated in one line.** There
 is no nit or style tier. A test with no such finding is counted as fine and not
 commented on.
 
-Leave anything ruff or pyright enforces (import order, annotations, line
+Leave anything ruff or ty enforces (import order, annotations, line
 length, SPDX header, unused imports) to those tools. Do not report it; a single
 closing line may point to `poetry run ruff check` if such issues are visible.
 
@@ -34,6 +34,8 @@ closing line may point to `poetry run ruff check` if such issues are visible.
 
 `<target>` is a file, directory, test id, or a diff/branch. If no target is
 given, ask what to assess. Do not guess a scope.
+
+No mutation testing to judge a test, not even in a copy, unless the user asks for it.
 
 ## Output style
 
@@ -49,8 +51,8 @@ is not questioned here.
 |---|---|---|
 | 1. Unit | `test/unit/` | public API of one module/class; `xml_dir` for profile XML; `qtbot` for Qt models/signals |
 | 2. Simulated system | `test/action_interaction/` (and legacy `test/integration/action_plugins/`) | `jgbot`, `profile_dir`, profiles based on `template.xml`, inputs addressed by their profile label (naming rules in `test/action_interaction/README.md`) |
-| 3. E2E | `test/integration/` | vJoy loopback; `tester`, `vjoy_control_device`, `vjoy_di_device`; one profile per module from `test/integration/xml/` |
-| 4. Automated ui test | not yet established | conventions not defined; judge on the general criteria only and say so |
+| 3. E2E (legacy) | `test/integration/` | vJoy loopback; `tester`, `vjoy_control_device`, `vjoy_di_device`; one profile per module from `test/integration/xml/` |
+| 4. Automated ui test | `test/application/` | `ui` driver and the helpers in `ui_interaction.py`; `empty_profile` or `load_profile`; `inject_*` fixtures for inputs, `outputs` for results |
 
 ## Quality dimensions
 
@@ -105,8 +107,10 @@ repository for several of them.
    `profile_dir`, `xml_dir`, `ldev`, `tester`, `get_fake_device_guid`, ...)
    instead of reimplementing them or hardcoding paths. Public harness methods
    over private ones (`jgbot.event_count()` over `jgbot._event_logger`).
-5. **parametrization** - Each case covers a distinct branch or boundary; cases
-   that take the same path are padding. Ids say what the case is
+5. **parametrization** - Each case covers a distinct kind of input, outcome or
+   boundary; cases that take the same path are padding. The path runs from the
+   public call to the asserted result: cases of a different kind of input that
+   share only a part of it, such as a helper, are not padding. Ids say what the case is
    (`ids=["north", ...]` or `pytest.param(..., id=...)`), not `0`, `1`, `2`.
    Parametrize the data the test consumes, not a flag that picks a branch:
    an `if`/`else` on a parameter in the body is a finding, as is splitting
