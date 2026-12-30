@@ -184,77 +184,11 @@ def test_axis_virtual_button_becomes_action(
     assert ranges == [(-1.0, -0.5), (0.5, 1.0)]
 
 
-_DEVICE = "{4DCB3090-97EC-11EB-8003-444553540000}"
-_ALL_ACTIONS = f"""<?xml version="1.0"?>
-<profile version="9">
-<settings><startup-mode>B</startup-mode><default-delay>0.07</default-delay></settings>
-<devices>
-<device device-guid="{_DEVICE}" name="Dev One" label="L">
- <mode name="A">
-  <button id="1"><container type="tempo" delay="0.3" activate-on="press">
-    <action-set><remap vjoy="1" button="3"/>
-      <play-sound file="missing.wav"/></action-set>
-    <action-set><text-to-speech text="hi"/><text-to-speech text=" "/>
-      <load-profile file="missing.xml"/></action-set></container></button>
-  <button id="2"><container type="chain" timeout="1.5">
-    <action-set><pause/></action-set><action-set><resume/></action-set>
-    </container></button>
-  <hat id="1"><container type="hat_buttons" button-count="8">
-    <action-set><remap vjoy="1" button="1"/></action-set><action-set/>
-    <action-set><remap vjoy="1" button="4"/></action-set></container></hat>
-  <hat id="2"><container type="basic"><virtual-button>
-    <direction direction="north"/><direction direction="north-east"/>
-    <direction direction="north"/></virtual-button>
-    <action-set><remap vjoy="1" button="7"/></action-set></container></hat>
-  <axis id="1"><container type="basic"><action-set>
-    <remap vjoy="1" axis="2" axis-type="relative" axis-scaling="0.5"/>
-    <response-curve>
-      <deadzone low="-0.9" center-low="-0.1" center-high="0.1" high="0.9"/>
-      <mapping type="cubic-bezier-spline">
-        <control-point x="-1" y="-1"/><control-point x="-0.8" y="-0.8"/>
-        <control-point x="-0.2" y="-0.2"/><control-point x="0" y="0"/>
-        <control-point x="0.2" y="0.2"/><control-point x="0.8" y="0.8"/>
-        <control-point x="1" y="1"/></mapping></response-curve>
-    </action-set></container></axis>
-  <key id="30" extended="true"><container type="basic"><action-set>
-    <map-to-keyboard><key scan-code="30" extended="false"/></map-to-keyboard>
-    <map-to-keyboard/>
-    <map-to-mouse button-id="2"/>
-    <map-to-mouse motion-input="True" direction="90" min-speed="3" max-speed="30"/>
-    </action-set></container></key>
-  <button id="4"><container type="basic"><action-set>
-    <macro><properties><exclusive/><repeat type="count" delay="0.2" count="3"/>
-    </properties><actions>
-      <key scan-code="30" extended="true" press="true"/><pause duration="0.5"/>
-      <vjoy vjoy-id="1" input-type="axis" input-id="2" value="0.5"/>
-      <vjoy vjoy-id="1" input-type="hat" input-id="1" value="(1, 1)"/>
-      <joystick device-guid="{_DEVICE}" input-type="button" input-id="2" value="true"/>
-      <mouse button="3" press="true"/><mouse dx="4" dy="-5"/></actions></macro>
-    <remap vjoy="1" button="5"><activation-condition rule="any">
-      <condition condition-type="joystick" input="axis" device-guid="{_DEVICE}"
-        id="2" comparison="" range-low="0.5" range-high="-0.5"/>
-      <condition condition-type="vjoy" input="hat" vjoy-id="2" id="1"
-        comparison="north"/>
-      <condition condition-type="keyboard" input="key" scan-code="30"
-        extended="true" comparison="pressed"/>
-      <condition condition-type="action" comparison="pressed"/>
-    </activation-condition></remap>
-    <switch-mode name="B"/><temporary-mode-switch name="B"/><previous-mode/>
-    <cycle-modes><mode name="A"/><mode name="B"/></cycle-modes>
-  </action-set></container></button>
- </mode>
- <mode name="B" inherit="A"/>
-</device>
-</devices>
-</profile>
-"""
-
-
 def test_convert_all_actions(
-    tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture
+    xml_dir: pathlib.Path, tmp_path: pathlib.Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    src = tmp_path / "all.xml"
-    src.write_text(_ALL_ACTIONS)
+    src = tmp_path / "R13-all-actions.xml"
+    shutil.copyfile(xml_dir / "R13-all-actions.xml", src)
     with caplog.at_level(logging.WARNING, logger="system"):
         loaded = _load(src)
 
