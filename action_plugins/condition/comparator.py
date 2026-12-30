@@ -4,17 +4,12 @@ from abc import (
     ABCMeta,
     abstractmethod,
 )
-from typing import (
-    TYPE_CHECKING,
-    Any,
-)
+from typing import Any
 from xml.etree import ElementTree
 
-from PySide6 import (
-    QtCore,
-    QtQml,
-)
+from PySide6 import QtCore
 
+import gremlin.ui.type_aliases as ta
 from gremlin import util
 from gremlin.base_classes import Value
 from gremlin.types import (
@@ -22,10 +17,6 @@ from gremlin.types import (
     PropertyType,
 )
 from gremlin.ui.profile import HatDirectionModel
-
-if TYPE_CHECKING:
-    import gremlin.ui.type_aliases as ta
-
 
 QML_IMPORT_NAME = "Gremlin.ActionPlugins"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -59,7 +50,7 @@ class AbstractComparatorModel(QtCore.QObject):
         return self.name
 
 
-@QtQml.QmlElement
+@ta.QmlElement
 class RangeComparatorModel(AbstractComparatorModel):
     """Compares the state of an axis to a specific range."""
 
@@ -98,7 +89,7 @@ class RangeComparatorModel(AbstractComparatorModel):
         return self.data.upper
 
 
-@QtQml.QmlElement
+@ta.QmlElement
 class PressedComparatorModel(AbstractComparatorModel):
     """Compares the state of a button to a specific state."""
 
@@ -126,7 +117,7 @@ class PressedComparatorModel(AbstractComparatorModel):
         return self.data.is_pressed
 
 
-@QtQml.QmlElement
+@ta.QmlElement
 class DirectionComparatorModel(AbstractComparatorModel):
     """Compares the state of a hat to the specified states."""
 

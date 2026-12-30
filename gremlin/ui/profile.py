@@ -844,7 +844,7 @@ class ModeListModel(QtCore.QAbstractListModel):
         self._names = sorted(self._names)
         self.endResetModel()
 
-    def rowCount(self, parent: ta.MI = QtCore.QModelIndex()) -> int:
+    def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
         return len(self._lookup)
 
     def data(
@@ -1363,11 +1363,11 @@ class ProfileDeviceListModel(QtCore.QAbstractListModel):
         )
         self.endResetModel()
 
-    def rowCount(self, parent: ta.MI = QtCore.QModelIndex()) -> int:
+    def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
         return len(self._devices)
 
     def data(
-        self, index: ta.MI, role: int = QtCore.Qt.ItemDataRole.DisplayRole
+        self, index: ta.ModelIndex, role: int = QtCore.Qt.ItemDataRole.DisplayRole
     ) -> str | None:
         if not index.isValid() or not (0 <= index.row() < len(self._devices)):
             return None

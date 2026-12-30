@@ -7,11 +7,9 @@ from typing import (
 )
 from xml.etree import ElementTree
 
-from PySide6 import (
-    QtCore,
-    QtQml,
-)
+from PySide6 import QtCore
 
+import gremlin.ui.type_aliases as ta
 from gremlin import (
     spline,
     types,
@@ -39,7 +37,6 @@ from gremlin.ui.action_model import (
 )
 
 if TYPE_CHECKING:
-    import gremlin.ui.type_aliases as ta
     from gremlin.ui.profile import ActionSequenceModel
 
 
@@ -110,7 +107,7 @@ class ResponseCurveFunctor(AbstractFunctor):
         return False
 
 
-@QtQml.QmlElement
+@ta.QmlElement
 class Deadzone(QtCore.QObject):
     changed = QtCore.Signal()
     lowModified = QtCore.Signal(float)
@@ -178,7 +175,7 @@ class ControlPoint(QtCore.QObject):
         center: QtCore.QPointF | None = None,
         handle_left: QtCore.QPointF | None = None,
         handle_right: QtCore.QPointF | None = None,
-        parent: QtCore.QPointF | None = None,
+        parent: ta.OQO = None,
     ) -> None:
         super().__init__(parent)
         self._center = center

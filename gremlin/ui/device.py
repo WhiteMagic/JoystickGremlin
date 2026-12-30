@@ -469,7 +469,7 @@ class Device(QtCore.QAbstractListModel):
         self.endResetModel()
         self.deviceChanged.emit()
 
-    def rowCount(self, parent: ta.MI = QtCore.QModelIndex()) -> int:
+    def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
         if self._device is None:
             return 0
 

@@ -2,6 +2,7 @@
 
 from PySide6 import QtCore, QtGui
 
+import gremlin.ui.type_aliases as ta
 from gremlin.config import Configuration
 from gremlin.types import PropertyType
 
@@ -17,7 +18,7 @@ class WindowGeometry(QtCore.QObject):
         default_height: int,
         min_width: int,
         min_height: int,
-        parent: QtCore.QObject | None = None,
+        parent: ta.OQO = None,
     ) -> None:
         super().__init__(parent)
         self._config = config

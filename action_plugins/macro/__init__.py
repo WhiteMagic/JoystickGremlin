@@ -626,12 +626,12 @@ class ActionListModel(QtCore.QAbstractListModel):
             self._create_action_model(action) for action in self._actions
         ]
 
-    def rowCount(self, parent: ta.MI = QtCore.QModelIndex()) -> int:
+    def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
         return len(self._actions)
 
     def data(
         self,
-        index: ta.MI,
+        index: ta.ModelIndex,
         role: int = QtCore.Qt.ItemDataRole.DisplayRole,
     ) -> AbstractActionModel | str | None:
         if not index.isValid() or not (0 <= index.row() < len(self._actions)):
