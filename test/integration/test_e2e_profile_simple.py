@@ -4,8 +4,6 @@
 Integration tests with a profile that does simple input forwarding.
 """
 
-from __future__ import annotations
-
 import itertools
 import sys
 import threading

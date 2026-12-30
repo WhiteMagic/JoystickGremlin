@@ -4,8 +4,6 @@
 Performs a simple swap of two devices in the profile.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import uuid
 

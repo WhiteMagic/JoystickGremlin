@@ -7,8 +7,6 @@ QML creates and destroys has to be created through this factory instead, with th
 owning QML item as parent. Once PYSIDE-1407 is fixed the factory can be retired.
 """
 
-from __future__ import annotations
-
 from PySide6 import (
     QtCore,
     QtQml,

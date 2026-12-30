@@ -12,8 +12,6 @@ options exactly like a normal app run, so it does read/write your real
 Joystick Gremlin user profile -- run it deliberately, not from automation.
 """
 
-from __future__ import annotations
-
 import sys
 from pathlib import Path
 

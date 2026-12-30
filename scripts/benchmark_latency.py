@@ -10,8 +10,6 @@ Usage:
     poetry run python scripts/benchmark_latency.py [--samples N] [--match-timeout S]
 """
 
-from __future__ import annotations
-
 import argparse
 import atexit
 import ctypes

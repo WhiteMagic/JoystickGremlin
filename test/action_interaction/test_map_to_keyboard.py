@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from gremlin.input_cache import Keyboard

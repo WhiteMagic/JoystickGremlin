@@ -4,8 +4,6 @@
 Integration test for response curve action using logical output devices.
 """
 
-from __future__ import annotations
-
 import pytest
 
 import dill

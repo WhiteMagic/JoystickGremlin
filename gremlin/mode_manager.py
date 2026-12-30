@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from __future__ import annotations
-
 from PySide6 import QtCore
 
 from gremlin import shared_state
