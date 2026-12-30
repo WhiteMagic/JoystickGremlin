@@ -71,6 +71,11 @@ def _get_action_model_by_label(profile: Profile, label: str) -> ActionModel:
     raise LookupError(label)
 
 
+def _get_first_child_model(sequence_model: ActionSequenceModel) -> ActionModel:
+    root_model = cast("ActionModel", sequence_model.rootAction)
+    return root_model.getActions("children")[0]
+
+
 @pytest.fixture
 def profile(
     xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
@@ -272,6 +277,57 @@ def test_occurence_count_increases_when_sharing_action(
         InputItemNotifier().flush()
 
     assert front.occurrenceCount == count + 1
+
+
+def test_remove_action_in_shared_container_removes_clicked_action(
+    profile: Profile,
+) -> None:
+    tempo = TempoData()
+    profile.library.add_action(tempo)
+    for label in ["X", "Y", "Z"]:
+        action = DescriptionData()
+        action.action_label = label
+        profile.library.add_action(action)
+        tempo.insert_action(action, "short")
+    input_item = cast(
+        "InputItem",
+        # Button 4 has no sequences in library_filter.xml.
+        profile.get_input_item(
+            device_guid=get_fake_device_guid(is_virtual=False).uuid,
+            input_type=InputType.JoystickButton,
+            input_id=4,
+            mode="Default",
+            create_if_missing=True,
+        ),
+    )
+    for index in range(2):
+        input_item.create_action_sequence_at_index(index).insert_action(
+            tempo, "children"
+        )
+    input_item_model = InputItemModel(input_item)
+    sequence_models = cast("list[ActionSequenceModel]", input_item_model.sequences)
+
+    for sequence_model, label in zip(sequence_models, ["X", "Y"], strict=True):
+        tempo_model = _get_first_child_model(sequence_model)
+        (clicked,) = [
+            model
+            for model in tempo_model.getActions("short")
+            if model.action_data.action_label == label
+        ]
+        tempo_model.removeAction(clicked.sequence_index.index)
+        InputItemNotifier().flush()
+
+    shown_labels = [
+        [
+            model.action_data.action_label
+            for model in _get_first_child_model(sequence_model).getActions("short")
+        ]
+        for sequence_model in sequence_models
+    ]
+    input_item_model.dispose()
+
+    assert [action.action_label for action in tempo.get_actions("short")[0]] == ["Z"]
+    assert shown_labels == [["Z"], ["Z"]]
 
 
 @pytest.mark.parametrize(

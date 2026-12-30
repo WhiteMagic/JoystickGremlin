@@ -33,6 +33,7 @@ from gremlin.ui.action_model import (
     ActionModel,
     SequenceIndex,
 )
+from gremlin.ui.input_item_notifier import notify_input_items_using_action
 
 if TYPE_CHECKING:
     from gremlin.ui.profile import ActionSequenceModel
@@ -107,6 +108,8 @@ class ChainModel(ActionModel):
     def addSequence(self) -> None:
         self._data.chain_sequences.append([])
         self.changed.emit()
+        self._sequence_model.sync_data()
+        notify_input_items_using_action(self._data)
 
     @QtCore.Slot(int)
     def removeSequence(self, index: int) -> None:
@@ -116,6 +119,7 @@ class ChainModel(ActionModel):
         del self._data.chain_sequences[index]
         self.changed.emit()
         self._sequence_model.sync_data()
+        notify_input_items_using_action(self._data)
 
     def _action_behavior(self) -> str:
         return self._sequence_model.get_action_model_by_sidx(

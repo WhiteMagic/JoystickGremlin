@@ -31,6 +31,7 @@ def test_settings(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     set_spin_box_value(ui, ui.find_item("timeoutSpinBox", action), 2.5)
     for _ in range(2):
         ui.click(ui.find_item("addSequenceButton", action))
+        action = find_rebuilt_action(ui, ACTION, action)
     descriptions = ["first", "second", "third"]
     for index, description in enumerate(descriptions):
         action = add_child_action(ui, action, f"Sequence {index + 1}", "Description")
@@ -53,6 +54,7 @@ def test_settings(ui: UiDriver, empty_profile: pathlib.Path) -> None:
 def test_drag_actions(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     label, action = add_logical_input_with_action(ui, "Button", ACTION)
     ui.click(ui.find_item("addSequenceButton", action))
+    action = find_rebuilt_action(ui, ACTION, action)
     add_description(ui, "first", action, "Sequence 1")
     add_description(ui, "second", find_action(ui, ACTION), "Sequence 1")
     add_description(ui, "third", find_action(ui, ACTION), "Sequence 2")

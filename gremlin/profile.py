@@ -929,6 +929,27 @@ class Profile:
             if isinstance(action, action_type)
         ]
 
+    def input_items_using_action(self, action: AbstractActionData) -> list[InputItem]:
+        """Returns every input item whose action sequences contain the action.
+
+        Args:
+            action: action to look for
+
+        Returns:
+            Input items using the action
+        """
+        return [
+            input_item
+            for input_items in self.inputs.values()
+            for input_item in input_items
+            if any(
+                entry is action
+                for entry in self.library.depth_first_traversal(
+                    input_item.action_sequences
+                )
+            )
+        ]
+
     def action_occurrence_counts(self) -> dict[uuid.UUID, int]:
         """Returns the number of container slots holding each action.
 

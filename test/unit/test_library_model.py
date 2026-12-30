@@ -18,6 +18,7 @@ import pytestqt.modeltest
 import pytestqt.qtbot
 from PySide6 import QtCore
 
+from action_plugins.chain import ChainModel
 from gremlin import (
     shared_state,
 )
@@ -185,6 +186,17 @@ def _clear_shield_control_description(profile: Profile) -> None:
     action = _get_action_with_label(profile, "Shield control")
     action.action_label = ""
     notify_input_items_using_action(action, debounce=True)
+
+
+def _remove_shields_step(profile: Profile) -> None:
+    input_item_model = InputItemModel(
+        _get_physical_input(profile, InputType.JoystickButton, 1)
+    )
+    (sequence_model,) = cast("list[ActionSequenceModel]", input_item_model.sequences)
+    root_model = cast("ActionModel", sequence_model.rootAction)
+    (chain_model,) = root_model.getActions("children")
+    cast("ChainModel", chain_model).removeSequence(0)
+    input_item_model.dispose()
 
 
 def _rename_alpha_mode(profile: Profile) -> None:
@@ -419,6 +431,7 @@ def test_library_updates_once_after_label_edits_pause(
         ("library_filter.xml", _fill_empty_axis_sequence),
         ("library_filter.xml", _retarget_afterburner),
         ("library_filter.xml", _clear_shield_control_description),
+        ("library_filter.xml", _remove_shields_step),
         ("library_sort.xml", _rename_alpha_mode),
     ],
     ids=[
@@ -427,6 +440,7 @@ def test_library_updates_once_after_label_edits_pause(
         "empty-sequence-filled",
         "vjoy-input-label",
         "description-cleared-to-input-path",
+        "chain-step-removed",
         "mode-renamed",
     ],
 )

@@ -140,6 +140,23 @@ class HatDirectionModel(QtCore.QObject):
     )
 
 
+def _get_action_structure(action: AbstractActionData) -> tuple:
+    """Returns the ids and containers of the action's subtree for change detection."""
+    return (
+        action.id,
+        tuple(
+            (
+                selector,
+                tuple(
+                    _get_action_structure(child)
+                    for child in action.get_actions(selector)[0]
+                ),
+            )
+            for selector in action._valid_selectors()
+        ),
+    )
+
+
 @ta.QmlElement
 class ActionSequenceModel(QtCore.QObject):
     """Model representing an action sequence of an input item."""
@@ -166,7 +183,9 @@ class ActionSequenceModel(QtCore.QObject):
         self._user_feedback_timer.timeout.connect(self.userFeedbackChanged)
         signal.inputItemChanged.connect(self._check_user_feedback)
         signal.inputItemChanged.connect(self._update_occurrence_counts)
+        signal.inputItemChanged.connect(self._sync_changed_structure)
 
+        self._structure: tuple = ()
         self._occurrence_counts: dict[uuid.UUID, int] = {}
         self._action_models = {}
         self._index_lookup = {}
@@ -178,6 +197,7 @@ class ActionSequenceModel(QtCore.QObject):
         """Disconnects from global signals and disposes all action models."""
         signal.inputItemChanged.disconnect(self._check_user_feedback)
         signal.inputItemChanged.disconnect(self._update_occurrence_counts)
+        signal.inputItemChanged.disconnect(self._sync_changed_structure)
         self._user_feedback_timer.stop()
         for model in self._action_models.values():
             model.dispose()
@@ -189,6 +209,7 @@ class ActionSequenceModel(QtCore.QObject):
             model.deleteLater()
 
         # Reset storage
+        self._structure = _get_action_structure(self._root_action)
         self._occurrence_counts = cast(
             gremlin.profile.Profile, shared_state.current_profile
         ).action_occurrence_counts()
@@ -267,6 +288,15 @@ class ActionSequenceModel(QtCore.QObject):
         if sidx not in self._index_lookup:
             raise GremlinError(f"No action with sequence index {sidx} exists")
         return self._action_models[self._index_lookup[sidx]]
+
+    def get_parent_action(self, sidx: int) -> AbstractActionData:
+        """Returns the action whose container holds the given action.
+
+        Args:
+            sidx: sequence index of the contained action
+        """
+        parent_index = self.get_action_model_by_sidx(sidx).parent_sequence_index
+        return self.get_action_model_by_sidx(parent_index.index).action_data
 
     def get_action_container_index(self, index: SequenceIndex) -> int:
         """Returns the linear index into the container storing the action.
@@ -515,6 +545,15 @@ class ActionSequenceModel(QtCore.QObject):
                 model.actionData.id
             ):
                 model.occurrenceCountChanged.emit()
+
+    @QtCore.Slot(object)
+    def _sync_changed_structure(self, input_item: gremlin.profile.InputItem) -> None:
+        """Rebuilds the action models if the action tree differs from theirs."""
+        if (
+            input_item is self._input_item
+            and _get_action_structure(self._root_action) != self._structure
+        ):
+            self.sync_data()
 
     def occurrence_count(self, action_id: uuid.UUID) -> int:
         """Returns the number of container slots in the profile holding the action."""

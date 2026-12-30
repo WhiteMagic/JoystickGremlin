@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import (
+    TYPE_CHECKING,
+    cast,
+)
 
 from PySide6 import QtCore
 
-from gremlin import common
+from gremlin import (
+    common,
+    shared_state,
+)
 from gremlin.signal import signal
 
 if TYPE_CHECKING:
-    from gremlin.profile import InputItem
+    from gremlin.base_classes import AbstractActionData
+    from gremlin.profile import (
+        InputItem,
+        Profile,
+    )
 
 # Delay after the last edit of a label or parameter before notifying.
 DEBOUNCE_INTERVAL_MS = 150
@@ -63,3 +73,17 @@ def notify_input_item_changed(input_item: InputItem, debounce: bool = False) -> 
         debounce: True for label and parameter edits, which arrive in bursts
     """
     InputItemNotifier().notify(input_item, debounce)
+
+
+def notify_input_items_using_action(
+    action: AbstractActionData, debounce: bool = False
+) -> None:
+    """Schedules an inputItemChanged emit for every input item using the action.
+
+    Args:
+        action: action whose containers, label, or parameters changed
+        debounce: True for label and parameter edits, which arrive in bursts
+    """
+    profile = cast("Profile", shared_state.current_profile)
+    for input_item in profile.input_items_using_action(action):
+        notify_input_item_changed(input_item, debounce)
