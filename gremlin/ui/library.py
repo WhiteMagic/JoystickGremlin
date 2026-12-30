@@ -809,7 +809,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         else:
             return self.createIndex(row, column, self._root_nodes[row])
 
-    def parent(self, index: ta.MI) -> ta.MI:
+    def parent(self, index: ta.ModelIndex) -> ta.MI:
         if not index.isValid():
             return QtCore.QModelIndex()
 
