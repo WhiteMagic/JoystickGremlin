@@ -748,7 +748,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
 
     def data(
         self, index: ta.ModelIndex, role: int = QtCore.Qt.ItemDataRole.DisplayRole
-    ) -> Any:
+    ) -> Any:  # noqa: ANN401
         if not index.isValid():
             return ""
 
