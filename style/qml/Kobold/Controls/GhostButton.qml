@@ -14,6 +14,7 @@ ToolButton {
 
     implicitHeight: Metrics.controlHeight
     implicitWidth: leftPadding + contentItem.implicitWidth + rightPadding
+    verticalPadding: 0
     leftPadding: Metrics.gapS
     rightPadding: Metrics.gapS
 
