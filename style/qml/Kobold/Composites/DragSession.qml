@@ -5,6 +5,7 @@ pragma Singleton
 
 import QtQuick
 
+import Gremlin.ActionPlugins
 import Gremlin.Profile
 import Kobold.Foundation
 
@@ -30,6 +31,8 @@ QtObject {
 
     // Where the drag originated from, "actionList" or "library".
     property string dragSource: "actionList"
+    // Model of the dragged action, set for moves within an action sequence only.
+    property ActionModel draggedAction: null
     // Id of the dragged action, set for library drags only.
     property string actionId: ""
 
@@ -55,14 +58,21 @@ QtObject {
     // Model call performing the drop, run once the drag event ends successfully.
     property var _dropAction: null
 
-    // Start a drag session.
-    function begin(entry, source = "actionList", draggedActionId = "") {
-        dragSource = source
+    // Start a drag session moving an action shown in the editor.
+    function beginMove(entry, actionModel) {
+        dragSource = "actionList"
+        draggedAction = actionModel
+        draggedEntry = entry
+    }
+
+    // Start a drag session inserting an action from the library.
+    function beginInsertion(entry, draggedActionId) {
+        dragSource = "library"
         actionId = draggedActionId
         draggedEntry = entry
     }
 
-    function drop(sourceSequenceIndex = -1) {
+    function drop() {
         // Ensure the selection of the active drop area is up to date, then record the
         // drop action. Argumens are bound to the function as end() resets the session.
         _updateActiveDropArea()
@@ -86,8 +96,8 @@ QtObject {
         const containerOwner = activeList.containerOwner
         _dropAction = dragSource === "actionList"
             ? containerOwner.dropAction.bind(
-                containerOwner, sourceSequenceIndex, activeList.containerName,
-                activeIndex)
+                containerOwner, draggedAction.sequenceIndex,
+                activeList.containerName, activeIndex)
             : containerOwner.insertAction.bind(
                 containerOwner, actionId, activeList.containerName, activeIndex,
                 insertionMode)
@@ -101,6 +111,7 @@ QtObject {
         // Reset the drag session state.
         draggedEntry = null
         dragSource = "actionList"
+        draggedAction = null
         actionId = ""
         insertionMode = "link"
         acceptedInsertionModes = []

@@ -17,6 +17,8 @@ from test.application.ui_interaction import (
     find_action,
     find_action_list,
     find_description,
+    hold_action,
+    move_held_action_to_top_of_list,
     save_and_reload,
     select_logical_input,
 )
@@ -90,3 +92,32 @@ def test_move_into_and_out_of_nested(ui: UiDriver, empty_profile: pathlib.Path) 
     assert action_order(ui, top_level) == [CONTAINER, "c", "b"]
     container = find_action(ui, CONTAINER, top_level)
     assert action_order(ui, find_action_list(ui, "short", container)) == ["a"]
+
+
+def test_list_the_action_does_not_fit_offers_no_slot(
+    ui: UiDriver, empty_profile: pathlib.Path
+) -> None:
+    add_and_select_logical_input(ui, "Axis")
+    virtual_button = add_action(ui, "Virtual Button")
+    # Keeps the slots of the Virtual Button and the action sequence apart.
+    add_description(ui, "a", virtual_button, "Actions")
+    response_curve = add_action(ui, "Response Curve")
+    virtual_button_list = find_action_list(
+        ui, "children", find_action(ui, "Virtual Button")
+    )
+    height_before_drag = virtual_button_list.height()
+
+    handle = hold_action(
+        ui, response_curve, find_action_list(ui, "children"), position=2
+    )
+    # The end-of-list marker would make the list higher.
+    assert virtual_button_list.height() == height_before_drag
+
+    move_held_action_to_top_of_list(ui, handle, virtual_button_list)
+    assert not ui.find_where(
+        lambda item: (
+            item.objectName().startswith("dropIndicator_")
+            and bool(item.property("isOpen"))
+        )
+    )
+    ui.release()

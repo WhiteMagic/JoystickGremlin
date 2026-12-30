@@ -588,7 +588,7 @@ Item {
         // Drag.Internal has no automatic begin and end of the drag.
         Drag.onActiveChanged: () => {
             if (Drag.active) {
-                DragSession.begin(_dragProxy, "library", actionId)
+                DragSession.beginInsertion(_dragProxy, actionId)
             } else {
                 DragSession.end()
             }

@@ -326,46 +326,26 @@ class ActionSequenceModel(QtCore.QObject):
             raise GremlinError(f"No action with provided index: {index}")
         return self._action_models[self._index_lookup[index]]._data
 
-    def _is_descendant_of(
-        self, candidate: SequenceIndex, ancestor: SequenceIndex
-    ) -> bool:
-        """Returns whether candidate is the ancestor itself or in its subtree.
-
-        Args:
-            candidate: sequence index of the action to look for
-            ancestor: sequence index of the action whose subtree is searched
-
-        Returns:
-            True if candidate is ancestor or one of its descendants, False otherwise
-        """
-        pending = [ancestor.index]
-        while pending:
-            current = pending.pop()
-            if current == candidate.index:
-                return True
-            for (parent_index, _container), models in self._child_lookup.items():
-                if parent_index == current:
-                    pending.extend(model.sequence_index.index for model in models)
-        return False
-
-    def can_move_action(self, source_idx: int, target_idx: int) -> bool:
-        """Returns whether the source action may be moved onto the target action.
+    def is_action_valid_for_move(self, source_idx: int, parent_idx: int) -> bool:
+        """Returns whether the source action can be moved into the parent action.
 
         Args:
             source_idx: sequence index of the action to move
-            target_idx: sequence index of the action to move onto
+            parent_idx: sequence index of the action owning the target container
 
         Returns:
-            False if the target is the source itself or inside the source's own
-            subtree, or if either index is unknown, True otherwise
+            True if the parent action can hold the source action, disregarding the
+            place the source action is moved away from
         """
-        try:
-            source_model = self.get_action_model_by_sidx(source_idx)
-            target_model = self.get_action_model_by_sidx(target_idx)
-        except GremlinError:
-            return False
-        return not self._is_descendant_of(
-            target_model.sequence_index, source_model.sequence_index
+        parent_model = self.get_action_model_by_sidx(parent_idx)
+        # Leverage action linking helpers as a move is the same as linking an action
+        # and removing an existing link.
+        return self._input_item.library.is_action_valid_for_insertion(
+            self.get_action_model_by_sidx(source_idx).action_data,
+            ActionInsertionMode.Link,
+            InputType.to_enum(parent_model.actionBehavior),
+            parent_model.action_data,
+            self.get_parent_action(source_idx),
         )
 
     def move_action(
@@ -384,13 +364,12 @@ class ActionSequenceModel(QtCore.QObject):
         source_model = self.get_action_model_by_sidx(source_idx)
         parent_model = self.get_action_model_by_sidx(parent_idx)
 
-        # Relinking an action below itself detaches its entire subtree from the root
-        # and leaves a self-referential cycle behind in the library.
-        if not self.can_move_action(source_idx, parent_idx):
+        if not self.is_action_valid_for_move(source_idx, parent_idx):
             logging.getLogger("system").warning(
-                f"Rejecting move of action {source_idx} into {parent_idx} as the "
-                "target is inside the source's own subtree"
+                f"Action {source_idx} cannot be moved into {parent_idx}"
             )
+            # Refresh the action to restore the UI to the pre-drag state.
+            self.rootActionChanged.emit()
             return
 
         parent_data = parent_model.action_data
@@ -403,8 +382,9 @@ class ActionSequenceModel(QtCore.QObject):
 
         source_index = source_model.sequence_index
         insert_at = position
+        # A linked container can be shown under several sequence indices.
         if (
-            source_index.parent_index == parent_idx
+            self.get_parent_action(source_idx) is parent_data
             and source_index.container_name == container
         ):
             source_position = self.get_action_container_index(source_index)
