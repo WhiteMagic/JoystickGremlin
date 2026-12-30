@@ -80,21 +80,45 @@ def test_from_xml(xml_dir: pathlib.Path) -> None:
 
     assert isinstance(axis_button, VirtualButtonData)
     assert axis_button.lower_limit == pytest.approx(0.5)
-    assert axis_button.upper_limit == pytest.approx(1.0)
+    assert axis_button.upper_limit == pytest.approx(0.9)
     assert axis_button.direction == AxisButtonDirection.Below
     assert [child.description for child in axis_button.children] == ["afterburner"]
     assert hat_button.hat_directions == [HatDirection.North, HatDirection.NorthEast]
 
 
-def test_to_xml_round_trips_settings(xml_dir: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    ("action_id", "settings"),
+    [
+        (
+            "b7c10000-0000-4000-8000-000000000002",
+            {
+                "behavior_type": InputType.JoystickAxis,
+                "lower_limit": 0.5,
+                "upper_limit": 0.9,
+                "direction": AxisButtonDirection.Below,
+            },
+        ),
+        (
+            "b7c10000-0000-4000-8000-000000000003",
+            {
+                "behavior_type": InputType.JoystickHat,
+                "hat_directions": [HatDirection.North, HatDirection.NorthEast],
+            },
+        ),
+    ],
+    ids=["axis", "hat"],
+)
+def test_to_xml_round_trips_settings(
+    xml_dir: pathlib.Path, action_id: str, settings: dict[str, object]
+) -> None:
     p = Profile()
     p.from_xml(xml_dir / _PROFILE)
-    original = p.library.get_action(uuid.UUID("b7c10000-0000-4000-8000-000000000003"))
+    original = p.library.get_action(uuid.UUID(action_id))
 
     restored = VirtualButtonData()
     restored.from_xml(original.to_xml(), p.library)
 
-    assert restored.hat_directions == [HatDirection.North, HatDirection.NorthEast]
+    assert {name: getattr(restored, name) for name in settings} == settings
     assert [child.id for child in restored.children] == [
         child.id for child in original.children
     ]
@@ -114,17 +138,29 @@ def test_axis_button_presses_children_on_entering_range(xml_dir: pathlib.Path) -
     ]
 
 
-def test_directional_button_stays_released_on_entry_from_above(
+@pytest.mark.parametrize(
+    ("action_id", "opposite_side", "inside", "configured_side"),
+    [
+        ("b7c10000-0000-4000-8000-000000000002", 1.0, 0.75, 0.0),
+        ("b7c10000-0000-4000-8000-000000000004", -1.0, 0.0, 1.0),
+    ],
+    ids=["below", "above"],
+)
+def test_directional_button_presses_only_on_entry_from_its_direction(
     xml_dir: pathlib.Path,
+    action_id: str,
+    opposite_side: float,
+    inside: float,
+    configured_side: float,
 ) -> None:
-    functor, child = _functor(xml_dir, "b7c10000-0000-4000-8000-000000000002")
+    functor, child = _functor(xml_dir, action_id)
 
-    _send(functor, InputType.JoystickAxis, 1.0)
-    _send(functor, InputType.JoystickAxis, 0.75)
+    _send(functor, InputType.JoystickAxis, opposite_side)
+    _send(functor, InputType.JoystickAxis, inside)
     assert child.received == []
 
-    _send(functor, InputType.JoystickAxis, 0.0)
-    _send(functor, InputType.JoystickAxis, 0.75)
+    _send(functor, InputType.JoystickAxis, configured_side)
+    _send(functor, InputType.JoystickAxis, inside)
     assert child.received == [(InputType.VirtualButton, True, ModeType.Native)]
 
 

@@ -37,6 +37,7 @@ from gremlin.types import (
     InputType,
     ModeType,
     PropertyType,
+    are_input_types_compatible,
 )
 
 if TYPE_CHECKING:
@@ -232,6 +233,43 @@ class AbstractActionData(ABC):
     def chip_label(self) -> str | None:
         """Returns a customized label, or None if default should be used."""
         return None
+
+    @property
+    def valid_behavior_types(self) -> tuple[InputType, ...]:
+        """Returns the behavior types the action's own configuration is valid for."""
+        return tuple(self.input_types)
+
+    @property
+    def valid_subtree_behavior_types(self) -> tuple[InputType, ...]:
+        """Returns the behavior types the action and all its descendants are
+        valid for."""
+        return tuple(
+            behavior_type
+            for behavior_type in self.input_types
+            if self.is_compatible_with_behavior(behavior_type)
+        )
+
+    def is_compatible_with_behavior(self, behavior_type: InputType) -> bool:
+        """Returns whether the action and all its descendants are compatible with
+        a given behavior type.
+
+        Args:
+            behavior_type: type of behavior to check for compatibility with.
+
+        Returns:
+            True if the action's configuration and that of its descendants is valid
+            for the given behavior.
+        """
+        if not any(
+            are_input_types_compatible(behavior_type, entry)
+            for entry in self.valid_behavior_types
+        ):
+            return False
+        child_behavior_type = self.child_behavior_type or behavior_type
+        return all(
+            child.is_compatible_with_behavior(child_behavior_type)
+            for child in self.get_actions()[0]
+        )
 
     @property
     def activation_mode(self) -> ActionActivationMode:

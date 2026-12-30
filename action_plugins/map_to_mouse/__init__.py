@@ -336,6 +336,7 @@ class MapToMouseData(AbstractActionData):
         super().__init__(behavior_type)
 
         # Model variables
+        self.behavior_type = behavior_type
         self.mode = MapToMouseMode.Button
         if behavior_type in [InputType.JoystickAxis, InputType.JoystickHat]:
             self.mode = MapToMouseMode.Motion
@@ -352,9 +353,17 @@ class MapToMouseData(AbstractActionData):
             return f"Mouse {MouseButton.to_abbreviation(self.button)}"
         return "Mouse Motion"
 
+    @property
+    @override
+    def valid_behavior_types(self) -> tuple[InputType, ...]:
+        return (self.behavior_type,)
+
     @override
     def _from_xml(self, node: ElementTree.Element, library: Library) -> None:
         self._id = util.read_action_id(node)
+        self.behavior_type = util.read_property(
+            node, "behavior-type", PropertyType.InputType
+        )
         self.mode = MapToMouseMode.lookup(
             util.read_property(node, "mode", PropertyType.String)
         )
@@ -374,6 +383,7 @@ class MapToMouseData(AbstractActionData):
     def _to_xml(self) -> ElementTree.Element:
         node = util.create_action_node(MapToMouseData.tag, self._id)
         entries = [
+            ["behavior-type", self.behavior_type, PropertyType.InputType],
             ["mode", self.mode.name, PropertyType.String],
         ]
         if self.mode == MapToMouseMode.Button:

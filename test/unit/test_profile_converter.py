@@ -52,6 +52,7 @@ def test_sequences_become_root_references(
     ] == [
         "e4a10000-0000-4000-8000-000000000002",
         "e4a10000-0000-4000-8000-000000000003",
+        "e4a10000-0000-4000-8000-000000000009",
     ]
 
     migrate_profile(root, profile_path)
@@ -60,6 +61,7 @@ def test_sequences_become_root_references(
     assert [node.text for node in axis_input.findall("root-action")] == [
         "e4a10000-0000-4000-8000-000000000002",
         "e4a10000-0000-4000-8000-000000000003",
+        "e4a10000-0000-4000-8000-000000000009",
     ]
     assert root.get("version") == "17"
 
@@ -81,15 +83,14 @@ def test_root_records_input_type(profile_path: pathlib.Path) -> None:
 def test_root_without_reference_is_dropped(profile_path: pathlib.Path) -> None:
     root = ElementTree.parse(profile_path).getroot()
     orphan = "./library/action[@id='e4a10000-0000-4000-8000-000000000005']"
+    orphan_child = "./library/action[@id='e4b10000-0000-4000-8000-000000000005']"
     assert root.find(orphan) is not None
+    assert root.find(orphan_child) is not None
 
     migrate_profile(root, profile_path)
 
     assert root.find(orphan) is None
-    assert (
-        root.find("./library/action[@id='e4b10000-0000-4000-8000-000000000005']")
-        is not None
-    )
+    assert root.find(orphan_child) is None
 
 
 def test_sequence_without_virtual_button_keeps_children(
@@ -163,6 +164,29 @@ def test_version_14_profile_loads_virtual_button_action(
     assert [child.id for child in virtual_button.children] == [
         uuid.UUID("e4b10000-0000-4000-8000-000000000003")
     ]
+
+
+def test_version_14_profile_loads_behavior_types(profile_path: pathlib.Path) -> None:
+    p = Profile()
+    p.from_xml(profile_path)
+
+    _, axis_input, hat_input = p.inputs[get_fake_device_guid(is_virtual=False).uuid]
+    (axis_virtual_button,) = axis_input.action_sequences[1].get_actions()[0]
+    (axis_delta,) = axis_input.action_sequences[2].get_actions()[0]
+    (hat_motion,) = hat_input.action_sequences[1].get_actions()[0]
+    (hat_virtual_button,) = hat_input.action_sequences[2].get_actions()[0]
+    (hat_buttons,) = hat_input.action_sequences[3].get_actions()[0]
+    assert axis_virtual_button.behavior_type == InputType.JoystickAxis
+    assert hat_motion.behavior_type == InputType.JoystickHat
+    assert hat_virtual_button.behavior_type == InputType.JoystickHat
+    assert {
+        parent.tag: [child.behavior_type for child in parent.get_actions()[0]]
+        for parent in [axis_delta, hat_virtual_button, hat_buttons]
+    } == {
+        "axis-delta": [InputType.JoystickButton],
+        "virtual-button": [InputType.JoystickButton],
+        "hat-buttons": [InputType.JoystickButton],
+    }
 
 
 def test_version_14_profile_saves_current_version(

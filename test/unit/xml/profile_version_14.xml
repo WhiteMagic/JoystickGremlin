@@ -32,6 +32,10 @@
                     <axis-button-direction>below</axis-button-direction>
                 </virtual-button>
             </action-configuration>
+            <action-configuration>
+                <root-action>e4a10000-0000-4000-8000-000000000009</root-action>
+                <behavior>axis</behavior>
+            </action-configuration>
         </input>
         <input>
             <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
@@ -45,6 +49,21 @@
                     <hat-direction>north</hat-direction>
                     <hat-direction>south</hat-direction>
                 </virtual-button>
+            </action-configuration>
+            <action-configuration>
+                <root-action>e4a10000-0000-4000-8000-000000000006</root-action>
+                <behavior>hat</behavior>
+            </action-configuration>
+            <action-configuration>
+                <root-action>e4a10000-0000-4000-8000-000000000007</root-action>
+                <behavior>button</behavior>
+                <virtual-button>
+                    <hat-direction>east</hat-direction>
+                </virtual-button>
+            </action-configuration>
+            <action-configuration>
+                <root-action>e4a10000-0000-4000-8000-000000000008</root-action>
+                <behavior>hat</behavior>
             </action-configuration>
         </input>
     </inputs>
@@ -183,6 +202,181 @@
             <property type="activation-mode">
                 <name>activation-mode</name>
                 <value>disallowed</value>
+            </property>
+        </action>
+        <action id="e4a10000-0000-4000-8000-000000000006" type="root">
+            <actions>
+                <action-id>e4b10000-0000-4000-8000-000000000006</action-id>
+            </actions>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="e4a10000-0000-4000-8000-000000000007" type="root">
+            <actions>
+                <action-id>e4b10000-0000-4000-8000-000000000007</action-id>
+            </actions>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="e4b10000-0000-4000-8000-000000000006" type="map-to-mouse">
+            <property type="string">
+                <name>mode</name>
+                <value>Motion</value>
+            </property>
+            <property type="int">
+                <name>direction</name>
+                <value>0</value>
+            </property>
+            <property type="int">
+                <name>min-speed</name>
+                <value>50</value>
+            </property>
+            <property type="int">
+                <name>max-speed</name>
+                <value>250</value>
+            </property>
+            <property type="float">
+                <name>time-to-max-speed</name>
+                <value>1.0</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Map to Mouse</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="e4b10000-0000-4000-8000-000000000007" type="map-to-mouse">
+            <property type="string">
+                <name>mode</name>
+                <value>Button</value>
+            </property>
+            <property type="string">
+                <name>button</name>
+                <value>Left</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Map to Mouse</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="e4a10000-0000-4000-8000-000000000008" type="root">
+            <actions>
+                <action-id>e4b10000-0000-4000-8000-000000000008</action-id>
+            </actions>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="e4a10000-0000-4000-8000-000000000009" type="root">
+            <actions>
+                <action-id>e4b10000-0000-4000-8000-000000000009</action-id>
+            </actions>
+            <property type="string">
+                <name>action-label</name>
+                <value>Root</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="e4b10000-0000-4000-8000-000000000008" type="hat-buttons">
+            <property type="int">
+                <name>button-count</name>
+                <value>4</value>
+            </property>
+            <North>
+                <action-id>e4c10000-0000-4000-8000-000000000008</action-id>
+            </North>
+            <East />
+            <South />
+            <West />
+            <Center />
+            <property type="string">
+                <name>action-label</name>
+                <value>Hat Buttons</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="e4b10000-0000-4000-8000-000000000009" type="axis-delta">
+            <property type="float">
+                <name>threshold</name>
+                <value>0.1</value>
+            </property>
+            <positive-actions>
+                <action-id>e4c10000-0000-4000-8000-000000000009</action-id>
+            </positive-actions>
+            <negative-actions />
+            <property type="string">
+                <name>action-label</name>
+                <value>Axis Delta</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="e4c10000-0000-4000-8000-000000000008" type="map-to-mouse">
+            <property type="string">
+                <name>mode</name>
+                <value>Button</value>
+            </property>
+            <property type="string">
+                <name>button</name>
+                <value>Left</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Map to Mouse</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
+            </property>
+        </action>
+        <action id="e4c10000-0000-4000-8000-000000000009" type="map-to-mouse">
+            <property type="string">
+                <name>mode</name>
+                <value>Button</value>
+            </property>
+            <property type="string">
+                <name>button</name>
+                <value>Left</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Map to Mouse</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>both</value>
             </property>
         </action>
     </library>

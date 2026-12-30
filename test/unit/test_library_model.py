@@ -67,6 +67,7 @@ _FILTER_PROFILE_ROWS = [
     "  Throttle detent",
     "    Afterburner · vJoy 1 B3",
     "Not Assigned",
+    "  Spare axis · vJoy 1 A1",
     "  Spare chain",
     "    0",
     "      Nested",
@@ -227,21 +228,15 @@ def notified_input_items() -> Iterator[list[InputItem]]:
 @pytest.mark.parametrize(
     ("input_type", "input_id", "hidden_rows"),
     [
-        (InputType.JoystickButton, 1, ["  Throttle curve"]),
+        (
+            InputType.JoystickButton,
+            1,
+            ["  Throttle curve", "  Spare axis · vJoy 1 A1"],
+        ),
         (
             InputType.JoystickAxis,
             2,
-            [
-                "Gear up",
-                "  Gear",
-                "Landing",
-                "  Lights · Keyboard",
-                "Shield control",
-                "  Shields",
-                "    Front",
-                "    Fire",
-                "    Afterburner · vJoy 1 B3",
-            ],
+            ["Landing", "  Lights · Keyboard", "    Afterburner · vJoy 1 B3"],
         ),
         (InputType.JoystickAxis, 1, []),
     ],
@@ -277,7 +272,13 @@ def test_library_hide_incompatible_toggle_works(
     assert _get_tree_representation(view, role="typeMatchesCurrentInput") == [
         row
         for row in _FILTER_PROFILE_ROWS
-        if row not in ["Throttle", "  Throttle curve", "  Throttle detent"]
+        if row
+        not in [
+            "Throttle",
+            "  Throttle curve",
+            "  Throttle detent",
+            "  Spare axis · vJoy 1 A1",
+        ]
     ]
 
 

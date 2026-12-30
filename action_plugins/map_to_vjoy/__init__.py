@@ -350,6 +350,11 @@ class MapToVjoyData(AbstractActionData):
             f"{InputType.to_letter(self.vjoy_input_type)}{self.vjoy_input_id}"
         )
 
+    @property
+    @override
+    def valid_behavior_types(self) -> tuple[InputType, ...]:
+        return (self.vjoy_input_type,)
+
     @classmethod
     @override
     def create(

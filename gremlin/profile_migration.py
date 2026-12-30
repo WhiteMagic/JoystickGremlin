@@ -19,12 +19,32 @@ from gremlin.types import (
 )
 
 
+def _library_action(
+    library: ElementTree.Element, action_id: uuid.UUID
+) -> ElementTree.Element:
+    """Returns the library's action node with the given id.
+
+    Args:
+        library: library element of the profile
+        action_id: id of the action to return
+
+    Returns:
+        Action node with the given id
+    """
+    action = library.find(f"./action[@id='{action_id}']")
+    if action is None:
+        raise error.ProfileError(f"Action {action_id} is missing from the library")
+    return action
+
+
 def _upgrade_from_14(root: ElementTree.Element) -> None:
     """Upgrades a version 14 profile to version 17 in place.
 
     - Special handling of virtual button configurations removed and replaced by a
       virtual button action.
     - Items directly hold Root action references rather than an input binding.
+    - Map to Mouse and Virtual Button actions store their behavior type.
+    - Actions not used by any input are removed.
 
     Args:
         root: root element of the profile's XML document
@@ -33,7 +53,7 @@ def _upgrade_from_14(root: ElementTree.Element) -> None:
     if library is None:
         library = ElementTree.SubElement(root, "library")
 
-    referenced_root_ids = set()
+    referenced_action_ids: set[uuid.UUID] = set()
     for input_node in root.findall("./inputs/input"):
         for configuration in input_node.findall("action-configuration"):
             input_type = util.read_subelement(input_node, "input-type")
@@ -54,33 +74,54 @@ def _upgrade_from_14(root: ElementTree.Element) -> None:
                     root_action,
                     _v14_virtual_button_properties(configuration, input_type),
                 )
-            referenced_root_ids.add(root_id)
+            _v14_store_behavior_types(
+                library,
+                root_id,
+                input_type,
+                referenced_action_ids
+            )
 
             configuration.clear()
             configuration.tag = "root-action"
             configuration.text = str(root_id)
 
-    for action in library.findall("./action[@type='root']"):
-        if util.read_action_id(action) not in referenced_root_ids:
+    for action in library.findall("./action"):
+        if util.read_action_id(action) not in referenced_action_ids:
             library.remove(action)
 
 
-def _library_action(
-    library: ElementTree.Element, action_id: uuid.UUID
-) -> ElementTree.Element:
-    """Returns the library's action node with the given id.
+def _v14_store_behavior_types(
+    library: ElementTree.Element,
+    action_id: uuid.UUID,
+    behavior_type: InputType,
+    visited_ids: set[uuid.UUID],
+) -> None:
+    """Stores the behavior type in the action and its descendants that require it.
 
     Args:
         library: library element of the profile
-        action_id: id of the action to return
-
-    Returns:
-        Action node with the given id
+        action_id: id of the action to process
+        behavior_type: behavior type of the action
+        visited_ids: ids of the actions already processed, extended by this function
     """
-    action = library.find(f"./action[@id='{action_id}']")
-    if action is None:
-        raise error.ProfileError(f"Action {action_id} is missing from the library")
-    return action
+    if action_id in visited_ids:
+        return
+    visited_ids.add(action_id)
+
+    action = _library_action(library, action_id)
+    if action.get("type") in ("map-to-mouse", "virtual-button"):
+        action.append(
+            util.create_property_node(
+                "behavior-type", behavior_type, PropertyType.InputType
+            )
+        )
+    child_behavior_type = (
+        InputType.JoystickButton
+        if action.get("type") in ("virtual-button", "hat-buttons", "axis-delta")
+        else behavior_type
+    )
+    for child_id in util.read_action_ids(action):
+        _v14_store_behavior_types(library, child_id, child_behavior_type, visited_ids)
 
 
 def _v14_virtual_button_properties(

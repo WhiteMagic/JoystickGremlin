@@ -70,7 +70,7 @@ def get_action_by_id_if_insertable(
         library: library holding the action
         action_id: id of the library action to insert
         insertion_mode: how the action is to be inserted
-        container_type: input type of the receiving container
+        container_type: behavior type of the receiving container
         container_owner: the action owning the container, None for a sequence
             that does not exist yet
 
