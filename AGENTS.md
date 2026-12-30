@@ -1,308 +1,167 @@
-# AGENTS.md - JoystickGremlin Developer Guide
+# JoystickGremlin Agents Guide
 
-This file provides guidance for AI agents working on the JoystickGremlin codebase.
+JoystickGremlin is a Windows application (Python 3.14, PySide6/QML) for configuring joystick devices. It maps physical inputs to vJoy virtual joysticks, keyboard, and mouse, and supports macros, modes, and user scripts.
 
-## General Instructions
+## Working Rules
 
 - Don't stop at the first obvious solution, find the simplest solution that solves the general problem.
-- When planning always provide answers to the feedback given, never simply make changes only.
+- When planning, always answer the feedback given, never only make changes.
+- Don't add defensive guards without a concrete reason, such as a required pre-condition that nothing ensures. "It might happen" is not a reason.
 
+## Commands
 
-## Project Overview
-
-JoystickGremlin is a Python application (PySide6/QML) for configuring joystick devices on Windows. It uses vJoy for virtual joystick emulation and supports macros, modes, and Python scripting.
-
-
-## Build, Lint, and Test Commands
-
-The project is using poetry for dependency management. Thus all calls to python HAVE TO USE poetry.
-
-### Running Tests
+Dependencies are managed by poetry. Every Python call goes through `poetry run`.
 
 ```powershell
-# Run all tests
-poetry run pytest
-
-# Run a single test file
-poetry run pytest test/unit/test_profile.py
-
-# Run a specific test
-poetry run pytest test/unit/test_profile.py::test_simple_action
-
-# Run tests with verbose output
-poetry run pytest -v
-
-# Run tests matching a pattern
-poetry run pytest -k "test_simple"
-
-# Run e2e tests only
-poetry run pytest test/integration/
-
-# Run action interaction tests only
-poetry run pytest test/action_interaction/
-
-# Run unit tests only
-poetry run pytest test/unit/
-```
-
-### Linting
-
-```powershell
-# Run ruff linter (ANN = annotations required)
-poetry run ruff check .
-```
-
-### Running the Application
-
-```powershell
-# Run in dev mode
+# Run the application
 poetry run python joystick_gremlin.py
+
+# Tests, one pytest session per suite
+poetry run pytest test/unit
+poetry run pytest test/action_interaction
+poetry run pytest test/application
+
+# Lint, format, type check
+poetry run ruff check --fix <files>
+poetry run ruff format <files>
+poetry run ty check <files>
+
+# QML checks
+poetry run python scripts/lint_style.py
+poetry run pyside6-qmllint -I style/qml -I build/qmltypes <files>
+
+# Generate artefacts
+poetry run python scripts/generate_qmltypes.py
+poetry run pyside6-rcc resources.qrc -o resources.py
 ```
 
+- Never run plain `poetry run pytest`: `test/application` fails when it shares a session with a suite that already created the application.
+- Let ruff change the files. Never turn its output into manual edits.
+- Generated files are never edited by hand:
+  - `build/qmltypes` (git-ignored) holds the type information qmllint needs for `Gremlin.*` imports. Regenerate it after changing a Python class exposed to QML.
+  - `resources.py` is regenerated after changing `resources.qrc` or a file it lists.
 
-## Architecture
+## Before Finishing
 
-### Code Structure
+Run the checks for what changed, and nothing beyond them unless asked.
 
-- Keep related functionality together
-- Follow the existing module organization:
-  - `gremlin/` - Core application logic
-  - `gremlin/ui/` - UI-related code (PySide6/QML integration)
-  - `action_plugins/` - Action plugins, one directory per action
-  - `test/` - Test suites
-  - `qml/` - QML UI files
-  - `vjoy/` — vJoy virtual joystick ctypes wrapper
-  - `dill/` — native device input library (DILL.dll) with Python wrapper
-- `joystick_gremlin.py` — entry point; initializes devices, Qt engine, plugins
+- **Python:** ruff check, ruff format, and ty on the changed files, then the three test suites above. The suites are independent and can run at the same time.
+- **QML:** `lint_style.py`, qmllint on the changed files, and `test/application`.
+- **Documentation only:** no checks.
 
-### Key Singletons
+ty reports many existing problems. Add no new ones compared to a run before the change, and don't fix existing ones unasked.
 
-| Class | Module | Purpose |
+## Project Map
+
+- `joystick_gremlin.py`: entry point, initializes devices, Qt engine, and plugins
+- `gremlin/`: core application logic
+- `gremlin/ui/`: Python side of the UI
+- `style/qml/Kobold/`: QML user interface and its style
+- `action_plugins/`: one directory per action, containing its Python and QML code
+- `vjoy/`, `dill/`: wrappers of the native vJoy output and device input libraries
+- `test/`: test suites
+
+Profiles are XML files. `gremlin.profile.Profile` owns loading and saving, dispatched through chains of `from_xml` and `to_xml` calls.
+
+| Singleton | Module | Purpose |
 |---|---|---|
-| `Configuration` | `gremlin.config` | Persistent app config |
-| `EventListener` | `gremlin.event_handler` | Raw input capture & routing |
-| `ModeManager` | `gremlin.mode_manager` | Mode stack & switching when Gremlin is active |
-| `Backend` | `gremlin.ui.backend` | Main QML↔Python bridge |
+| `Configuration` | `gremlin.config` | Persistent application configuration |
+| `EventListener` | `gremlin.event_handler` | Raw input capture and routing |
+| `ModeManager` | `gremlin.mode_manager` | Mode stack and switching while Gremlin is active |
+| `Backend` | `gremlin.ui.backend` | Main QML <-> Python bridge |
 
-Use `metaclass=common.SingletonMetaclass` (not the legacy `@common.SingletonDecorator`).
+Read before working on:
+- an action: `action_plugins/AGENTS.md`
+- the UI: `doc/kobold_style.md`
+- action interaction tests: `test/action_interaction/README.md`
 
-### Profile Storage
+## Python Conventions
 
-Profiles are XML files. `gremlin.profile.Profile` owns load/save and dispatches this via various `to_xml` and `from_xml` call chains.
+### Structure and Style
 
-### Python/QML Bridge
+- Every file starts with `# SPDX-License-Identifier: GPL-3.0-only`.
+- Keep related functionality together and follow the existing module organization.
+- Use absolute imports, sorted into stdlib, third-party, and local groups.
+- Never use function-local imports.
+- Put imports only needed for type hints under `if TYPE_CHECKING:`.
+- Annotate all function signatures. Use `list[str]` and `X | None`, not `List` and `Optional`.
+- Use `dataclasses` for simple data containers, `ElementTree` for XML, and `pathlib.Path` for file paths.
 
-- `Backend` (registered as `backend` context property) exposes signals and slots to QML
-- QML-accessible classes use `@QtQml.QmlElement` or `engine.rootContext().setContextProperty()`
-- Qt signals/slots use `@QtCore.Signal` / `@QtCore.Slot` decorators
-- Never call Qt GUI APIs from non-main threads
+### Naming
 
+- Classes are `PascalCase`, functions and methods `snake_case`, constants `SCREAMING_SNAKE_CASE`, private members `_leading_underscore`.
+- Signals, slots, and properties used by QML follow the Qt convention (`imageReady`, `requestImage`). Internal slots stay `_snake_case` (`_update_choices`).
 
-## Code Style Guidelines
+### Singletons
 
-### File Headers
+- Plain classes use `metaclass=common.SingletonMetaclass`.
+- `QObject` subclasses use `@common.SingletonDecorator`, as the metaclass conflicts with Qt's own.
 
-Every Python file must include:
+### Errors and Logging
+
+- Raise the most specific exception from `gremlin.error`, with a meaningful message. All of them derive from `GremlinError`.
+- `GremlinError` logs its message when constructed, so don't log it again.
+- Log to `logging.getLogger("system")`. Problems while executing actions go to `"event"`; `"user"` is for user scripts.
+
 ```python
-# SPDX-License-Identifier: GPL-3.0-only
+try:
+    index = int(text)
+except ValueError:
+    raise ProfileError(f"Invalid device index: {text}")
 ```
 
-### Imports
+### Documentation
 
-- Use `from __future__ import annotations` for forward references
-- Sort imports: stdlib, third-party, local (alphabetically within groups)
-- Use absolute imports within the package (e.g., `from gremlin.types import InputType`)
-- Use `TYPE_CHECKING` guard for imports only needed for type hints to avoid circular imports
-- Never function local imports, ever.
+- Use concise docstrings for classes and complex functions, describing purpose and parameters.
+- Comments explain non-obvious aspects. They never justify the code or restate it.
 
-Example:
-```python
-from __future__ import annotations
+## Qt and QML
 
-import logging
-from typing import cast, Any, TYPE_CHECKING
-
-from PySide6 import QtCore, QtQml
-
-import gremlin.profile
-from gremlin.types import InputType
-from gremlin.error import GremlinError
-
-if TYPE_CHECKING:
-    from gremlin.base_classes import AbstractActionData
-```
-
-### Type Annotations
-
-- **Required**: All function signatures must have type annotations (enforced by ruff ANN rule)
-- Use Python 3.13+ syntax: `list[str]`, `dict[str, int]` (no need for `List`, `Dict` from typing)
-- Acceptable exceptions:
-  - `PySide6` import errors (project-wide Pylance issue)
-  - `AbstractActionData` attribute unknowns (project-wide)
-- Use `X | None` over `Optional[X]`
-
-### Naming Conventions
-
-- **Classes**: `PascalCase` (e.g., `JoystickGremlinApp`, `Profile`)
-- **Functions/methods**: `snake_case` (e.g., `get_vjoy_device`, `from_xml`)
-- **Constants**: `SCREAMING_SNAKE_CASE` (e.g., `MAX_CACHE_SIZE`)
-- **Private members**: `_leading_underscore` (e.g., `_cache`)
-- **Qt properties/slots**: QML-facing ones follow Qt conventions (e.g., `imageReady`, `requestImage`), internal slots stay `_snake_case` (e.g., `_update_choices`)
-- **QML variables**: Follow Qt convention (e.g. `someVariable`)
-- **QML element identifiers**: Always start with `_` (e.g. `_label`, `_actionModel`)
-
-### Qt Patterns
-
-- Use `@QtCore.Signal` and `@QtCore.Slot` decorators for Qt signals/slots
-- Every method of a `QObject` subclass that is connected to a signal gets `@QtCore.Slot(<types>)`
-- Python models that QML creates are never freed (PYSIDE-1407). Add a slot for each one to `gremlin/ui/model_factory.py` and create it in QML with `ModelFactory.<name>(_root)`, never as a declared `SomeModel { }` element
-- Properties exposed to Qt/QML always use `QtCore.Property`
-- Signals are defined as class attributes: `imageReady = QtCore.Signal(str, str)`
-- Subclass `QtCore.QObject` for QML-accessible classes if no more specialized class is applicable
-- Use `@QtQml.QmlElement` decorator for classes to register with QML
-- Register QML context properties with `engine.rootContext().setContextProperty()` to be used in exceptional circumstances only
+- Never use Qt GUI classes outside the main thread. Background threads are fine for other work, such as device polling or file monitoring.
+- Classes exposed to QML derive from `QtCore.QObject`, or a more specialized Qt class such as `QtCore.QAbstractListModel`, and are registered with `@ta.QmlElement` from `gremlin.ui.type_aliases`. It keeps the type information `@QtQml.QmlElement` loses. The module has to define `QML_IMPORT_NAME`.
+- Use the other aliases in `gremlin.ui.type_aliases` (imported as `ta`) for Qt types in signatures.
+- Python models that QML creates are never freed (PYSIDE-1407). Add a slot for each one to `gremlin/ui/model_factory.py` and create it in QML with `ModelFactory.<name>(_root)`, never as a declared `SomeModel { }` element.
+- Signals are class attributes. Properties use `QtCore.Property`.
+- Every method of a `QObject` subclass that is connected to a signal gets `@QtCore.Slot(<types>)`.
+- Add context properties with `setContextProperty()` only in exceptional circumstances.
+- In QML, use data binding where possible and `Connections` where it is not.
+- QML ids start with `_` (`_label`, `_actionModel`). The exceptions are `root` for the root item of a component and `control` in Kobold controls.
 
 ```python
-from PySide6 import QtCore
-
-if TYPE_CHECKING:
-    import gremlin.ui.type_aliases as ta
-
-
+@ta.QmlElement
 class DataProvider(QtCore.QObject):
-    dataReady = QtCore.Signal(str)
+    valueChanged = QtCore.Signal()
 
-    def __init__(self, parent: ta.OQO = None):
+    def __init__(self, parent: ta.OQO = None) -> None:
+        super().__init__(parent)
+
         self._value = ""
 
     def _get_value(self) -> str:
         return self._value
 
-    def _set_value(self, val: str) -> None:
-        self._value = val
-        self.dataReady.emit(val)
+    def _set_value(self, value: str) -> None:
+        if value != self._value:
+            self._value = value
+            self.valueChanged.emit()
 
-    value = QtCore.Property(str, fget=_get_value, fset=_set_value, notify=dataReady)
+    value = QtCore.Property(str, fget=_get_value, fset=_set_value, notify=valueChanged)
 ```
 
-### Error Handling
+## Action Plugins
 
-- Custom exceptions are defined in `gremlin.error` and inherit from `GremlinError`
-- Use specific exception types (e.g., `ProfileError`, `VJoyError`, `MissingImplementationError`)
-- Provide meaningful error messages
-- Exceptions are caught on the highest level and logged there
+Each action consists of a data class (`AbstractActionData`), a functor executing it (`AbstractFunctor`), and a model exposing the data to QML (`ActionModel`). `action_plugins/AGENTS.md` lists the fields and methods each has to define. An action is invalid when its `user_feedback()` contains an error, so don't override `is_valid()`.
 
-Example:
-```python
-from gremlin.error import GremlinError
+## Tests
 
-try:
-    value = int(text)
-except ValueError:
-    raise GremlinError(f"Invalid device index: {index}")
-```
+| Location | Use for |
+|---|---|
+| `test/unit/` | One module or class through its public API |
+| `test/action_interaction/` | Action behavior, executing real profiles through the `jgbot` fixture |
+| `test/application/` | Behavior only visible in the UI, driving the real QML with fake devices and outputs |
+| `test/integration/` | Legacy, needs vJoy. Fix existing tests, never add new ones |
 
-### Logging
-
-- Use `logging.getLogger("system")` for logging
-
-### Qt Threading Rules
-
-- **Never use Qt GUI classes from non-main threads** (Qt is not thread-safe)
-- Background threads (e.g., `threading.Thread`) are acceptable for non-GUI work (device polling, file monitoring)
-
-### Singleton Pattern
-
-The project uses two singleton patterns:
-- Only the newer `metaclass=common.SingletonMetaclass` should be used
-- `@common.SingletonDecorator` is legacy and is not to be used anymore
-
-### QML Integration
-
-- Use `Connections` for QML-to-Python signal connections when data binding cannot be used
-- Use `onSignalName` for Python-to-QML property changes
-- QML model classes often inherit from `QtCore.QAbstractListModel` and implement `rowCount()`, `data()`, `roleNames()`
-
-### Action Plugins
-
-Each plugin under `action_plugins/<name>/` defines:
-- `AbstractActionData` subclass — XML serialization, validity, metadata (`tag`, `name`, `icon`, `version`, `input_types`, `functor`)
-- `AbstractFunctor` subclass — actual runtime behavior
-- `ActionModel` — QML UI model, enabling modifying the data via the UI
-
-Required overrides on `AbstractActionData`: `_from_xml()`, `_to_xml()`, `is_valid()`, `_valid_selectors()`, `_get_container()`.
-
-
-Example:
-```python
-from gremlin.base_classes import AbstractActionData, AbstractFunctor
-from typing import override
-
-
-class SpecialActionData(AbstractActionData):
-    tag = "special-action"
-    name = "Special Action"
-    icon = "f123"
-    version = 1
-    functor = SpecialActionFunctor
-
-    # Implement functions mandated by the base class.
-```
-
-### Testing Conventions
-
-- Tests go in `test/unit/`, `test/integration`, or `test/action_interaction/` depending on use  case
-  - Self-contained unit tests are placed in `test/unit`
-  - Simulated action interaction tests are placed in `test/action_interaction`
-  - Full end to end system tests are placed in `test/integration`
-- Function tests for action plugins are placed in `test/action_interaction`
-- Tests in `test/action_interaction` have access to a `jgbot` fixture (`test/action_interaction/conftest.py:JoystickGremlinBot) which is similar to the Qt pytest fixture
-- Use pytest fixtures from `test/conftest.py` and `test/unit/conftest.py`
-- Use `pytest.raises()` for exception testing
+- Use the fixtures in `test/conftest.py` and the `conftest.py` of each suite.
+- Use `pytest.raises()` for exceptions.
 - Before adding a new test, run `/gremlin-test-review gate` with the behavior to test, the intended level, and the draft test. Follow its verdict.
 - After writing or changing tests, run `/gremlin-test-review --auto <changed test files>`.
-
-Example:
-```python
-from test.unit.conftest import get_fake_device_guid
-
-
-def test_something(xml_dir: pathlib.Path):
-    p = Profile()
-    p.from_xml(str(xml_dir / "profile_simple.xml"))
-    assert len(p.inputs) == 1
-```
-
-### Type Aliases
-
-Use type aliases from `gremlin.ui.type_aliases` for Qt-specific types:
-```python
-import gremlin.ui.type_aliases as ta
-```
-
-### Documentation
-
-- Use docstrings for classes and complex functions
-- Keep docstrings concise; describe purpose and parameters
-- Do not add unnecessary inline comments
-- Comments never justify, they explain non-obvious aspects
-
-### Common Patterns
-
-- Use `dataclasses` for simple data containers
-- Use `ElementTree` for XML parsing/creation
-- Use `pathlib.Path` for file paths
-
-### Known Issues (Ignore)
-
-- Pylance may show `Import "PySide6" could not be resolved` - this is a project-wide issue, not caused by your changes
-- Some `AbstractActionData` attribute unknowns may appear - also project-wide
-
-### Pre-commit Checks
-
-Before considering a task complete, run the following checks if appropriate:
-
-```powershell
-poetry run ruff check .
-poetry run pytest
-```

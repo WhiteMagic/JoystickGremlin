@@ -43,6 +43,8 @@ prompt is only the invocation: `/gremlin-test-review --auto <target>`, or
 `/gremlin-test-review gate` with the behavior, the level, and the draft test. A
 subagent given such a prompt runs the skill itself.
 
+No mutation testing to judge a test, not even in a copy, unless the user asks for it.
+
 ## Test levels (project taxonomy)
 
 The project's levels are authoritative (`AGENTS.md`, `test/*/README.md`).
@@ -54,17 +56,15 @@ chose in one line, and move on — do not lecture about terminology.
 |---|---|---|---|
 | 1. Unit | `test/unit/` | One module/class through its public API. No activated profile, no input pipeline. Qt models/signals via `qtbot` are fine. | yes |
 | 2. Simulated system | `test/action_interaction/` | Real profile XML + real action execution; inputs and outputs via `LogicalDevice` using the `jgbot` fixture. Timing, chaining, modes, action interplay. | yes |
-| 3. E2E | `test/integration/` | Full stack with vJoy loopback (DirectInput read-back). Skipped without vJoy. | no (local only) |
-| 4. Automated ui test | not yet established | Drives the real QML UI. | — |
+| 3. E2E (legacy) | `test/integration/` | Full stack with vJoy loopback (DirectInput read-back). Skipped without vJoy. Existing tests are maintained, none are added. | no (local only) |
+| 4. Automated ui test | `test/application/` | Drives the real QML UI offscreen, with fake devices and outputs. | yes |
 
-- **Pick the cheapest level that can observe the behavior.** A test belongs at
-  level 3 only if what it checks depends on vJoy/DirectInput; anything that
-  `LogicalDevice` can observe belongs at level 2, where it runs in CI.
+- **Pick the cheapest level that can observe the behavior.** Anything that
+  `LogicalDevice` can observe belongs at level 2.
+- **Level 3 is legacy.** Never recommend it as a destination for new tests.
+  Review existing tests there on their merits.
 - **Automated ui test** is justified only when the behavior is observable
   exclusively through the UI (QML bindings, navigation, user-visible state).
-  Tool-specific conventions are not defined yet; when reviewing such tests,
-  judge them on the general criteria and say that level-specific conventions
-  are unavailable rather than inventing them.
 - `test/integration/action_plugins/` is a legacy leftover holding level-2
   tests. Never recommend it as a destination for new tests. Review existing
   tests there on their merits as level 2; mention relocation only as a
@@ -76,8 +76,20 @@ A test is worth having when all four hold:
 
 1. **Not already covered.** Search the existing tests for the same behavior
    (grep for the function, action, profile, or input involved) before judging.
-   Duplicate coverage is the most common reason a test should not exist.
-   This includes tests in the same file: listing a unit's behaviors and
+   Two tests are duplicates only if all three of these match:
+   - the public function, method, slot or property called
+   - the kind of input, as that interface distinguishes it (input type,
+     insertion mode, container kind); another value of the same kind is the
+     same input
+   - the asserted outcome
+
+   Sharing a helper, a check, or any other part of the path between the call
+   and the asserted outcome is not duplication: nothing keeps that part shared,
+   and the tests catch the break when it is split. This only rules out a
+   duplicate verdict. It is never a reason to write a test, and every other
+   criterion still applies.
+
+   Tests in the same file can be duplicates too: listing a unit's behaviors and
    writing one test each yields overlap whenever another test's assertion
    already pins the same behavior. A break that another test catches only as
    a side effect (its failure points at a different cause, or depends on how
@@ -89,12 +101,9 @@ A test is worth having when all four hold:
    behavior, and constants do not qualify.
 3. **Would catch a real break.** Name a realistic code change that breaks this
    behavior for users, including changes outside the function under test (e.g.
-   renaming a registered option), and confirm from the test that it would fail.
-   A branch being executed is not enough. If realistic breaks leave the test
-   green, it does not qualify. Where the code under test is small, confirm by
-   mutation: apply each break temporarily, run the tests, and record which
-   fail. Every kept test should fail for at least one break, and every break
-   should fail at least one test. Two traps:
+   renaming a registered option), and confirm by reading the code and the test
+   that it would fail. A branch being executed is not enough. If realistic
+   breaks leave the test green, it does not qualify. Two traps:
    - Inputs that arrive faster than the window they are meant to exercise
      (debounce, timeouts, tempo) never test that window; the test passes with
      the timing logic removed.
@@ -134,13 +143,16 @@ requirements: <only for write*: what the test must assert to be worthwhile,
 `requirements` should steer the agent away from the low-value patterns in
 the review criteria below (e.g. "assert emitted events via jgbot.next_event,
 not internal action state; one behavior per test").
+A `do-not-write` for duplication names the shared call, kind of input and
+outcome in `reason`; if one of them cannot be named, it is not a duplicate.
 For `write` and `write-at-different-level`, end `requirements` with: "after
 writing, run `/gremlin-test-quality --auto <test id>`".
 
 ## Review mode
 
 1. Read the target tests, the code under test, and the relevant conftest
-   fixtures. For each test, search for overlapping tests elsewhere.
+   fixtures. For each test, search for overlapping tests elsewhere. Report
+   missing coverage only after searching all test levels for it.
 2. Give every test one verdict:
    - `keep` — meets the admission bar. Writing quality does not affect this
      verdict: a badly written test that protects something worthwhile is
@@ -160,8 +172,11 @@ writing, run `/gremlin-test-quality --auto <test id>`".
 ...
 
 Duplicates:
-- test_x.py::test_b, test_y.py::test_c — same behavior; keep test_y.py::test_c (covers the boundary too)
+- test_x.py::test_b, test_y.py::test_c — call: Library.remove_unused; input: action held by another action; outcome: action stays in the library; keep test_y.py::test_c (covers the boundary too)
 ```
+
+   Every entry under "Duplicates" names the shared call, kind of input and
+   outcome. If one of them cannot be named, the tests are not duplicates.
 
    List only non-`keep` tests in the table; `keep` appears only as a count.
    Reasons are one line. Name the criterion from the review criteria below.
@@ -192,13 +207,13 @@ verdict. Keep each to one line plus a short rationale.
   to the real thing as possible. — Anything faked stops following the code, so
   the test stays green when the real thing breaks.
 - One behavior, one test: tests that differ only in their input data and
-  expected result are one parametrized test, and separate tests for them are a
-  **duplicate** (e.g. "marks matching rows" and "hides other rows" for the same
-  input). — Each copy repeats the setup and has to change with the behavior.
+  expected result are one parametrized test. Separate tests for them are merged:
+  the kept test takes over every distinct case of the others (e.g. "marks
+  matching rows" and "hides other rows" for the same input). — Each copy repeats the setup and has to change with the behavior.
 - Edge cases of a behavior are cases of that behavior's test, not tests named
   after the edge case; if a case needs other data, extend the profile rather
   than adding a test. — Separate edge-case tests hide that they check the same
-  logic and drift from the main test.
+  behavior and drift from the main test.
 - A setting that modifies a behavior (e.g. hide incompatible) gets one small
   test for its effect, not a copy of the behavior's tests. — The copies
   re-check the behavior and add nothing about the setting.
@@ -285,10 +300,10 @@ tests. Criterion names in **bold** are what the report cites.
 
 | Criterion | Pattern | Basis |
 |---|---|---|
-| **duplicate** | Same behavior already asserted elsewhere, possibly with different names, values, or level. Includes parametrizations whose extra cases exercise no new branch or boundary. | Khorikov (value vs cost) |
+| **duplicate** | Same call, kind of input and outcome already asserted elsewhere (see admission bar item 1), possibly with different names, values, or level. Includes parametrizations whose extra cases are further values of the same kind of input and no boundary. | Khorikov (value vs cost) |
 | **tautology** | Asserts what the test itself set up: a mock returns its configured value, a setter followed by its getter, a constructor stores its arguments. | Khorikov (protection against regressions) |
 | **tests-the-framework** | Verifies Python, Qt, PySide6, pytest, or the stdlib (e.g. that `Signal.emit` reaches a connected slot, that an `Enum` member has its declared value, that a dataclass default is the default). | Khorikov (protection against regressions) |
-| **no-plausible-regression** | Code under test has no logic a reasonable change could break (trivial property, constant, pass-through). | Khorikov (value vs cost) |
+| **no-plausible-regression** | Code under test has no logic a reasonable change could break (trivial property, constant, pass-through). A pass-through hands its arguments on and returns the result, whatever it forwards to, Gremlin code included; a method that also checks, chooses, changes data or notifies is not one. | Khorikov (value vs cost) |
 | **implementation-coupled** | Asserts private attributes, internal call order, or which helper was called, instead of observable outcome (emitted events, returned value, saved XML, model data). | ToTT-Behavior, SWE-Google-12, Khorikov (resistance to refactoring) |
 | **interaction-overuse** | Uses mocks to verify calls where the real object (Profile, LogicalDevice, action) could be used and its resulting state checked. | SWE-Google-13 |
 | **overspecified** | Checks every argument or unrelated calls/fields; fails for reasons unrelated to the behavior named in the test. | SWE-Google-13 |
@@ -346,13 +361,18 @@ From [Project] unless noted.
   profile from `test/integration/xml/`, using the shared `tester`,
   `vjoy_control_device`, `vjoy_di_device` fixtures, parametrized over
   input/output pairs.
-- Justified only for behavior that depends on the vJoy/DirectInput path itself.
-  Action logic belongs at level 2.
+- Legacy: maintain existing tests, never a destination for new ones. Action
+  logic belongs at level 2.
 - `test/integration/action_plugins/` is legacy level 2; never a destination.
 
 **Level 4 — automated ui test**
-- Conventions not yet established. Admission: behavior observable only through
-  the QML UI. Do not invent tool conventions.
+- Admission: behavior observable only through the QML UI.
+- Drive the UI with the `ui` fixture (`UiDriver`) and the helpers in
+  `ui_interaction.py`. Start from `empty_profile`, or from a profile under
+  `profiles/` with `load_profile`.
+- Feed inputs with the `inject_logical`, `inject_physical`, `inject_keyboard`
+  and `inject_mouse` fixtures; check what Gremlin sends with `outputs`.
+- Runs in its own pytest session: `poetry run pytest test/application`.
 
 ## 5. pytest / pytest-qt / PySide6 mechanics
 
@@ -365,5 +385,5 @@ From [Project] unless noted.
   `qtbot.assertNotEmitted` [pytest-qt: signals].
 - Never call Qt GUI APIs from non-main threads [Project].
 - `pytest.raises()` for exception tests [Project].
-- Parametrization is valuable only when cases cover distinct branches or
-  boundaries; otherwise it is **duplicate** coverage at scale.
+- Parametrization is valuable only when cases cover distinct kinds of input,
+  outcomes or boundaries; otherwise it is **duplicate** coverage at scale.

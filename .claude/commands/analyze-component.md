@@ -46,7 +46,7 @@ After reading all relevant files, answer these questions internally before writi
 
 - What is the **single responsibility** of each component involved in this topic?
 - How does **data flow** between the Python layer and the QML layer for this topic? (signals → slots, properties, `setContextProperty`, `@QmlElement`, etc.)
-- What **design patterns** are in use? (MVVM, MVC, Repository, Singleton, Factory, Observer via signals, etc.)
+- What **design patterns** are in use (MVVM, MVC, Repository, Singleton, Factory, Observer via signals, etc.)?
 - Are there any **non-obvious conventions** the codebase enforces (naming, threading rules, registration patterns)?
 - What are the **entry points** an agent would touch to extend or modify this topic area?
 - Are there any **known quirks, workarounds, or TODOs** in the topic area?

@@ -96,9 +96,10 @@ States change fills, borders and marks only, never layout or size. A checked che
 ## Verification
 
 ```bash
-poetry run python scripts/lint_style.py              # raw hex/px, effects, pointSize
-poetry run pytest test/unit                          # the CI gate; includes the lint
-.venv/Scripts/pyside6-qmllint.exe -I style/qml FILE  # type resolution, layout misuse
+poetry run python scripts/lint_style.py         # raw hex/px, effects, pointSize
+poetry run pytest test/application              # drives the real UI
+poetry run python scripts/generate_qmltypes.py  # types of the Gremlin.* modules, needed by qmllint
+poetry run pyside6-qmllint -I style/qml -I build/qmltypes FILE  # type resolution, layout misuse
 ```
 
 `lint_style.py` is line-based and has blind spots. It does not catch `opacity` as a tint, and its property list is case-sensitive, so `Layout.preferredWidth: 100` passes. A clean run is not a clean file. Never widen its literal allow-list to make a check pass.

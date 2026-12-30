@@ -5,7 +5,7 @@
   - **Data class:** Holds the data relevant to the action, manages this data and handles serialization.
   - **Model class:** Exposes the data to the QML UI by implementing properties and signals to modify *Data class* contents.
   - **Functor:** Responsible to execute the logic of the action based on the configuration stored in the *Data class*.
-- **Discovery:** The `gremlin.plugin_manager.PluginManager` class finds plugins in specified folders and attempts loading them. On success they are registered inside the class and exposed to QML.
+- **Discovery:** The `gremlin.plugin_manager.PluginManager` class finds plugins in specified folders and attempts loading them. On success they are registered inside the class and exposed to QML. A plugin module has to define `create = <DataClass>` at module level, otherwise it is skipped.
 - **Options:** Actions can register global options such as default values via the `gremlin.config.Configuration` class
 
 # Data Class
@@ -22,8 +22,8 @@
   - `icon`: Unicode of the bootstrap icon to use for the action.
   - `functor`: Class type of the functor class.
   - `model`: Class type of the UI model class.
-  - `properties`: Set of `gremlin.types.ActionProperty` values that define the properties of the action.
-  - `input_types`: Set of `gremlin.types.InputType` values defining which input types this action is valid for.
+  - `properties`: Tuple of `gremlin.types.ActionProperty` values that define the properties of the action.
+  - `input_types`: Tuple of `gremlin.types.InputType` values defining which input types this action is valid for.
   - `child_behavior_type`: Optional, behavior given to child actions when it differs from the action's own, such as the "Hat to Buttons" action.
 - Methods to implement:
   - `_from_xml`: Parses an XML node, populating the member variables.

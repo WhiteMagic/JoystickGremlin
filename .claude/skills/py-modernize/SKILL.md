@@ -12,7 +12,7 @@ Modernize Python code by applying a set of specific transformations.
 # Overview
 
 - Read [Agents.md](../../../AGENTS.md) for general guidance, specifically running tools.
-- Code is Python 3.13 and above.
+- Code is Python 3.14 and above.
 - Code is ruff/black-formatted.
 - Code is type-annotated.
 - Changes always require validation.
