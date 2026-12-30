@@ -84,7 +84,7 @@ Item {
             action.expanded = false
             _dragLeftInset = Metrics.gapS
             _dragRightInset = Metrics.gapS
-            DragSession.beginMove(dragEntry, action)
+            DragSession.beginMove(dragEntry, root, action)
         }
         // Upon terminating state is resolved here, including restoring the action's
         // expanded state and geometry.

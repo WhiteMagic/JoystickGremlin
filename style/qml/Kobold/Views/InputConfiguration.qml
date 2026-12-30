@@ -23,6 +23,45 @@ Item {
     readonly property int libraryWidth: _libraryPanel.visible
         ? _libraryPanel.implicitWidth : 0
 
+    // Distance from the top and bottom edge of the list in which a drag scrolls it.
+    readonly property real _scrollZone: Metrics.rowAction * 1.5
+    // Scroll speed at the edge of the list in pixels per second.
+    readonly property real _maxScrollSpeed: Metrics.rowAction * 20
+
+    // Scroll speed for a cursor position within the list, negative when scrolling up.
+    function _scrollSpeedAt(position) {
+        if (position.x < 0 || position.x > _listView.width) {
+            return 0
+        }
+        const intoTop = _scrollZone - position.y
+        const intoBottom = position.y - (_listView.height - _scrollZone)
+        if (intoTop > 0) {
+            return -Math.min(intoTop / _scrollZone, 1) * _maxScrollSpeed
+        }
+        if (intoBottom > 0) {
+            return Math.min(intoBottom / _scrollZone, 1) * _maxScrollSpeed
+        }
+        return 0
+    }
+
+    // Scrolls the action sequences while an action is held near the list's edges.
+    FrameAnimation {
+        running: DragSession.active && _cursor.active
+
+        onTriggered: () => {
+            const speed = _root._scrollSpeedAt(
+                _listView.mapFromItem(_root, _cursor.point.position))
+            if (speed === 0) {
+                return
+            }
+            const top = _listView.originY
+            const bottom = Math.max(
+                top, top + _listView.contentHeight - _listView.height)
+            _listView.contentY = Math.max(
+                top, Math.min(_listView.contentY + speed * frameTime, bottom))
+        }
+    }
+
     // Handles a drag onto a new sequence slot in between two existing sequences.
     function _proposeNewSequence(sequenceIndex, insertionMode) {
         DragSession.newSequenceTarget = inputItemModel
@@ -92,6 +131,10 @@ Item {
                 model: _root.inputItemModel
                 delegate: _entryDelegate
                 reuseItems: false
+                // Edge scrolling stops at fractional positions, which blurs text.
+                pixelAligned: true
+
+                onContentYChanged: () => { DragSession.refreshDropAreas() }
 
                 // Drop sequence above the first action sequence.
                 header: Item {
@@ -130,6 +173,10 @@ Item {
                     width: view.width
 
                     property ListView view: ListView.view
+
+                    // Destroying the action sequence a dragged action belongs to when
+                    // it is scrolled out of view would end the drag.
+                    ListView.delayRemove: DragSession.active
 
                     ColumnLayout {
                         id: _sequenceColumn
@@ -335,6 +382,17 @@ Item {
         function _propose(drag) {
             const center = _emptyState.x + _emptyState.width / 2
             _root._proposeNewSequence(0, drag.x < center ? "copy" : "link")
+        }
+    }
+
+    // Tracks the cursor while the MouseArea of the dragged action holds the mouse. Has
+    // to be above everything else, as a PointHandler ignores presses that are already
+    // held by another item. Covers the library panel as library drags start there.
+    Item {
+        anchors.fill: parent
+
+        PointHandler {
+            id: _cursor
         }
     }
 }
