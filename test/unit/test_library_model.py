@@ -67,6 +67,7 @@ _FILTER_PROFILE_ROWS = [
     "  Throttle curve",
     "  Throttle detent",
     "    Afterburner · vJoy 1 B3",
+    "pJoy Pro - Y Axis - Default",
     "Not Assigned",
     "  Spare axis · vJoy 1 A1",
     "  Spare chain",
@@ -243,7 +244,11 @@ def notified_input_items() -> Iterator[list[InputItem]]:
         (
             InputType.JoystickButton,
             1,
-            ["  Throttle curve", "  Spare axis · vJoy 1 A1"],
+            [
+                "  Throttle curve",
+                "pJoy Pro - Y Axis - Default",
+                "  Spare axis · vJoy 1 A1",
+            ],
         ),
         (
             InputType.JoystickAxis,
@@ -289,6 +294,7 @@ def test_library_hide_incompatible_toggle_works(
             "Throttle",
             "  Throttle curve",
             "  Throttle detent",
+            "pJoy Pro - Y Axis - Default",
             "  Spare axis · vJoy 1 A1",
         ]
     ]
@@ -471,6 +477,7 @@ def test_library_profile_change_updates_rows(load_library: LoadLibrary) -> None:
 
     assert _get_tree_representation(view, depth=1) == [
         "Cockpit",
+        "Throttle",
         "Weapons",
         "Not Assigned",
     ]
@@ -487,6 +494,7 @@ def test_library_rows_ordered_correctly(
         "Weapons",
         "pJoy Pro - Button 3 - Alpha",
         "pJoy Pro - Button 2 - Default",
+        "pJoy Pro - Button 5 - Default",
         "pJoy Pro - Button 10 - Default",
         "Unknown Joystick - Button 1 - Default",
         "Unknown Joystick - Button 2 - Default",
@@ -502,6 +510,7 @@ def test_library_not_assigned_lists_sequences_and_actions(
     (not_assigned,) = _get_rows_at_path_end(view, "Not Assigned")
 
     assert _get_tree_representation(view, not_assigned, depth=2) == [
+        "Empty",
         "Unbound",
         "  Alpha spare",
         "Action Sequence",
@@ -533,19 +542,19 @@ def test_library_only_sequences_have_input_path(load_library: LoadLibrary) -> No
             ["Weapons", "Combo", "1", "Missile"],
             0,
             ["Laser"],
-            ["Unbound", "Action Sequence", "Missile", "Spare chain"],
+            ["Empty", "Unbound", "Action Sequence", "Missile", "Spare chain"],
         ),
         (
             ["Weapons", "Fire"],
             0,
             ["Combo", "Gear", "Gear", "Fire"],
-            ["Unbound", "Action Sequence", "Spare chain"],
+            ["Empty", "Unbound", "Action Sequence", "Spare chain"],
         ),
         (
             ["Weapons", "Fire"],
             1,
             ["Combo", "Fire", "Gear", "Gear"],
-            ["Unbound", "Action Sequence", "Spare chain"],
+            ["Empty", "Unbound", "Action Sequence", "Spare chain"],
         ),
     ],
     ids=["last-holder-moves-to-not-assigned", "first-duplicate", "second-duplicate"],
@@ -726,7 +735,7 @@ def test_library_remove_and_delete_shown_on_valid_rows_only(
         (["Weapons"], 8),
         (["Weapons", "Combo"], 3),
         (["Weapons", "Combo", "1", "Laser"], 0),
-        (["Not Assigned"], 7),
+        (["Not Assigned"], 8),
     ],
     ids=["sequence", "container-holder", "leaf", "not-assigned"],
 )

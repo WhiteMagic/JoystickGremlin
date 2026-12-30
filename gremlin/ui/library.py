@@ -98,14 +98,13 @@ def _build_container_node(selector: str, parent_node: ActionNode) -> ContainerNo
 
 
 def _build_root_nodes(profile: Profile) -> list[LibraryNode]:
-    """Returns a node per non-empty sequence assigned to an input, followed by the node
+    """Returns a node for every sequence assigned to an input, followed by the node
     holding all unassigned entries."""
     nodes: list[LibraryNode] = [
         _build_node_from_action(root_action, None, input_item)
         for input_items in profile.inputs.values()
         for input_item in input_items
         for root_action in input_item.action_sequences
-        if root_action.children
     ]
     not_assigned = HeaderNode("Not Assigned", NOT_ASSIGNED_IDENTITY)
     not_assigned.children = [
@@ -123,7 +122,7 @@ def _top_level_not_assigned_actions(profile: Profile) -> list[AbstractActionData
         profile: profile whose library is searched
 
     Returns:
-        Non-empty sequences sorted by description, the ones without a description last,
+        Sequences sorted by description, the ones without a description last,
         followed by the actions sorted by label.
     """
     assigned_ids = {
@@ -136,12 +135,7 @@ def _top_level_not_assigned_actions(profile: Profile) -> list[AbstractActionData
         child.id for action in orphaned_actions for child in action.get_actions()[0]
     }
     return sorted(
-        (
-            action
-            for action in orphaned_actions
-            if action.id not in orphaned_child_ids
-            and not (isinstance(action, RootData) and not action.children)
-        ),
+        (action for action in orphaned_actions if action.id not in orphaned_child_ids),
         key=_not_assigned_sort_key,
     )
 
