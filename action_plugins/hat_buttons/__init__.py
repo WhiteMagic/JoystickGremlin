@@ -39,6 +39,7 @@ from gremlin.ui.action_model import (
     ActionModel,
     SequenceIndex,
 )
+from gremlin.ui.input_item_notifier import notify_input_items_using_action
 
 if TYPE_CHECKING:
     from gremlin.ui.profile import ActionSequenceModel
@@ -205,6 +206,7 @@ class HatButtonsModel(ActionModel):
             self._data.set_button_count(count)
             self._sequence_model.sync_data()
             self.changed.emit()
+            notify_input_items_using_action(self._data)
 
     buttonCount = QtCore.Property(
         type=int, fget=_get_button_count, fset=_set_button_count, notify=changed

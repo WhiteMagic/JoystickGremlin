@@ -26,7 +26,10 @@ from gremlin.common import natural_key
 from gremlin.signal import signal
 from gremlin.ui.action_model import action_icon_uri
 from gremlin.ui.device import device_and_input_names
-from gremlin.ui.input_item_notifier import notify_input_item_changed
+from gremlin.ui.input_item_notifier import (
+    notify_input_item_changed,
+    notify_input_items_using_action,
+)
 from gremlin.ui.profile import InputItemModel
 
 if TYPE_CHECKING:
@@ -392,31 +395,6 @@ def _get_node_container(node: ActionNode) -> tuple[AbstractActionData, str, int]
             return None
 
 
-def _get_input_items_using_action(
-    profile: Profile, action: AbstractActionData
-) -> list[InputItem]:
-    """Returns every input item whose action sequences contain the action.
-
-    Args:
-        profile: profile whose input items are searched
-        action: action to look for
-
-    Returns:
-        Input items using the action
-    """
-    return [
-        input_item
-        for input_items in profile.inputs.values()
-        for input_item in input_items
-        if any(
-            entry is action
-            for entry in profile.library.depth_first_traversal(
-                input_item.action_sequences
-            )
-        )
-    ]
-
-
 def _can_delete_action(node: ActionNode) -> bool:
     # Sequences assigned to an input are deleted in the input editor, not here.
     return not isinstance(node.action, RootData) or _is_node_orphaned(node)
@@ -696,14 +674,9 @@ class LibraryModel(QtCore.QAbstractItemModel):
             )
             return
         action, selector, container_index = action_containers
-        # The container can be linked into several sequences, all of which change.
-        input_items = _get_input_items_using_action(
-            cast("Profile", gremlin.shared_state.current_profile), action
-        )
         action.remove_action(container_index, selector)
         signal.reloadCurrentInputItem.emit()
-        for input_item in input_items:
-            notify_input_item_changed(input_item)
+        notify_input_items_using_action(action)
 
     @QtCore.Slot(QtCore.QModelIndex)
     def deleteAction(self, index: ta.ModelIndex) -> None:
@@ -725,7 +698,7 @@ class LibraryModel(QtCore.QAbstractItemModel):
         library = profile.library
         action = node.action
         # Cache input items that use the action being removed to notify them.
-        input_items = _get_input_items_using_action(profile, action)
+        input_items = profile.input_items_using_action(action)
         # parents_of lists a container once per occurrence, visit each once.
         containers = {
             (parent_action.id, selector): (parent_action, selector)

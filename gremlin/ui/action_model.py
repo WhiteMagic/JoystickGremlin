@@ -28,7 +28,7 @@ from gremlin.types import (
     ActionInsertionMode,
     InputType,
 )
-from gremlin.ui.input_item_notifier import notify_input_item_changed
+from gremlin.ui.input_item_notifier import notify_input_items_using_action
 from gremlin.util import resource_path
 
 if TYPE_CHECKING:
@@ -175,7 +175,7 @@ class ActionModel(QtCore.QObject):
 
     def _notify_input_item_changed(self) -> None:
         """Notifies listeners that a label or parameter of this action was edited."""
-        notify_input_item_changed(self._sequence_model.input_item, debounce=True)
+        notify_input_items_using_action(self._data, debounce=True)
 
     def _qml_path_impl(self) -> str:
         raise MissingImplementationError(
@@ -316,7 +316,7 @@ class ActionModel(QtCore.QObject):
         if action:
             self._data.insert_action(action, selector)
             self._sequence_model.sync_data()
-            notify_input_item_changed(self._sequence_model.input_item)
+            notify_input_items_using_action(self._data)
         else:
             logging.getLogger("system").error(
                 f"Failed to create action of type {action_name}"
@@ -384,7 +384,7 @@ class ActionModel(QtCore.QObject):
         ):
             inserted_actions[0].action_label = description
         self._sequence_model.sync_data()
-        notify_input_item_changed(self._sequence_model.input_item)
+        notify_input_items_using_action(self._data)
 
     def _get_action_by_id_if_insertable(
         self, action_id: str, insertion_mode: ActionInsertionMode
@@ -407,6 +407,7 @@ class ActionModel(QtCore.QObject):
             position: boundary index within that container
         """
         try:
+            old_parent = self._sequence_model.get_parent_action(source)
             self._sequence_model.move_action(
                 source, self._sequence_index.index, container, position
             )
@@ -417,7 +418,8 @@ class ActionModel(QtCore.QObject):
             signal.reloadUi.emit()
             return
 
-        notify_input_item_changed(self._sequence_model.input_item)
+        notify_input_items_using_action(old_parent)
+        notify_input_items_using_action(self._data)
 
     @QtCore.Slot(int)
     def removeAction(self, index: int) -> None:
@@ -426,8 +428,10 @@ class ActionModel(QtCore.QObject):
         Args:
             index: sequence index corresponding to the action to remove
         """
+        # The removal reassigns all sequence indices.
+        parent = self._sequence_model.get_parent_action(index)
         self._sequence_model.remove_action(index)
-        notify_input_item_changed(self._sequence_model.input_item)
+        notify_input_items_using_action(parent)
 
     @property
     def action_data(self) -> AbstractActionData:
