@@ -5,4 +5,5 @@ ActionList          ActionList.qml
 ActionNode          ActionNode.qml
 ActionRow           ActionRow.qml
 LibraryDropBox      LibraryDropBox.qml
+LinkedGroupHeader   LinkedGroupHeader.qml
 SlotHeader          SlotHeader.qml

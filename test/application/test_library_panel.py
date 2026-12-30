@@ -26,6 +26,7 @@ from test.application.ui_interaction import (
     find_action_list,
     find_library_row,
     find_new_sequence_divider,
+    find_rebuilt_action,
     library_panel,
     release_library_entry,
     save_and_reload,
@@ -353,3 +354,24 @@ def test_dropping_on_divider_creates_sequence_below_it(
     assert copied.action_label == "Fire"
     assert copied.id != fire.id
     assert last == []
+
+
+def test_unlinking_action_sequence_keeps_its_other_uses(
+    ui: UiDriver, load_profile: Callable[[str], None], tmp_path: pathlib.Path
+) -> None:
+    load_profile("linked_sequences.xml")
+    select_logical_input(ui, "Pinky")
+    tempo = find_action(ui, "Tempo")
+    linked_group = find_action(ui, "Root", find_action_list(ui, "short", tempo))
+
+    ui.click(ui.find_item("unlinkButton", linked_group))
+
+    tempo = find_rebuilt_action(ui, "Tempo", tempo)
+    assert action_order(ui, find_action_list(ui, "short", tempo)) == []
+    assert action_order(ui, find_action_list(ui, "long", tempo)) == ["Root"]
+    save_and_reload(ui, tmp_path / "linked_sequences.xml")
+    ((tempo_data,),) = _get_sequences("Pinky")
+    ((fire,),) = _get_sequences("Trigger")
+    (linked_root,) = tempo_data.get_actions("long")[0]
+    assert tempo_data.get_actions("short")[0] == []
+    assert linked_root.get_actions()[0] == [fire]

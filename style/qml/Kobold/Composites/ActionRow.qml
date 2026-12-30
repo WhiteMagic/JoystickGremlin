@@ -113,23 +113,8 @@ Item {
             }
         }
 
-        // Visual indicator that an action is referenced by more than one action.
-        RowLayout {
-            objectName: "linkedMarker"
-
-            visible: root.occurrenceCount > 1
-            spacing: Metrics.gapS / 2
-
-            AppIcon {
-                name: "link"
-                role: "fgMuted"
-            }
-
-            Label {
-                text: root.occurrenceCount
-                color: Theme.fgMuted
-                font.pixelSize: Metrics.textDetail
-            }
+        LinkedMarker {
+            occurrenceCount: root.occurrenceCount
         }
 
         ActivationToggle {
@@ -159,6 +144,9 @@ Item {
 
         ToolButton {
             objectName: "removeActionButton"
+
+            // Leaves room for the bracket of a linked group.
+            Layout.leftMargin: Metrics.gapL - _row.spacing
 
             icon.name: "delete"
             onClicked: { root.removeRequested() }
