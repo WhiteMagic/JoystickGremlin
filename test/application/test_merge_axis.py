@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
+from PySide6 import QtQuick
+
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
     add_action,
@@ -79,3 +81,21 @@ def test_new_instance(ui: UiDriver, empty_profile: pathlib.Path) -> None:
         ui.find_item("instanceCombo", action).property("currentText")
         == "New Merge Axis"
     )
+
+
+def test_instance_removed_on_save_is_not_offered(
+    ui: UiDriver, empty_profile: pathlib.Path
+) -> None:
+    _, action = add_logical_input_with_action(ui, "Axis", ACTION)
+    ui.click(ui.find_item("newInstanceButton", action))
+    combo = ui.find_item("instanceCombo", action)
+    ui.wait_for_value(lambda: combo.property("count"), 2)
+
+    # Saving removes the unused instance, as it has no axes assigned.
+    ui.click(ui.find_item("saveProfileButton"))
+
+    def shown_combo() -> QtQuick.QQuickItem:
+        return ui.find_item("instanceCombo", find_action(ui, ACTION))
+
+    ui.wait_for_value(lambda: shown_combo().property("count"), 1)
+    assert shown_combo().property("currentText") == ACTION
