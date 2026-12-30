@@ -36,7 +36,7 @@ build-backend = "poetry.core.masonry.api"
 [tool.ruff]
 line-length = 88
 indent-width = 4
-target-version = "py313"
+target-version = "py314"
 extend-exclude = ["gremlin/user_scripts/", "generate_wix.py", "resources.py", "dist", "doc"]
 
 [tool.ruff.format]

@@ -1231,7 +1231,7 @@ class VJoyDevices(QtCore.QObject):
             vjoy_id = int(vjoy_str.split(" ")[-1])
             input_data = common.parse_ui_string(input_str)
             return VJoyDevices.InputOption(vjoy_id, input_data[0], input_data[1])
-        except (ValueError, IndexError, GremlinError):
+        except ValueError, IndexError, GremlinError:
             return VJoyDevices.InputOption(0, InputType.Invalid, 0)
 
     def _get_device_model(self) -> list[str]:

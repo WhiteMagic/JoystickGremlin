@@ -495,7 +495,7 @@ def read_action_id(node: ElementTree.Element) -> uuid.UUID:
 
     try:
         return uuid.UUID(id_value)
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         raise error.ProfileError(f"Failed parsing id from value: '{id_value}'.")
 
 
@@ -521,7 +521,7 @@ def read_uuid(node: ElementTree.Element, tag: str, key: str) -> uuid.UUID:
 
     try:
         return uuid.UUID(id_value)
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         raise error.ProfileError(f"Failed parsing id from value: '{id_value}'.")
 
 

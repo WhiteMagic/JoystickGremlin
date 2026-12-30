@@ -75,10 +75,7 @@ def _upgrade_from_14(root: ElementTree.Element) -> None:
                     _v14_virtual_button_properties(configuration, input_type),
                 )
             _v14_store_behavior_types(
-                library,
-                root_id,
-                input_type,
-                referenced_action_ids
+                library, root_id, input_type, referenced_action_ids
             )
 
             configuration.clear()

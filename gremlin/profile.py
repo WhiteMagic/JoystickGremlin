@@ -355,10 +355,10 @@ class Library:
             return cast("RootData", action).input_type
         # Ensure a single valid type combination exists.
         valid_types = action.valid_subtree_behavior_types
-        if (
-            len(valid_types) == 1
-            or set(valid_types) == {InputType.JoystickButton, InputType.Keyboard}
-        ):
+        if len(valid_types) == 1 or set(valid_types) == {
+            InputType.JoystickButton,
+            InputType.Keyboard,
+        }:
             return valid_types[0]
 
         # Determine the possibly multiple parents holding the action being moved. Only
@@ -449,7 +449,9 @@ class Library:
         entries = [action]
         if action.child_behavior_type is None:
             for child in action.get_actions()[0]:
-                entries.extend(self._descendant_actions_inheriting_action_behavior(child))
+                entries.extend(
+                    self._descendant_actions_inheriting_action_behavior(child)
+                )
         return entries
 
     def insert_action_into_container(

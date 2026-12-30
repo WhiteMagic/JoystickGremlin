@@ -80,7 +80,7 @@ def get_action_by_id_if_insertable(
     """
     try:
         action = library.get_action(uuid.UUID(action_id))
-    except (ValueError, GremlinError):
+    except ValueError, GremlinError:
         return None
     if not library.is_action_valid_for_insertion(
         action, insertion_mode, container_type, container_owner
