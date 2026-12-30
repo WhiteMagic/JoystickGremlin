@@ -31,7 +31,7 @@ def test_ctor() -> None:
     a = merge_axis.MergeAxisData(types.InputType.JoystickAxis)
 
     assert len(a.children) == 0
-    assert a.label == ""
+    assert a.label == "Merge Axis"
     assert a.operation == merge_axis.MergeOperation.Average
     assert a.axis_in1 == InputIdentifier()
     assert a.axis_in2 == InputIdentifier()

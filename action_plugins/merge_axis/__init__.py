@@ -39,6 +39,7 @@ from gremlin.ui.action_model import (
     SequenceIndex,
 )
 from gremlin.ui.device import InputIdentifier
+from gremlin.ui.input_item_notifier import notify_input_items_using_action
 from gremlin.ui.profile import (
     LabelValueSelectionModel,
     reuse_or_replace_selection_model,
@@ -234,8 +235,13 @@ class MergeAxisModel(ActionModel):
 
     @QtCore.Property(LabelValueSelectionModel, notify=modelChanged)
     def mergeActionList(self) -> LabelValueSelectionModel:
+        parent = self._sequence_model.get_parent_action(self.sequence_index.index)
         merge_actions = sorted(
-            self.library.actions_by_type(MergeAxisData),
+            (
+                action
+                for action in self.library.actions_by_type(MergeAxisData)
+                if not self.library.would_create_cycle(action, parent)
+            ),
             key=lambda x: x.label,
         )
 
@@ -274,22 +280,26 @@ class MergeAxisModel(ActionModel):
         if util.parse_id_or_uuid(uuid_str) == self._data.id:
             return
 
-        # Remove current input item assignments from the action being deselected
-        item = self._sequence_model.input_item
-        identifier = InputIdentifier(item.device_id, item.input_type, item.input_id)
+        action = self.library.get_action(util.parse_id_or_uuid(uuid_str))
+        parent = self._sequence_model.get_parent_action(self.sequence_index.index)
+        if self.library.would_create_cycle(action, parent):
+            # Puts the dropdown back to the current action.
+            self.modelChanged.emit()
+            return
 
-        if self._data.axis_in1 == identifier:
+        # Remove assignments of inputs that no longer use the deselected action
+        unassigned_inputs = [
+            InputIdentifier(item.device_id, item.input_type, item.input_id)
+            for item in self._sequence_model.replace_action(self.sequence_index, action)
+        ]
+        if self._data.axis_in1 in unassigned_inputs:
             self._data.axis_in1 = InputIdentifier()
-        if self._data.axis_in2 == identifier:
+        if self._data.axis_in2 in unassigned_inputs:
             self._data.axis_in2 = InputIdentifier()
 
-        # Update the library and action entries
-        self._sequence_model.append_action(
-            self.library.get_action(util.parse_id_or_uuid(uuid_str)),
-            self.sequence_index,
-        )
-        self._sequence_model.remove_action(self.sequence_index)
-        self._sequence_model.rootActionChanged.emit()
+        self._sequence_model.sync_data()
+        notify_input_items_using_action(parent)
+        notify_input_items_using_action(self._data)
 
     def _get_axis(self, idx: int) -> InputIdentifier:
         return self._data.axis_in1 if idx == 1 else self._data.axis_in2
@@ -322,7 +332,7 @@ class MergeAxisModel(ActionModel):
         action = MergeAxisData.create(
             DataCreationMode.Create, self._sequence_model.input_type
         )
-        action.label = "New Merge Axis 123"
+        action.label = "New Merge Axis"
 
         self.library.add_action(action)
         self.modelChanged.emit()
@@ -370,7 +380,7 @@ class MergeAxisData(AbstractActionData):
     def __init__(self, behavior_type: InputType = InputType.JoystickButton) -> None:
         super().__init__(behavior_type)
 
-        self.label = ""
+        self.label = self.name
         self.axis_in1 = InputIdentifier()
         self.axis_in2 = InputIdentifier()
         self.operation = MergeOperation.Average
@@ -455,7 +465,7 @@ class MergeAxisData(AbstractActionData):
                 PluginManager().get_class(MergeAxisData.name)
             )
             if len(all_actions) == 0:
-                return MergeAxisData(behavior_type)
+                return cls.create(DataCreationMode.Create, behavior_type)
             else:
                 return all_actions[0]
 

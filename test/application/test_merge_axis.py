@@ -59,12 +59,16 @@ def test_settings(ui: UiDriver, empty_profile: pathlib.Path) -> None:
 
 def test_new_instance(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     label, action = add_logical_input_with_action(ui, "Axis", ACTION)
+    # Sorts after the new instance, so a reset index shows the wrong instance.
+    rename_instance(ui, action, "pedals")
     ui.click(ui.find_item("newInstanceButton", action))
-    ui.select(ui.find_item("instanceCombo", action), "New Merge Axis 123")
+    # The new instance is offered but not selected.
+    assert ui.find_item("instanceCombo", action).property("currentText") == "pedals"
+    ui.select(ui.find_item("instanceCombo", action), "New Merge Axis")
     action = find_rebuilt_action(ui, ACTION, action)
     assert (
         ui.find_item("instanceCombo", action).property("currentText")
-        == "New Merge Axis 123"
+        == "New Merge Axis"
     )
     # Saving drops instances without both axes assigned.
     ui.click(ui.find_item("firstAxisButton", action))
@@ -73,5 +77,5 @@ def test_new_instance(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     action = reload_action(ui, empty_profile, label, ACTION)
     assert (
         ui.find_item("instanceCombo", action).property("currentText")
-        == "New Merge Axis 123"
+        == "New Merge Axis"
     )

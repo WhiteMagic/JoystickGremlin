@@ -26,6 +26,7 @@ from gremlin.signal import signal
 from gremlin.types import (
     ActionActivationMode,
     ActionInsertionMode,
+    DataCreationMode,
     InputType,
 )
 from gremlin.ui.input_item_notifier import notify_input_items_using_action
@@ -310,9 +311,12 @@ class ActionModel(QtCore.QObject):
             action_name: name of the action to add
             selector: name of the container into which to add the action
         """
-        action = PluginManager().create_instance(
-            action_name, InputType.to_enum(self._action_behavior())
-        )
+        behavior_type = InputType.to_enum(self._action_behavior())
+        action = PluginManager().create_instance(action_name, behavior_type)
+        # Avoid creating cycles when inserting an existing action.
+        if action and self.library.would_create_cycle(action, self._data):
+            action = type(action).create(DataCreationMode.Create, behavior_type)
+            self.library.add_action(action)
         if action:
             self._data.insert_action(action, selector)
             self._sequence_model.sync_data()

@@ -1,0 +1,292 @@
+<profile version="17">
+    <settings>
+        <startup-mode>Default</startup-mode>
+        <macro-default-delay>0.05</macro-default-delay>
+    </settings>
+    <inputs>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>axis</input-type>
+            <input-id>1</input-id>
+            <mode>Default</mode>
+            <root-action>5a1f0000-0000-4000-8000-000000000014</root-action>
+        </input>
+        <input>
+            <device-id>1ddcef70-0108-11f0-8004-444553540000</device-id>
+            <input-type>axis</input-type>
+            <input-id>2</input-id>
+            <mode>Default</mode>
+            <root-action>5a1f0000-0000-4000-8000-000000000024</root-action>
+        </input>
+    </inputs>
+
+    <modes>
+        <mode>Default</mode>
+    </modes>
+
+    <library>
+        <action id="5a1f0000-0000-4000-8000-000000000011" type="merge-axis">
+            <property type="string">
+                <name>label</name>
+                <value>Inner merge</value>
+            </property>
+            <property type="string">
+                <name>operation</name>
+                <value>average</value>
+            </property>
+            <property type="uuid">
+                <name>axis1-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis1-axis</name>
+                <value>1</value>
+            </property>
+            <property type="uuid">
+                <name>axis2-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis2-axis</name>
+                <value>3</value>
+            </property>
+            <actions/>
+            <property type="string">
+                <name>action-label</name>
+                <value>Inner merge</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1f0000-0000-4000-8000-000000000012" type="merge-axis">
+            <property type="string">
+                <name>label</name>
+                <value>Outer merge</value>
+            </property>
+            <property type="string">
+                <name>operation</name>
+                <value>average</value>
+            </property>
+            <property type="uuid">
+                <name>axis1-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis1-axis</name>
+                <value>1</value>
+            </property>
+            <property type="uuid">
+                <name>axis2-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis2-axis</name>
+                <value>3</value>
+            </property>
+            <actions>
+                <action-id>5a1f0000-0000-4000-8000-000000000011</action-id>
+            </actions>
+            <property type="string">
+                <name>action-label</name>
+                <value>Outer merge</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1f0000-0000-4000-8000-000000000013" type="merge-axis">
+            <property type="string">
+                <name>label</name>
+                <value>Other merge</value>
+            </property>
+            <property type="string">
+                <name>operation</name>
+                <value>average</value>
+            </property>
+            <property type="uuid">
+                <name>axis1-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis1-axis</name>
+                <value>1</value>
+            </property>
+            <property type="uuid">
+                <name>axis2-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis2-axis</name>
+                <value>3</value>
+            </property>
+            <actions/>
+            <property type="string">
+                <name>action-label</name>
+                <value>Other merge</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1f0000-0000-4000-8000-000000000014" type="root">
+            <actions>
+                <action-id>5a1f0000-0000-4000-8000-000000000012</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Merge</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1f0000-0000-4000-8000-000000000021" type="dual-axis-deadzone">
+            <property type="string">
+                <name>label</name>
+                <value>Inner deadzone</value>
+            </property>
+            <property type="float">
+                <name>inner-deadzone</name>
+                <value>0.0</value>
+            </property>
+            <property type="float">
+                <name>outer-deadzone</name>
+                <value>1.0</value>
+            </property>
+            <property type="uuid">
+                <name>axis1-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis1-axis</name>
+                <value>2</value>
+            </property>
+            <property type="uuid">
+                <name>axis2-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis2-axis</name>
+                <value>3</value>
+            </property>
+            <output1-actions/>
+            <output2-actions/>
+            <property type="string">
+                <name>action-label</name>
+                <value>Inner deadzone</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1f0000-0000-4000-8000-000000000022" type="dual-axis-deadzone">
+            <property type="string">
+                <name>label</name>
+                <value>Outer deadzone</value>
+            </property>
+            <property type="float">
+                <name>inner-deadzone</name>
+                <value>0.0</value>
+            </property>
+            <property type="float">
+                <name>outer-deadzone</name>
+                <value>1.0</value>
+            </property>
+            <property type="uuid">
+                <name>axis1-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis1-axis</name>
+                <value>2</value>
+            </property>
+            <property type="uuid">
+                <name>axis2-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis2-axis</name>
+                <value>3</value>
+            </property>
+            <output1-actions>
+                <action-id>5a1f0000-0000-4000-8000-000000000021</action-id>
+            </output1-actions>
+            <output2-actions/>
+            <property type="string">
+                <name>action-label</name>
+                <value>Outer deadzone</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1f0000-0000-4000-8000-000000000023" type="dual-axis-deadzone">
+            <property type="string">
+                <name>label</name>
+                <value>Other deadzone</value>
+            </property>
+            <property type="float">
+                <name>inner-deadzone</name>
+                <value>0.0</value>
+            </property>
+            <property type="float">
+                <name>outer-deadzone</name>
+                <value>1.0</value>
+            </property>
+            <property type="uuid">
+                <name>axis1-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis1-axis</name>
+                <value>2</value>
+            </property>
+            <property type="uuid">
+                <name>axis2-guid</name>
+                <value>1ddcef70-0108-11f0-8004-444553540000</value>
+            </property>
+            <property type="int">
+                <name>axis2-axis</name>
+                <value>3</value>
+            </property>
+            <output1-actions/>
+            <output2-actions/>
+            <property type="string">
+                <name>action-label</name>
+                <value>Other deadzone</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+        <action id="5a1f0000-0000-4000-8000-000000000024" type="root">
+            <actions>
+                <action-id>5a1f0000-0000-4000-8000-000000000022</action-id>
+            </actions>
+            <property type="input_type">
+                <name>input-type</name>
+                <value>axis</value>
+            </property>
+            <property type="string">
+                <name>action-label</name>
+                <value>Deadzone</value>
+            </property>
+            <property type="activation-mode">
+                <name>activation-mode</name>
+                <value>disallowed</value>
+            </property>
+        </action>
+    </library>
+</profile>

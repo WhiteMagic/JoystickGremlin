@@ -62,6 +62,10 @@ Item {
                 Component.onCompleted: () => {
                     currentIndex = root.deadzoneModel.currentSelectionIndex
                 }
+                // Replacing the model resets the index.
+                onModelChanged: () => {
+                    currentIndex = root.deadzoneModel.currentSelectionIndex
+                }
                 Connections {
                     target: root.deadzoneModel
                     function onSelectionChanged() {
