@@ -4,8 +4,6 @@
 This module provides text-to-speech support via the Qt WinRT TTS backend.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import enum
 from collections import deque

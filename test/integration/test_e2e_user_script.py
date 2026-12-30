@@ -4,8 +4,6 @@
 Integration tests for user scripts - device I/O only.
 """
 
-from __future__ import annotations
-
 import pytest
 
 import dill

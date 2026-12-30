@@ -10,8 +10,6 @@ font sizes only via Metrics.
 Run with `poetry run python scripts/lint_style.py`.
 """
 
-from __future__ import annotations
-
 import argparse
 import dataclasses
 import pathlib

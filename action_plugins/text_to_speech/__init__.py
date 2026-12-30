@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from __future__ import annotations
-
 from string import Template
 from typing import (
     TYPE_CHECKING,

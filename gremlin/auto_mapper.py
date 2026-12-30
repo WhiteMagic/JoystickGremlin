@@ -4,8 +4,6 @@
 Auto-mapping from physical DirectInput to vJoy devices.
 """
 
-from __future__ import annotations
-
 import dataclasses
 import itertools
 from collections.abc import Iterable
