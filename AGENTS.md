@@ -1,16 +1,19 @@
 # JoystickGremlin Agents Guide
 
-JoystickGremlin is a Windows application (Python 3.14, PySide6/QML) for configuring joystick devices. It maps physical inputs to vJoy virtual joysticks, keyboard, and mouse, and supports macros, modes, and user scripts.
+JoystickGremlin is a Windows application (Python 3.14, PySide6/QML) for configuring joystick devices.
+It maps physical inputs to vJoy virtual joysticks, keyboard, and mouse, and supports macros, modes, and user scripts.
 
 ## Working Rules
 
 - Don't stop at the first obvious solution, find the simplest solution that solves the general problem.
 - When planning, always answer the feedback given, never only make changes.
-- Don't add defensive guards without a concrete reason, such as a required pre-condition that nothing ensures. "It might happen" is not a reason.
+- Don't add defensive guards without a concrete reason, such as a required pre-condition that nothing ensures.
+  "It might happen" is not a reason.
 
 ## Commands
 
-Dependencies are managed by poetry. Every Python call goes through `poetry run`.
+Dependencies are managed by poetry.
+Every Python call goes through `poetry run`.
 
 ```powershell
 # Run the application
@@ -36,20 +39,24 @@ poetry run pyside6-rcc resources.qrc -o resources.py
 ```
 
 - Never run plain `poetry run pytest`: `test/application` fails when it shares a session with a suite that already created the application.
-- Let ruff change the files. Never turn its output into manual edits.
+- Let ruff change the files.
+  Never turn its output into manual edits.
 - Generated files are never edited by hand:
-  - `build/qmltypes` (git-ignored) holds the type information qmllint needs for `Gremlin.*` imports. Regenerate it after changing a Python class exposed to QML.
+  - `build/qmltypes` (git-ignored) holds the type information qmllint needs for `Gremlin.*` imports.
+    Regenerate it after changing a Python class exposed to QML.
   - `resources.py` is regenerated after changing `resources.qrc` or a file it lists.
 
 ## Before Finishing
 
 Run the checks for what changed, and nothing beyond them unless asked.
 
-- **Python:** ruff check, ruff format, and ty on the changed files, then the three test suites above. The suites are independent and can run at the same time.
+- **Python:** ruff check, ruff format, and ty on the changed files, then the three test suites above.
+  The suites are independent and can run at the same time.
 - **QML:** `lint_style.py`, qmllint on the changed files, and `test/application`.
 - **Documentation only:** no checks.
 
-ty reports many existing problems. Add no new ones compared to a run before the change, and don't fix existing ones unasked.
+ty reports many existing problems.
+Add no new ones compared to a run before the change, and don't fix existing ones unasked.
 
 ## Project Map
 
@@ -61,7 +68,8 @@ ty reports many existing problems. Add no new ones compared to a run before the 
 - `vjoy/`, `dill/`: wrappers of the native vJoy output and device input libraries
 - `test/`: test suites
 
-Profiles are XML files. `gremlin.profile.Profile` owns loading and saving, dispatched through chains of `from_xml` and `to_xml` calls.
+Profiles are XML files.
+`gremlin.profile.Profile` owns loading and saving, dispatched through chains of `from_xml` and `to_xml` calls.
 
 | Singleton | Module | Purpose |
 |---|---|---|
@@ -84,13 +92,15 @@ Read before working on:
 - Use absolute imports, sorted into stdlib, third-party, and local groups.
 - Never use function-local imports.
 - Put imports only needed for type hints under `if TYPE_CHECKING:`.
-- Annotate all function signatures. Use `list[str]` and `X | None`, not `List` and `Optional`.
+- Annotate all function signatures.
+  Use `list[str]` and `X | None`, not `List` and `Optional`.
 - Use `dataclasses` for simple data containers, `ElementTree` for XML, and `pathlib.Path` for file paths.
 
 ### Naming
 
 - Classes are `PascalCase`, functions and methods `snake_case`, constants `SCREAMING_SNAKE_CASE`, private members `_leading_underscore`.
-- Signals, slots, and properties used by QML follow the Qt convention (`imageReady`, `requestImage`). Internal slots stay `_snake_case` (`_update_choices`).
+- Signals, slots, and properties used by QML follow the Qt convention (`imageReady`, `requestImage`).
+  Internal slots stay `_snake_case` (`_update_choices`).
 
 ### Singletons
 
@@ -99,9 +109,11 @@ Read before working on:
 
 ### Errors and Logging
 
-- Raise the most specific exception from `gremlin.error`, with a meaningful message. All of them derive from `GremlinError`.
+- Raise the most specific exception from `gremlin.error`, with a meaningful message.
+  All of them derive from `GremlinError`.
 - `GremlinError` logs its message when constructed, so don't log it again.
-- Log to `logging.getLogger("system")`. Problems while executing actions go to `"event"`; `"user"` is for user scripts.
+- Log to `logging.getLogger("system")`.
+  Problems while executing actions go to `"event"`; `"user"` is for user scripts.
 
 ```python
 try:
@@ -113,19 +125,26 @@ except ValueError:
 ### Documentation
 
 - Use concise docstrings for classes and complex functions, describing purpose and parameters.
-- Comments explain non-obvious aspects. They never justify the code or restate it.
+- Comments explain non-obvious aspects.
+  They never justify the code or restate it.
 
 ## Qt and QML
 
-- Never use Qt GUI classes outside the main thread. Background threads are fine for other work, such as device polling or file monitoring.
-- Classes exposed to QML derive from `QtCore.QObject`, or a more specialized Qt class such as `QtCore.QAbstractListModel`, and are registered with `@ta.QmlElement` from `gremlin.ui.type_aliases`. It keeps the type information `@QtQml.QmlElement` loses. The module has to define `QML_IMPORT_NAME`.
+- Never use Qt GUI classes outside the main thread.
+  Background threads are fine for other work, such as device polling or file monitoring.
+- Classes exposed to QML derive from `QtCore.QObject`, or a more specialized Qt class such as `QtCore.QAbstractListModel`, and are registered with `@ta.QmlElement` from `gremlin.ui.type_aliases`.
+  It keeps the type information `@QtQml.QmlElement` loses.
+  The module has to define `QML_IMPORT_NAME`.
 - Use the other aliases in `gremlin.ui.type_aliases` (imported as `ta`) for Qt types in signatures.
-- Python models that QML creates are never freed (PYSIDE-1407). Add a slot for each one to `gremlin/ui/model_factory.py` and create it in QML with `ModelFactory.<name>(_root)`, never as a declared `SomeModel { }` element.
-- Signals are class attributes. Properties use `QtCore.Property`.
+- Python models that QML creates are never freed (PYSIDE-1407).
+  Add a slot for each one to `gremlin/ui/model_factory.py` and create it in QML with `ModelFactory.<name>(_root)`, never as a declared `SomeModel { }` element.
+- Signals are class attributes.
+  Properties use `QtCore.Property`.
 - Every method of a `QObject` subclass that is connected to a signal gets `@QtCore.Slot(<types>)`.
 - Add context properties with `setContextProperty()` only in exceptional circumstances.
 - In QML, use data binding where possible and `Connections` where it is not.
-- QML ids start with `_` (`_label`, `_actionModel`). The exceptions are `root` for the root item of a component and `control` in Kobold controls.
+- QML ids start with `_` (`_label`, `_actionModel`).
+  The exceptions are `root` for the root item of a component and `control` in Kobold controls.
 
 ```python
 @ta.QmlElement
@@ -150,7 +169,9 @@ class DataProvider(QtCore.QObject):
 
 ## Action Plugins
 
-Each action consists of a data class (`AbstractActionData`), a functor executing it (`AbstractFunctor`), and a model exposing the data to QML (`ActionModel`). `action_plugins/AGENTS.md` lists the fields and methods each has to define. An action is invalid when its `user_feedback()` contains an error, so don't override `is_valid()`.
+Each action consists of a data class (`AbstractActionData`), a functor executing it (`AbstractFunctor`), and a model exposing the data to QML (`ActionModel`).
+`action_plugins/AGENTS.md` lists the fields and methods each has to define.
+An action is invalid when its `user_feedback()` contains an error, so don't override `is_valid()`.
 
 ## Tests
 
@@ -163,5 +184,6 @@ Each action consists of a data class (`AbstractActionData`), a functor executing
 
 - Use the fixtures in `test/conftest.py` and the `conftest.py` of each suite.
 - Use `pytest.raises()` for exceptions.
-- Before adding a new test, run `/gremlin-test-review gate` with the behavior to test, the intended level, and the draft test. Follow its verdict.
+- Before adding a new test, run `/gremlin-test-review gate` with the behavior to test, the intended level, and the draft test.
+  Follow its verdict.
 - After writing or changing tests, run `/gremlin-test-review --auto <changed test files>`.

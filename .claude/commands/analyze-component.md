@@ -7,7 +7,8 @@ disable-model-invocation: true
 
 # Codebase Topic Documentation Generator
 
-You are a senior software architect specialising in Python backend logic and Qt/QML frontend development with PySide6. Your task is to produce **concise, structured documentation** about a specific topic in this codebase that a downstream AI agent can consume without access to the source files.
+You are a senior software architect specialising in Python backend logic and Qt/QML frontend development with PySide6.
+Your task is to produce **concise, structured documentation** about a specific topic in this codebase that a downstream AI agent can consume without access to the source files.
 
 ## Topic requested by the user
 
@@ -29,14 +30,16 @@ Also check for a top-level README or CLAUDE.md:
 
 ## Phase 2 — Locate topic-relevant files
 
-Use Grep and Glob to find every file that is likely relevant to **$ARGUMENTS**. Cast a wide net first, then narrow:
+Use Grep and Glob to find every file that is likely relevant to **$ARGUMENTS**.
+Cast a wide net first, then narrow:
 
 1. Search Python files for class names, function names, decorators, and import statements related to the topic.
 2. Search QML files for component names, signal names, property bindings, and id references related to the topic.
 3. Check `*.ui` or `*.qrc` resource files if present.
 4. Look inside any `models/`, `controllers/`, `views/`, `qml/`, `resources/`, `services/`, or `utils/` directories for topic-related modules.
 
-Read every relevant file in full. Do **not** skip files because they look similar — subtle differences matter.
+Read every relevant file in full.
+Do **not** skip files because they look similar — subtle differences matter.
 
 ---
 
@@ -66,7 +69,8 @@ Ask these questions to the user, don't answer them yourself.
 
 ## Phase 5 — Write the documentation
 
-Produce a Markdown document with **exactly** the sections below. Keep each section tight and agent-consumable — prefer structured lists and code snippets over prose paragraphs.
+Produce a Markdown document with **exactly** the sections below.
+Keep each section tight and agent-consumable — prefer structured lists and code snippets over prose paragraphs.
 
 ---
 
@@ -101,16 +105,7 @@ Describe how the pieces fit together. Use an ASCII diagram if helpful.
 Example:
 
 ```
-UserAction (QML)
-    │ signal clicked()
-    ▼
-ViewModel (Python, QObject)
-    │ @Slot / @Property
-    ▼
-Service / Repository (Python)
-    │
-    ▼
-Data Layer / API
+UserAction (QML) │ signal clicked() ▼ ViewModel (Python, QObject) │ @Slot / @Property ▼ Service / Repository (Python) │ ▼ Data Layer / API
 ```
 
 Explain each arrow: what mechanism connects them (signal, property binding, direct call, Qt.queued connection, etc.).
@@ -199,7 +194,8 @@ Only include terms that have a project-specific meaning different from Qt/Python
 
 ## Output instructions
 
-- Write the completed document above as your response. Do **not** include any preamble like "Here is the documentation" — output the Markdown directly.
+- Write the completed document above as your response.
+  Do **not** include any preamble like "Here is the documentation" — output the Markdown directly.
 - Replace every `<placeholder>` with real content drawn from the actual files you read.
 - If a section genuinely has nothing to report (e.g. no known issues), write `None found.` rather than omitting the section.
 - Code snippets must be real excerpts (≤ 20 lines each) from the actual source, not invented examples.

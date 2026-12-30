@@ -5,7 +5,9 @@
   - **Data class:** Holds the data relevant to the action, manages this data and handles serialization.
   - **Model class:** Exposes the data to the QML UI by implementing properties and signals to modify *Data class* contents.
   - **Functor:** Responsible to execute the logic of the action based on the configuration stored in the *Data class*.
-- **Discovery:** The `gremlin.plugin_manager.PluginManager` class finds plugins in specified folders and attempts loading them. On success they are registered inside the class and exposed to QML. A plugin module has to define `create = <DataClass>` at module level, otherwise it is skipped.
+- **Discovery:** The `gremlin.plugin_manager.PluginManager` class finds plugins in specified folders and attempts loading them.
+  On success they are registered inside the class and exposed to QML.
+  A plugin module has to define `create = <DataClass>` at module level, otherwise it is skipped.
 - **Options:** Actions can register global options such as default values via the `gremlin.config.Configuration` class
 
 # Data Class
@@ -37,7 +39,8 @@
 - Exposes user modifiable values from the *Data class* to the QML UI.
 - Supports operations a user needs to do on the action in order to configure it.
 - Methods to implement:
-  - `_action_behavior`: the behavior (axis, button, hat) this action has in the current input. Not needed when the data class sets `child_behavior_type`.
+  - `_action_behavior`: the behavior (axis, button, hat) this action has in the current input.
+    Not needed when the data class sets `child_behavior_type`.
   - `_qml_path_impl`: the path of the QML file to dynamically load for this action.
 
 # Functor
