@@ -30,6 +30,7 @@ from gremlin import (
     shared_state,
 )
 from gremlin.config import Configuration
+from gremlin.error import ProfileError
 from gremlin.profile import Profile
 from gremlin.types import (
     AxisMode,
@@ -408,3 +409,20 @@ def test_device_database(xml_dir: pathlib.Path, subtests: pytest.Subtests) -> No
             p.to_xml(tmp.name)
             new_profile.from_xml(tmp.name)
         assert new_profile.device_database.devices == database.devices
+
+
+def test_loading_profile_with_action_cycle_fails(
+    xml_dir: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    tree = ElementTree.parse(xml_dir / "library_nested_instances.xml")
+    # Outer merge already contains Inner merge.
+    outer_id = "5a1f0000-0000-4000-8000-000000000012"
+    inner_id = "5a1f0000-0000-4000-8000-000000000011"
+    container = tree.find(f"./library/action[@id='{inner_id}']/actions")
+    assert container is not None
+    ElementTree.SubElement(container, "action-id").text = outer_id
+    path = tmp_path / "cycle.xml"
+    tree.write(path)
+
+    with pytest.raises(ProfileError, match="links to an invalid library item"):
+        Profile().from_xml(path)
