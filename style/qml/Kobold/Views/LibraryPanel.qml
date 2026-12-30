@@ -23,8 +23,6 @@ Item {
     readonly property int _panelWidth: Metrics.dp(400)
     // Height of rows showing the input path below the label.
     readonly property int _twoLineRowHeight: Metrics.dp(40)
-    // // Deeper rows keep this indent and show their depth instead.
-    // readonly property int _maxIndentDepth: 4
     readonly property real _wheelStep: Metrics.inputRowPitch * 3
     readonly property LibraryModel _libraryModel: ModelFactory.libraryModel(_root)
     // Rows the user expanded, applied by each row's _restoreExpansion().
@@ -125,39 +123,6 @@ Item {
                 onClicked: () => { _root.closeRequested() }
             }
         }
-
-        // Label {
-        //     Layout.fillWidth: true
-
-        //     text: "Valid for " + _root._libraryModel.inputLabel
-        //     color: Theme.fgMuted
-        //     font.pixelSize: Metrics.textDetail
-        //     elide: Text.ElideRight
-        // }
-
-        // ComboBox {
-        //     objectName: "librarySourceCombo"
-
-        //     Layout.fillWidth: true
-
-        //     model: _root._libraryModel.sources
-        //     currentIndex: _root._libraryModel.sourceIndex
-
-        //     onActivated: (index) => { _root._libraryModel.sourceIndex = index }
-        // }
-
-        // TextField {
-        //     objectName: "libraryFilterField"
-
-        //     Layout.fillWidth: true
-
-        //     placeholderText: "Filter"
-
-        //     onTextChanged: () => {
-        //         _root._libraryModel.filterText = text
-        //         Qt.callLater(_root._syncExpansion)
-        //     }
-        // }
 
         TextField {
             id: _filterField
@@ -483,15 +448,6 @@ Item {
                             font.pixelSize: Metrics.textDetail
                         }
                     }
-
-            //         // Depth of rows deeper than the indentation shows.
-            //         Label {
-            //             visible: _row.actionDepth > _root._maxIndentDepth
-            //             text: _row.actionDepth
-            //             color: Theme.fgMuted
-            //             font.family: FontType.mono
-            //             font.pixelSize: Metrics.textDetail
-            //         }
 
                     // Number of actions hidden by collapsing the row.
                     Label {
