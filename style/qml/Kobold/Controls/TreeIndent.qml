@@ -14,11 +14,14 @@ RowLayout {
     id: root
 
     property bool hasChildren: false
+    // When false the content lines up with the row above it.
+    property bool indented: true
     default property alias content: _content.data
 
     spacing: 0
 
     Item {
+        visible: root.indented
         Layout.preferredWidth: Metrics.indent
         Layout.fillHeight: true
 
@@ -34,7 +37,7 @@ RowLayout {
         id: _content
 
         Layout.fillWidth: true
-        Layout.topMargin: Metrics.gapM - Metrics.actionRowInset
+        Layout.topMargin: root.indented ? Metrics.gapM - Metrics.actionRowInset : 0
         spacing: Metrics.gapM
     }
 }

@@ -90,6 +90,11 @@ Item {
             }
         }
 
+        LinkedMarker {
+            occurrenceCount: root.sequence && root.sequence.rootAction ?
+                root.sequence.rootAction.occurrenceCount : 1
+        }
+
         AddActionMenuButton {
             objectName: "addActionButton"
 

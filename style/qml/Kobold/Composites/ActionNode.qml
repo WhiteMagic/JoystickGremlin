@@ -1,10 +1,13 @@
 // -*- coding: utf-8; -*-
 // SPDX-License-Identifier: GPL-3.0-only
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+import Gremlin.ActionPlugins
 import Gremlin.Profile
 import Kobold.Controls
 import Kobold.Foundation
@@ -17,6 +20,12 @@ Item {
 
     // Reference to this item in the containing ActionList.
     property Item dragEntry: null
+
+    // Keeps content clear of the enclosing linked group's bracket.
+    property real bracketInset: 0
+
+    // A Root inside a container is an action sequence linked into it.
+    readonly property bool _isLinkedGroup: action instanceof RootModel
 
     // Stores the action's expanded state before a drag event.
     property var _dragExpandedRestoreState: null
@@ -55,9 +64,9 @@ Item {
 
     // Setup the drag event handling.
     // - Drag.internal is required to be able to drag an actual QML item.
-    // - Drag.active is driven by the mouse handler inside the ActionRow.
+    // - Drag.active is driven by the mouse handler inside the header.
     // - Drag.source is this item instanced inside the parent ActionList.
-    Drag.active: _header.dragActive
+    Drag.active: _header.item?.dragActive ?? false
     Drag.dragType: Drag.Internal
     Drag.source: root.dragEntry
     Drag.keys: ["action"]
@@ -97,7 +106,7 @@ Item {
             return
         }
         _dragLeftInset = DragSession.activeList.mapToItem(root, 0, 0).x + Metrics.gapS
-        _dragRightInset = Metrics.gapS
+        _dragRightInset = DragSession.activeList.bracketInset + Metrics.gapS
     }
 
     Connections {
@@ -132,14 +141,46 @@ Item {
         anchors.right: parent.right
         anchors.leftMargin: root._dragLeftInset
         anchors.rightMargin: root._dragRightInset
+            + (root._isLinkedGroup && !root.Drag.active ? root.bracketInset : 0)
         spacing: 0
 
         // Header of the action, containing basic information and controls.
-        ActionRow {
+        Loader {
             id: _header
 
             Layout.fillWidth: true
 
+            sourceComponent: root._isLinkedGroup ? _linkedGroupHeader : _actionRow
+        }
+
+        // Vertical line to the left of an action indicating its hierarchical depth.
+        TreeIndent {
+            Layout.fillWidth: true
+            Layout.rightMargin: root._isLinkedGroup ? 0 : root.bracketInset
+
+            visible: root.action.expanded
+            hasChildren: root.action.hasChildren
+            indented: !root._isLinkedGroup
+
+            ObjectLoader {
+                id: _body
+
+                Layout.fillWidth: true
+
+                Component.onCompleted: {
+                    load(
+                        Qt.createComponent(root.action.qmlPath),
+                        { "action": root.action }
+                    )
+                }
+            }
+        }
+    }
+
+    Component {
+        id: _actionRow
+
+        ActionRow {
             expanded: root.action.expanded
             iconPath: root.action.iconPath
             name: root.action.actionLabel
@@ -162,26 +203,23 @@ Item {
             onRemoveRequested: { root.action.removeAction(root.action.sequenceIndex) }
             onDropRequested: () => { DragSession.drop() }
         }
+    }
 
-        // Vertical line to the left of an action indicating its hierarchical depth.
-        TreeIndent {
-            Layout.fillWidth: true
+    Component {
+        id: _linkedGroupHeader
 
-            visible: _header.expanded
-            hasChildren: root.action.hasChildren
+        LinkedGroupHeader {
+            description: root.action.description
+            actionNames: root.action.compatibleActions
+            hasActions: root.action.hasChildren && root.action.expanded
+            groupHeight: root.height
+            dragTarget: root
 
-            ObjectLoader {
-                id: _body
-
-                Layout.fillWidth: true
-
-                Component.onCompleted: {
-                    load(
-                        Qt.createComponent(root.action.qmlPath),
-                        { "action": root.action }
-                    )
-                }
+            onActionRequested: (name) => { root.action.appendAction(name, "children") }
+            onUnlinkRequested: () => {
+                root.action.removeAction(root.action.sequenceIndex)
             }
+            onDropRequested: () => { DragSession.drop() }
         }
     }
 }

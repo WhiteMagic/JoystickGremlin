@@ -28,7 +28,7 @@ A scheme is one JSON file under `style/themes/`, validated at load against `kobo
 | `bgAlt` | **Recessed relative to `bg`, in both themes.** Control fills, popup fill, left-pane well. |
 | `bgHover` | Hover fill |
 | `bgSelected` | Selected fill |
-| `line` | Every 1px: borders, separators, control borders, indent guides, slot rules  |
+| `line` | Every 1px: borders, separators, control borders, indent guides, slot rules, rule and bracket of a linked group. |
 | `fg` | Primary text: identifiers, action labels, values |
 | `fgMuted` | Secondary: descriptions, slot labels, units, `+n` |
 | `fgDisabled` | Disabled, empty states |

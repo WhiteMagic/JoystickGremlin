@@ -6,6 +6,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
+import Gremlin.ActionPlugins
 import Gremlin.Profile
 import Kobold.Controls
 import Kobold.Foundation
@@ -32,6 +33,16 @@ Item {
         && (DragSession.dragSource === "library"
             || containerOwner.isActionValidForMove(DragSession.draggedAction))
 
+    // Whether this list shows the actions of a linked group. The first action of an
+    // action sequence is its own Root, which is not linked.
+    readonly property bool _isLinkedGroup: containerOwner instanceof RootModel
+        && containerOwner.sequenceIndex !== 0
+
+    // Right inset keeping content clear of the bracket of a linked group.
+    readonly property real bracketInset: _isLinkedGroup
+        ? Metrics.controlHeight + Metrics.gapL
+        : 0
+
     readonly property var _actions: containerOwner
         ? containerOwner.getActions(containerName)
         : []
@@ -48,9 +59,9 @@ Item {
     implicitWidth: _content.implicitWidth
     implicitHeight: _content.implicitHeight
 
-    // Drop slots span the list's width: the left half copies, the right half links.
+    // The left half of a drop slot copies, the right half links.
     function _insertionModeAt(x) {
-        return x < width / 2 ? "copy" : "link"
+        return x < (width - bracketInset) / 2 ? "copy" : "link"
     }
 
     // Main container that holds the actual content of the list.
@@ -119,6 +130,7 @@ Item {
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
+                    anchors.rightMargin: root.bracketInset
 
                     topSpacing: Metrics.actionSpacing
                     isOpen: root._activeDropIndex === _entry.index
@@ -135,6 +147,7 @@ Item {
 
                     action: _entry.modelData
                     dragEntry: _entry
+                    bracketInset: root.bracketInset
                 }
             }
         }
@@ -154,6 +167,7 @@ Item {
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
+                anchors.rightMargin: root.bracketInset
 
                 topSpacing: 0
                 closedHeight: root._hasDropSlots ? Metrics.rowAction : 0

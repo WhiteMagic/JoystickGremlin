@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import (
     TYPE_CHECKING,
+    cast,
     override,
 )
 from xml.etree import ElementTree
@@ -21,6 +22,7 @@ from gremlin.base_classes import (
     Value,
 )
 from gremlin.profile import Library
+from gremlin.signal import signal
 from gremlin.types import (
     ActionProperty,
     InputType,
@@ -29,6 +31,7 @@ from gremlin.types import (
 from gremlin.ui.action_model import ActionModel
 
 if TYPE_CHECKING:
+    from gremlin.profile import InputItem
     from gremlin.ui.action_model import SequenceIndex
     from gremlin.ui.profile import ActionSequenceModel
 
@@ -48,6 +51,8 @@ class RootFunctor(AbstractFunctor):
 
 
 class RootModel(ActionModel):
+    descriptionChanged = QtCore.Signal()
+
     def __init__(
         self,
         data: AbstractActionData,
@@ -57,6 +62,26 @@ class RootModel(ActionModel):
         parent: QtCore.QObject,
     ) -> None:
         super().__init__(data, sequence_model, action_index, parent_index, parent)
+
+        # As the model can be held by multiple views destroying it from one can lead
+        # to memory corruption.
+        self._input_item_changed_connection = signal.inputItemChanged.connect(
+            lambda input_item: self._update_description(input_item)
+        )
+
+    @override
+    def dispose(self) -> None:
+        super().dispose()
+        signal.inputItemChanged.disconnect(self._input_item_changed_connection)
+
+    def _update_description(self, input_item: InputItem) -> None:
+        if input_item is self._sequence_model.input_item:
+            self.descriptionChanged.emit()
+
+    @QtCore.Property(str, notify=descriptionChanged)
+    def description(self) -> str:
+        """Returns the description of the action sequence, empty if it has none."""
+        return cast("RootData", self._data).description
 
     def _qml_path_impl(self) -> str:
         return "file:///" + QtCore.QFile("core_plugins:root/RootAction.qml").fileName()
