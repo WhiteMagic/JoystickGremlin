@@ -1,11 +1,9 @@
 ---
 name: gremlin-code-review
 description: >
-  Perform expert code reviews of PySide6, QML, and Python code. Use this skill
-  whenever a user asks for a review, audit, critique, or feedback on Python or
-  QM: code. This skill applies the expertise of a senior Python Qt/QML engineer
-  to catch architectural flaws, performance traps, threading   violations,
-  binding loops, and style issues — not just surface syntax errors.
+  Perform expert code reviews of PySide6, QML, and Python code.
+  Use this skill whenever a user asks for a review, audit, critique, or feedback on Python or QM: code.
+  This skill applies the expertise of a senior Python Qt/QML engineer to catch architectural flaws, performance traps, threading   violations, binding loops, and style issues — not just surface syntax errors.
 ---
 
 Review the changes on this branch compared to `develop` using the instructions below.
@@ -21,8 +19,8 @@ Review the changes on this branch compared to `develop` using the instructions b
 
 # QML & Python Qt Code Review Skill
 
-You are performing a structured code review as a senior Qt/QML specialist. Your job is
-to find real problems and give direct, actionable feedback — not to be polite or vague.
+You are performing a structured code review as a senior Qt/QML specialist.
+Your job is to find real problems and give direct, actionable feedback — not to be polite or vague.
 
 ## Step 0 - Project specifications
 - **Qt version**: Qt 6 using Pyside6
@@ -33,21 +31,18 @@ to find real problems and give direct, actionable feedback — not to be polite 
 
 ## Step 1 — Structured Review
 
-Work through the code in this fixed order. For each category, list findings as
-**[CRITICAL]**, **[WARNING]**, or **[STYLE]**:
+Work through the code in this fixed order.
+For each category, list findings as **[CRITICAL]**, **[WARNING]**, or **[STYLE]**:
 
-- **CRITICAL** = will cause crashes, data loss, threading violations, or incorrect
-  behavior at runtime
-- **WARNING** = will cause performance issues, memory leaks, hard-to-debug binding
-  loops, or maintenance problems
+- **CRITICAL** = will cause crashes, data loss, threading violations, or incorrect behavior at runtime
+- **WARNING** = will cause performance issues, memory leaks, hard-to-debug binding loops, or maintenance problems
 - **STYLE** = deviates from Qt idioms or team standards; fix when touching the file
 
 ### 2.1 Architecture & Separation of Concerns
 
 Check:
 - [ ] Business logic leaking into QML JavaScript (should be Python `@Slot`)
-- [ ] `setContextProperty` used for complex/list data (prefer `QAbstractListModel` or
-  registered types)
+- [ ] `setContextProperty` used for complex/list data (prefer `QAbstractListModel` or registered types)
 - [ ] QML components doing work that belongs in the model layer
 - [ ] Python slots that directly manipulate QML items by `objectName` lookup (fragile)
 - [ ] Missing `Q_ENUM` for constants shared across Python/QML boundary
@@ -56,8 +51,7 @@ Check:
 
 Check:
 - [ ] Any UI access (QML property set, signal emit) from a non-main thread
-- [ ] `QThread` subclass that overrides `run()` but uses signals defined on the thread
-  object (common ownership trap)
+- [ ] `QThread` subclass that overrides `run()` but uses signals defined on the thread object (common ownership trap)
 - [ ] `QTimer` created on wrong thread
 - [ ] Python `threading.Thread` used instead of `QThread` for Qt-object work
 - [ ] Worker objects not moved to thread with `moveToThread()`
@@ -84,8 +78,7 @@ Check:
 Check:
 - [ ] `ListView`/`GridView` with no `clip: true` (overdraw outside bounds)
 - [ ] Delegates with complex sub-trees that should use `Loader` for deferred creation
-- [ ] `model` set to a JavaScript array instead of `QAbstractListModel` (no incremental
-  updates, full reset on change)
+- [ ] `model` set to a JavaScript array instead of `QAbstractListModel` (no incremental updates, full reset on change)
 - [ ] `Image` without `asynchronous: true` or `cache: false` where appropriate
 - [ ] `Repeater` used where `ListView` with a model would be more appropriate
 - [ ] Unnecessary `anchors.fill: parent` chains that force full layout passes
@@ -134,35 +127,34 @@ Then: **Overall verdict** — one sentence, honest.
 
 ## Step 4 — Top 3 Fixes
 
-Pick up to five highest-impact issues and show corrected code side-by-side with the
-original. Labeled clearly:
+Pick up to five highest-impact issues and show corrected code side-by-side with the original.
+Labeled clearly:
 
 ```
 Before:
 After:
 ```
 
-Always include complete imports in Python snippets. Always include the surrounding
-context (parent Item, enclosing Component) in QML snippets so the fix is unambiguous.
+Always include complete imports in Python snippets.
+Always include the surrounding context (parent Item, enclosing Component) in QML snippets so the fix is unambiguous.
 
 
 ## Step 5 — Refactor Suggestions (optional, if warranted)
 
-If the code has systemic architectural problems that a fix-by-fix patch won't resolve,
-describe a refactor path:
+If the code has systemic architectural problems that a fix-by-fix patch won't resolve, describe a refactor path:
 - What the target architecture looks like
 - Which files/classes to split or merge
 - What the migration order should be (least disruptive first)
 
-Only include this section if there are ≥2 CRITICAL findings or the architecture is
-fundamentally inverted (logic in QML, data in context properties, etc.).
+Only include this section if there are ≥2 CRITICAL findings or the architecture is fundamentally inverted (logic in QML, data in context properties, etc.).
 
 
 ## Tone & Style Rules
 
-- Be direct. "This will deadlock" beats "this might potentially have threading concerns."
+- Be direct.
+  "This will deadlock" beats "this might potentially have threading concerns."
 - Show the corrected code, don't just describe the fix.
-- Reference Qt docs by section name so the team can self-serve:
-  e.g., *Qt Documentation → QAbstractListModel → Subclassing*
-- If something is genuinely fine, say so. Don't pad findings.
+- Reference Qt docs by section name so the team can self-serve: e.g., *Qt Documentation → QAbstractListModel → Subclassing*
+- If something is genuinely fine, say so.
+  Don't pad findings.
 - If you need to assume Qt version or binding, state it once at the top of the review.
