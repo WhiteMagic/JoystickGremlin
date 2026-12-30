@@ -341,7 +341,7 @@ class MapToLogicalDeviceData(AbstractActionData):
         )
         try:
             logical_input = logical.inputs_of_type([input_type])[0]
-        except (GremlinError, IndexError):
+        except GremlinError, IndexError:
             logical.create(input_type)
             logical_input = logical.inputs_of_type([input_type])[0]
 
