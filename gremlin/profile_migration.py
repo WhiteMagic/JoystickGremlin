@@ -7,6 +7,7 @@ from xml.etree import ElementTree
 
 from gremlin import (
     error,
+    profile_converter,
     util,
 )
 from gremlin.types import (
@@ -217,6 +218,7 @@ def _create_backup_on_migration(fpath: Path, version: int) -> None:
 # Sequentially ordered list of profile upgrades, each turning a profile of the
 # first version into one of the second.
 _UPGRADES = [
+    (9, 14, profile_converter.upgrade_from_9),
     (14, 17, _upgrade_from_14),
 ]
 

@@ -786,7 +786,7 @@ class Profile:
         if version != Profile.current_version:
             signal.display_error(
                 f"Attempting to load an unsupported profile. Profile is of "
-                f"version {version} but only version 14 and up is supported."
+                f"version {version} but only version 9 and 14 and up are supported."
             )
             return
 
