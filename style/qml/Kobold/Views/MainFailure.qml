@@ -47,7 +47,7 @@ ApplicationWindow {
 
             text: qsTr("Ok")
 
-            onClicked: () => { Qt.quit() }
+            onClicked: () => { Qt.exit(0) }
         }
     }
 
