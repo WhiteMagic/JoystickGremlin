@@ -4,6 +4,7 @@ import sys
 
 sys.path.append(".")
 
+import pathlib
 import tempfile
 from collections.abc import Iterator
 from unittest import mock
@@ -126,6 +127,17 @@ def test_dict_roundtrip(cfg: gremlin.config.Configuration) -> None:
     assert cfg.data_type("test", "case", "dict") == PropertyType.Dict
     with pytest.raises(gremlin.error.GremlinError):
         cfg.set("test", "case", "dict", ["not", "a", "dict"])
+
+
+def test_unreadable_file_loads_backup(cfg: gremlin.config.Configuration) -> None:
+    cfg.register("test", "case", "1", PropertyType.Int, 42, "", {"min": 1, "max": 50})
+    cfg.set("test", "case", "1", 7)
+    with mock.patch.object(cfg, cfg._should_skip_reload.__name__, return_value=False):
+        cfg.load()
+        pathlib.Path(gremlin.config._config_file_path).write_text('{"test": ')
+        cfg.load()
+
+    assert cfg.value("test", "case", "1") == 7
 
 
 def test_exceptions(cfg: gremlin.config.Configuration) -> None:
