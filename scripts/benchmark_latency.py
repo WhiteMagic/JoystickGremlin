@@ -165,12 +165,11 @@ def build_profile(physical_guid: uuid.UUID, vjoy_id: int, button_count: int) -> 
     profile = Profile()
     mode_name = profile.modes.first_mode
     for button_id in range(1, button_count + 1):
-        item = profile.get_input_item(
+        item = profile.get_or_create_input_item(
             physical_guid,
             InputType.JoystickButton,
             button_id,
             mode_name,
-            create_if_missing=True,
         )
         assert item is not None
 
