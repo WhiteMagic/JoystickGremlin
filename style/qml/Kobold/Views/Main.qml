@@ -47,7 +47,8 @@ ApplicationWindow {
     // The only application termination path, used by both standard UI interaction as
     // well as the system tray.
     function quitGremlin() {
-        guardUnsavedChanges(() => { Qt.quit() })
+        // Qt.quit first asks every window to close, which any of them can reject.
+        guardUnsavedChanges(() => { Qt.exit(0) })
     }
 
     // Executes the given action only after checking with the user if they want to save

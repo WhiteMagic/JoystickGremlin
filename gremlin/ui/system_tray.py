@@ -100,8 +100,9 @@ class SystemTrayIcon(QtCore.QObject):
         Returns:
             True if the event was handled and is not to be delivered
         """
-        # Quitting goes through Qt.quit, so a close is always the user
-        # dismissing the window, which without an icon could not be undone.
+        # Quitting goes through Qt.exit, which sends no close event, so a close is
+        # always the user dismissing the window, which without an icon could not be
+        # undone.
         if (
             event.type() == QtCore.QEvent.Type.Close
             and self._icon_present
