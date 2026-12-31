@@ -6,6 +6,7 @@ import os
 import re
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 from gremlin import (
@@ -58,20 +59,21 @@ class Configuration(metaclass=common.SingletonMetaclass):
             f"Loading configuration from {_config_file_path}."
         )
 
-        # Attempt to load the configuration file if this fails set
-        # default empty values.
-        load_successful = False
+        # Attempt to load the config file's content and if successful save it as a
+        # backup file to restore in case of future load failures.
+        config_path = Path(_config_file_path)
+        backup_path = config_path.with_suffix(".backup.json")
         json_data = {}
-        if os.path.isfile(_config_file_path):
-            with open(_config_file_path) as hdl:
-                try:
-                    decoder = json.JSONDecoder()
-                    json_data = decoder.decode(hdl.read())
-                    load_successful = True
-                except ValueError:
-                    pass
-        if not load_successful:
-            self._data = {}
+        if config_path.is_file():
+            try:
+                content = config_path.read_text()
+                json_data = json.loads(content)
+                backup_path.write_text(content)
+            except ValueError:
+                logging.getLogger("system").warning(
+                    f"Unable to parse {config_path}, loading backup {backup_path}."
+                )
+                json_data = self._load_backup(backup_path)
 
         # Migrate settings before any processing happens.
         config_migration.migrate_config(json_data)
@@ -489,6 +491,20 @@ class Configuration(metaclass=common.SingletonMetaclass):
             raise error.GremlinError(f"Invalid group name '{group}'.")
         if not re.match(r"^[a-z0-9-]+$", name):
             raise error.GremlinError(f"Invalid name '{name}'.")
+
+    def _load_backup(self, backup_path: Path) -> dict[str, Any]:
+        """Returns the content of the backup, empty if there is no usable one.
+
+        Args:
+            backup_path: path to the backup of the configuration file
+        """
+        try:
+            return json.loads(backup_path.read_text())
+        except FileNotFoundError, ValueError:
+            logging.getLogger("system").warning(
+                f"No usable backup at {backup_path}, using default values."
+            )
+            return {}
 
     def _should_skip_reload(self) -> bool:
         """Returns True if the last load() was less than 1 second ago.
