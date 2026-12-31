@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
 
 from gremlin.ui.backend import Backend
 
 from .conftest import JoystickGremlinBot
 
 
-def test_pause_resume(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "pause_resume.xml")
+def test_pause_resume(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("pause_resume.xml")
 
     assert not Backend().gremlinPaused
     jgbot.press_button("Pause")
@@ -17,8 +16,8 @@ def test_pause_resume(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert not Backend().gremlinPaused
 
 
-def test_pause_resume_repeat(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "pause_resume.xml")
+def test_pause_resume_repeat(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("pause_resume.xml")
 
     assert not Backend().gremlinPaused
     jgbot.press_button("Pause")
@@ -29,8 +28,8 @@ def test_pause_resume_repeat(jgbot: JoystickGremlinBot, profile_dir: Path) -> No
     assert not Backend().gremlinPaused
 
 
-def test_toggle(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "pause_resume.xml")
+def test_toggle(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("pause_resume.xml")
 
     assert not Backend().gremlinPaused
     jgbot.press_button("Toggle pause")

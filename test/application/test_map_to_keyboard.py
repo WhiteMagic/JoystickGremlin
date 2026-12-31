@@ -8,7 +8,6 @@ from PySide6 import QtQuick
 from gremlin import keyboard
 from test.application.fakes import (
     KeyboardInjector,
-    LogicalInjector,
     Outputs,
 )
 from test.application.ui_driver import UiDriver
@@ -18,8 +17,7 @@ from test.application.ui_interaction import (
     record_inputs,
     reload_action,
 )
-
-ACTION = "Map to Keyboard"
+from test.logical_injector import LogicalInjector
 
 
 def _record_keys(
@@ -71,13 +69,12 @@ def test_records_keys(
     releases: list[str],
     expected_text: str,
 ) -> None:
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Map to Keyboard")
 
     _record_keys(ui, action, inject_keyboard, presses, releases)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    button = ui.find_item("keyCombinationButton", action)
-    assert button.property("text") == expected_text
+    action = reload_action(ui, empty_profile, label, "Map to Keyboard")
+    assert ui.get_item_property("keyCombinationButton", "text", action) == expected_text
 
 
 def test_recorded_key_is_sent(
@@ -87,9 +84,9 @@ def test_recorded_key_is_sent(
     inject_keyboard: KeyboardInjector,
     outputs: Outputs,
 ) -> None:
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Map to Keyboard")
     _record_keys(ui, action, inject_keyboard, ["a"], ["a"])
-    reload_action(ui, empty_profile, label, ACTION)
+    reload_action(ui, empty_profile, label, "Map to Keyboard")
 
     with gremlin_active(ui):
         inject_logical.button(label, True)
@@ -111,7 +108,7 @@ def test_holding_esc_aborts_and_clears_keys(
     inject_keyboard: KeyboardInjector,
     held_keys: list[str],
 ) -> None:
-    _, action = add_logical_input_with_action(ui, "Button", ACTION)
+    _, action = add_logical_input_with_action(ui, "Button", "Map to Keyboard")
     _record_keys(ui, action, inject_keyboard, ["a"], ["a"])
     button = ui.find_item("keyCombinationButton", action)
     assert button.property("text") == "a"

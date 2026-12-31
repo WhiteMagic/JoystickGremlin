@@ -170,7 +170,7 @@ def test_invalid_actions_survive_save_and_load(tmp_path: pathlib.Path) -> None:
     "debounced_first", [True, False], ids=["debounced_first", "immediate_first"]
 )
 def test_notify_input_item_changed_mixed_debounce_emits_both_immediately(
-    received_events: list[InputItem], qtbot: QtBot, debounced_first: bool
+    notified_input_items: list[InputItem], qtbot: QtBot, debounced_first: bool
 ) -> None:
     profile = Profile()
     debounced = _create_button(profile, 1)
@@ -184,7 +184,7 @@ def test_notify_input_item_changed_mixed_debounce_emits_both_immediately(
         notify_input_item_changed(debounced, debounce=True)
 
     qtbot.waitUntil(
-        lambda: set(received_events) == {debounced, immediate},
+        lambda: set(notified_input_items) == {debounced, immediate},
         timeout=IMMEDIATE_EMIT_TIMEOUT_MS,
     )
 ```
@@ -201,7 +201,7 @@ def test_notify_input_item_changed_mixed_debounce_emits_both_immediately(
     ],
 )
 def test_notify_input_item_changed_mixed_debounce_emits_both_immediately(
-    received_events: list[InputItem], qtbot: QtBot, debounce_flags: list[bool]
+    notified_input_items: list[InputItem], qtbot: QtBot, debounce_flags: list[bool]
 ) -> None:
     profile = Profile()
     input_items = [_create_button(profile, 1), _create_button(profile, 2)]
@@ -210,7 +210,7 @@ def test_notify_input_item_changed_mixed_debounce_emits_both_immediately(
         notify_input_item_changed(input_item, debounce=debounce)
 
     qtbot.waitUntil(
-        lambda: set(received_events) == set(input_items),
+        lambda: set(notified_input_items) == set(input_items),
         timeout=IMMEDIATE_EMIT_TIMEOUT_MS,
     )
 ```

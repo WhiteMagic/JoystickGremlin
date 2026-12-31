@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
+from collections.abc import Callable
 
-sys.path.append(".")
-
-import pathlib
-
-from gremlin import shared_state
 from gremlin.action_analysis import _extract_sequences
 from gremlin.profile import Profile
-
-_PROFILE_FOR_ANALYSIS = "profile_for_analysis.xml"
 
 
 def get_sequence_types(sequence: list) -> list[str]:
     return [action.tag for action, _ in sequence]
 
 
-def test_extract_sequences(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    shared_state.current_profile = p
-    p.from_xml(str(xml_dir / _PROFILE_FOR_ANALYSIS))
+def test_extract_sequences(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("profile_for_analysis.xml")
 
     input_items = []
     for input_list in p.inputs.values():

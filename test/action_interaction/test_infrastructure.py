@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
 
 from gremlin.types import HatDirection
 
 from .conftest import JoystickGremlinBot
 
 
-def test_button_basic(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "template.xml")
+def test_button_basic(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("template.xml")
 
     assert not jgbot.button("Input Button 1")
     assert not jgbot.button("Input Button 2")
@@ -21,8 +20,8 @@ def test_button_basic(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert not jgbot.button("Input Button 2")
 
 
-def test_button_hold(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "template.xml")
+def test_button_hold(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("template.xml")
 
     assert not jgbot.button("Input Button 1")
     assert not jgbot.button("Input Button 2")
@@ -38,8 +37,8 @@ def test_button_hold(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert not jgbot.button("Input Button 2")
 
 
-def test_button_tap(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "template.xml")
+def test_button_tap(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("template.xml")
 
     assert not jgbot.button("Input Button 1")
     assert not jgbot.button("Input Button 2")
@@ -51,8 +50,8 @@ def test_button_tap(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert not jgbot.button("Input Button 2")
 
 
-def test_axis_basic(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "template.xml")
+def test_axis_basic(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("template.xml")
 
     assert jgbot.axis("Input Axis 1") == 0.0
     assert jgbot.axis("Input Axis 2") == 0.0
@@ -61,8 +60,8 @@ def test_axis_basic(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert jgbot.axis("Input Axis 2") == 0.0
 
 
-def test_axis_relative(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "template.xml")
+def test_axis_relative(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("template.xml")
 
     assert jgbot.axis("Input Axis 1") == 0.0
     assert jgbot.axis("Input Axis 2") == 0.0
@@ -77,8 +76,8 @@ def test_axis_relative(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert jgbot.axis("Input Axis 2") == 0.0
 
 
-def test_hat_basic(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "template.xml")
+def test_hat_basic(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("template.xml")
 
     assert jgbot.hat("Input Hat 1") == HatDirection.Center
     assert jgbot.hat("Input Hat 2") == HatDirection.Center

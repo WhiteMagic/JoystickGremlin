@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
-
-import pytest
 
 from .conftest import (
-    EventSpec,
     JoystickGremlinBot,
 )
 
@@ -16,47 +12,39 @@ DOUBLE_TAP_TEMPOS = (
 )
 
 
-def test_single_tap_short(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap_tempo.xml")
+def test_single_tap_short(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap_tempo.xml")
 
     jgbot.tap_button(DOUBLE_TAP_TEMPOS)
-    assert EventSpec("out_single_short", True) == jgbot.next_event()
-    assert EventSpec("out_single_short", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_single_short")
 
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        print(jgbot.next_event())
+    jgbot.assert_no_more_events()
 
 
-def test_single_tap_long(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap_tempo.xml")
+def test_single_tap_long(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap_tempo.xml")
 
     jgbot.hold_button(DOUBLE_TAP_TEMPOS, 0.3)
-    assert EventSpec("out_single_long", True) == jgbot.next_event()
-    assert EventSpec("out_single_long", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_single_long")
 
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        print(jgbot.next_event())
+    jgbot.assert_no_more_events()
 
 
-def test_double_tap_short(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap_tempo.xml")
+def test_double_tap_short(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap_tempo.xml")
 
     jgbot.tap_button(DOUBLE_TAP_TEMPOS)
     jgbot.tap_button(DOUBLE_TAP_TEMPOS)
-    assert EventSpec("out_double_short", True) == jgbot.next_event()
-    assert EventSpec("out_double_short", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_double_short")
 
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        print(jgbot.next_event())
+    jgbot.assert_no_more_events()
 
 
-def test_double_tap_long(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap_tempo.xml")
+def test_double_tap_long(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap_tempo.xml")
 
     jgbot.tap_button(DOUBLE_TAP_TEMPOS)
     jgbot.hold_button(DOUBLE_TAP_TEMPOS, 0.3)
-    assert EventSpec("out_double_long", True) == jgbot.next_event()
-    assert EventSpec("out_double_long", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_double_long")
 
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        print(jgbot.next_event())
+    jgbot.assert_no_more_events()

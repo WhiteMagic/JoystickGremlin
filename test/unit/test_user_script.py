@@ -4,6 +4,7 @@ import logging
 import pathlib
 import time
 import uuid
+from collections.abc import Iterator
 
 import pytest
 
@@ -16,27 +17,24 @@ from gremlin import (
     types,
     user_script,
 )
-from test.unit.conftest import get_fake_device_guid
+from test.fake_devices import get_fake_device_guid
 
 
 @pytest.fixture(scope="module")
-def script_path() -> pathlib.Path:
-    return pathlib.Path("example.py")
-
-
-@pytest.fixture(scope="module")
-def script_for_test(script_path: pathlib.Path) -> user_script.Script:
-    # Mode is retrieved from shared state when loading user plugins.
-    shared_state.current_profile = p = profile.Profile()
-    p.scripts.add_script(script_path)
-    return p.scripts.scripts[0]
+def script_for_test() -> Iterator[user_script.Script]:
+    p = profile.Profile()
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        # Mode is retrieved from shared state when loading user plugins.
+        monkeypatch.setattr(shared_state, "current_profile", p)
+        p.scripts.add_script(pathlib.Path("example.py"))
+        yield p.scripts.scripts[0]
 
 
 class TestScript:
     def test_script_loaded_and_configured(
-        self, script_for_test: user_script.Script, script_path: pathlib.Path
+        self, script_for_test: user_script.Script
     ) -> None:
-        assert script_for_test.path.match(script_path)
+        assert script_for_test.path.match("example.py")
         assert script_for_test.name == "Instance 1"
         assert script_for_test.is_configured
 

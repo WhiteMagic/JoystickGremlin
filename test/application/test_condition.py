@@ -14,35 +14,34 @@ from gremlin.types import InputType
 from test.application.fakes import (
     STICK,
     KeyboardInjector,
-    LogicalInjector,
     Outputs,
     PhysicalInjector,
 )
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
-    HAT_DIRECTIONS,
     INPUT_TYPE_NAMES,
     INPUTS,
-    action_order,
     add_action,
     add_child_action,
     add_description,
     add_logical_input,
     add_logical_input_with_action,
-    click_and_validate,
     find_action,
     find_action_list,
     find_child_action,
+    find_rows,
+    get_action_order,
+    get_checked_hat_directions,
     gremlin_active,
     record_inputs,
     record_stick_input,
     reload_action,
+    select_hat_directions,
     select_logical_input,
     select_vjoy_input,
     set_spin_box_value,
 )
-
-ACTION = "Condition"
+from test.logical_injector import LogicalInjector
 
 
 @dataclasses.dataclass(frozen=True)
@@ -63,13 +62,6 @@ DEFAULT_COMPARATOR = Comparator(
 )
 
 
-def _add_condition_action(
-    ui: UiDriver, input_type_name: str = "Button"
-) -> tuple[str, QtQuick.QQuickItem]:
-    """Adds a Condition to a new logical input of the given type."""
-    return add_logical_input_with_action(ui, input_type_name, ACTION)
-
-
 def _add_condition(
     ui: UiDriver, action: QtQuick.QQuickItem, condition_type: str, index: int = 0
 ) -> QtQuick.QQuickItem:
@@ -78,17 +70,11 @@ def _add_condition(
     return ui.find_item(f"condition_{index}", action)
 
 
-def _single_row(ui: UiDriver, action: QtQuick.QQuickItem) -> QtQuick.QQuickItem:
-    row = ui.find_item("condition_0", action)
-    assert not ui.find_all("condition_1", action)
-    return row
+def _get_recorded_inputs(ui: UiDriver, row: QtQuick.QQuickItem) -> set[str]:
+    return set(ui.get_item_property("recordInputsButton", "text", row).split(", "))
 
 
-def _recorded_inputs(ui: UiDriver, row: QtQuick.QQuickItem) -> set[str]:
-    return set(ui.find_item("recordInputsButton", row).property("text").split(", "))
-
-
-def _stick_input_name(input_type_name: str) -> str:
+def _format_stick_input(input_type_name: str) -> str:
     return f"{STICK.name} - {common.input_to_ui_string(*INPUTS[input_type_name])}"
 
 
@@ -110,10 +96,7 @@ def _set_comparator(
         case "Button":
             ui.select(ui.find_item("pressedStateCombo", row), comparator.pressed_state)
         case "Hat":
-            for direction in sorted(comparator.hat_directions):
-                click_and_validate(
-                    ui, ui.find_item(f"hatDirectionButton_{direction}", row)
-                )
+            select_hat_directions(ui, row, comparator.hat_directions)
 
 
 def _assert_comparator(
@@ -124,22 +107,17 @@ def _assert_comparator(
 ) -> None:
     match input_type_name:
         case "Axis":
-            lower_limit = ui.find_item("lowerLimitSpinBox", row).property("value")
-            upper_limit = ui.find_item("upperLimitSpinBox", row).property("value")
+            lower_limit = ui.get_item_property("lowerLimitSpinBox", "value", row)
+            upper_limit = ui.get_item_property("upperLimitSpinBox", "value", row)
             assert lower_limit == pytest.approx(comparator.lower_limit)
             assert upper_limit == pytest.approx(comparator.upper_limit)
         case "Button":
-            combo = ui.find_item("pressedStateCombo", row)
-            assert combo.property("currentText") == comparator.pressed_state
+            pressed_state = ui.get_item_property(
+                "pressedStateCombo", "currentText", row
+            )
+            assert pressed_state == comparator.pressed_state
         case "Hat":
-            checked_directions = {
-                direction
-                for direction in HAT_DIRECTIONS
-                if ui.find_item(f"hatDirectionButton_{direction}", row).property(
-                    "checked"
-                )
-            }
-            assert checked_directions == comparator.hat_directions
+            assert get_checked_hat_directions(ui, row) == comparator.hat_directions
 
 
 @pytest.mark.parametrize("input_type_name", INPUT_TYPE_NAMES)
@@ -149,7 +127,7 @@ def test_joystick(
     inject_physical: PhysicalInjector,
     input_type_name: str,
 ) -> None:
-    label, action = _add_condition_action(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Condition")
     row = _add_condition(ui, action, "Joystick")
     record_stick_input(
         ui, ui.find_item("recordInputsButton", row), inject_physical, input_type_name
@@ -157,16 +135,16 @@ def test_joystick(
     # The recording replaces the comparator's controls thus it has to be set again.
     _set_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert _recorded_inputs(ui, row) == {_stick_input_name(input_type_name)}
+    action = reload_action(ui, empty_profile, label, "Condition")
+    (row,) = find_rows(ui, "condition", 1, action)
+    assert _get_recorded_inputs(ui, row) == {_format_stick_input(input_type_name)}
     _assert_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
 
 def test_joystick_multiple_buttons(
     ui: UiDriver, empty_profile: pathlib.Path, inject_physical: PhysicalInjector
 ) -> None:
-    label, action = _add_condition_action(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Condition")
     row = _add_condition(ui, action, "Joystick")
 
     # The first release ends the recording.
@@ -178,9 +156,9 @@ def test_joystick_multiple_buttons(
 
     record_inputs(ui, ui.find_item("recordInputsButton", row), press_buttons)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert _recorded_inputs(ui, row) == {
+    action = reload_action(ui, empty_profile, label, "Condition")
+    (row,) = find_rows(ui, "condition", 1, action)
+    assert _get_recorded_inputs(ui, row) == {
         f"{STICK.name} - {common.input_to_ui_string(InputType.JoystickButton, 1)}",
         f"{STICK.name} - {common.input_to_ui_string(InputType.JoystickButton, 2)}",
     }
@@ -189,7 +167,7 @@ def test_joystick_multiple_buttons(
 def test_keyboard(
     ui: UiDriver, empty_profile: pathlib.Path, inject_keyboard: KeyboardInjector
 ) -> None:
-    label, action = _add_condition_action(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Condition")
     row = _add_condition(ui, action, "Keyboard")
 
     # Multiple keys are accepted and the first release ends the recording but all
@@ -203,9 +181,9 @@ def test_keyboard(
     record_inputs(ui, ui.find_item("recordInputsButton", row), press_keys)
     _set_comparator(ui, row, "Button", DEFAULT_COMPARATOR)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert _recorded_inputs(ui, row) == {
+    action = reload_action(ui, empty_profile, label, "Condition")
+    (row,) = find_rows(ui, "condition", 1, action)
+    assert _get_recorded_inputs(ui, row) == {
         keyboard.key_from_name(name).name for name in ["a", "leftshift"]
     }
     _assert_comparator(ui, row, "Button", DEFAULT_COMPARATOR)
@@ -216,26 +194,27 @@ def test_current_input(
     ui: UiDriver, empty_profile: pathlib.Path, input_type_name: str
 ) -> None:
     # The comparator follows the type of the action's input.
-    label, action = _add_condition_action(ui, input_type_name)
+    label, action = add_logical_input_with_action(ui, input_type_name, "Condition")
     row = _add_condition(ui, action, "Current Input")
     _set_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    _assert_comparator(ui, _single_row(ui, action), input_type_name, DEFAULT_COMPARATOR)
+    action = reload_action(ui, empty_profile, label, "Condition")
+    (row,) = find_rows(ui, "condition", 1, action)
+    _assert_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
 
 @pytest.mark.parametrize("input_type_name", INPUT_TYPE_NAMES)
 def test_vjoy(ui: UiDriver, empty_profile: pathlib.Path, input_type_name: str) -> None:
-    label, action = _add_condition_action(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Condition")
     row = _add_condition(ui, action, "vJoy")
     input_type, input_id = INPUTS[input_type_name]
     select_vjoy_input(ui, row, input_type, input_id)
     _set_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("vjoyInputCombo", row).property(
-        "currentText"
+    action = reload_action(ui, empty_profile, label, "Condition")
+    (row,) = find_rows(ui, "condition", 1, action)
+    assert ui.get_item_property(
+        "vjoyInputCombo", "currentText", row
     ) == common.input_to_ui_string(input_type, input_id)
     _assert_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
@@ -247,19 +226,19 @@ def test_logical_device(
     label = add_logical_input(ui, "Button")
     target = add_logical_input(ui, input_type_name)
     select_logical_input(ui, label)
-    action = add_action(ui, ACTION)
+    action = add_action(ui, "Condition")
     row = _add_condition(ui, action, "Logical Device")
     ui.select(ui.find_item("logicalDeviceCombo", row), target)
     _set_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("logicalDeviceCombo", row).property("currentText") == target
+    action = reload_action(ui, empty_profile, label, "Condition")
+    (row,) = find_rows(ui, "condition", 1, action)
+    assert ui.get_item_property("logicalDeviceCombo", "currentText", row) == target
     _assert_comparator(ui, row, input_type_name, DEFAULT_COMPARATOR)
 
 
 def test_multiple_conditions(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = _add_condition_action(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Condition")
     for index, condition_type in enumerate(
         ["Current Input", "Keyboard", "Logical Device"]
     ):
@@ -271,18 +250,17 @@ def test_multiple_conditions(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     ui.select(ui.find_item("logicalOperatorCombo", action), "Any")
     # Adding an action rebuilds every action node of the action sequence.
     add_description(ui, "when true", action, "When true")
-    add_description(ui, "when false", find_action(ui, ACTION), "When false")
+    add_description(ui, "when false", find_action(ui, "Condition"), "When false")
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("logicalOperatorCombo", action).property("currentText") == "Any"
-    rows = [ui.find_item(f"condition_{index}", action) for index in range(2)]
+    action = reload_action(ui, empty_profile, label, "Condition")
+    assert ui.get_item_property("logicalOperatorCombo", "currentText", action) == "Any"
+    rows = find_rows(ui, "condition", 2, action)
     assert [row.property("conditionName") for row in rows] == [
         "Current input",
         "Logical device",
     ]
-    assert not ui.find_all("condition_2", action)
     for container, text in [("true", "when true"), ("false", "when false")]:
-        assert action_order(ui, find_action_list(ui, container, action)) == [text]
+        assert get_action_order(ui, find_action_list(ui, container, action)) == [text]
 
 
 def test_true_condition_runs_child_action(
@@ -292,7 +270,7 @@ def test_true_condition_runs_child_action(
     inject_physical: PhysicalInjector,
     outputs: Outputs,
 ) -> None:
-    label, action = _add_condition_action(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Condition")
     row = _add_condition(ui, action, "Joystick")
     record_stick_input(
         ui, ui.find_item("recordInputsButton", row), inject_physical, "Button"
@@ -305,7 +283,7 @@ def test_true_condition_runs_child_action(
         5,
     )
 
-    reload_action(ui, empty_profile, label, ACTION)
+    reload_action(ui, empty_profile, label, "Condition")
     _, button_id = INPUTS["Button"]
     with gremlin_active(ui):
         inject_physical.button(STICK, button_id, True)
@@ -316,14 +294,14 @@ def test_true_condition_runs_child_action(
 
 
 def test_smart_toggle_in_condition(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = _add_condition_action(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Condition")
     action = add_child_action(ui, action, "When true", "Smart Toggle")
     smart_toggle = find_child_action(ui, action, "true", "Smart Toggle")
     set_spin_box_value(ui, ui.find_item("delaySpinBox", smart_toggle), 0.75)
     add_child_action(ui, smart_toggle, "Actions", "Description")
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Condition")
     smart_toggle = find_child_action(ui, action, "true", "Smart Toggle")
-    delay = ui.find_item("delaySpinBox", smart_toggle).property("value")
+    delay = ui.get_item_property("delaySpinBox", "value", smart_toggle)
     assert delay == pytest.approx(0.75)
     find_child_action(ui, smart_toggle, "children", "Description")

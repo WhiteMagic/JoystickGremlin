@@ -1,13 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
+from collections.abc import Callable
 from unittest import mock
-from xml.etree import ElementTree
 
 from PySide6 import QtCore
 
@@ -15,14 +10,13 @@ from action_plugins.run_command import (
     RunCommandData,
     RunCommandFunctor,
 )
-from gremlin.base_classes import Value
+from gremlin.base_classes import AbstractActionData
 from gremlin.profile import Library
 from gremlin.types import (
     InputType,
-    ModeType,
 )
+from test.unit.helpers import get_property_text, send_value
 
-_ACTION_RUN_COMMAND_SIMPLE = "action_run_command_simple.xml"
 _RUN_COMMAND_UUID = uuid.UUID("b5d8f3a1-2c47-4e9a-8f16-7d0e4a6c9b32")
 
 
@@ -33,13 +27,9 @@ def test_ctor() -> None:
     assert action.arguments == ""
 
 
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    library = Library()
+def test_from_xml(load_action: Callable[[str, AbstractActionData], None]) -> None:
     action = RunCommandData(InputType.JoystickButton)
-    action.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_RUN_COMMAND_SIMPLE).read_text()),
-        library,
-    )
+    load_action("action_run_command_simple.xml", action)
 
     assert action._id == _RUN_COMMAND_UUID
     assert action.executable == "C:\\Windows\\System32\\notepad.exe"
@@ -56,23 +46,14 @@ def test_to_xml() -> None:
 
     assert node.attrib["type"] == "run-command"
     assert node.attrib["id"] == str(_RUN_COMMAND_UUID)
-    assert (
-        node.find("./property/name[.='executable']/../value").text
-        == "C:\\Windows\\System32\\notepad.exe"
-    )
-    assert (
-        node.find("./property/name[.='arguments']/../value").text
-        == '"C:\\my notes\\todo.txt" --readonly'
-    )
+    assert get_property_text(node, "executable") == "C:\\Windows\\System32\\notepad.exe"
+    assert get_property_text(node, "arguments") == '"C:\\my notes\\todo.txt" --readonly'
 
 
-def test_roundtrip(xml_dir: pathlib.Path) -> None:
+def test_roundtrip(load_action: Callable[[str, AbstractActionData], None]) -> None:
     library = Library()
     source = RunCommandData(InputType.JoystickButton)
-    source.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_RUN_COMMAND_SIMPLE).read_text()),
-        library,
-    )
+    load_action("action_run_command_simple.xml", source)
     node = source.to_xml()
     assert node is not None
 
@@ -132,7 +113,7 @@ def test_functor_launches_with_split_arguments() -> None:
     functor = RunCommandFunctor(action)
 
     with mock.patch.object(QtCore.QProcess, "startDetached") as launch:
-        functor(mock.MagicMock(), Value(True, ModeType.Native))
+        send_value(functor, InputType.JoystickButton, True)
 
     launch.assert_called_once_with(
         "C:\\Windows\\System32\\notepad.exe",
@@ -147,7 +128,7 @@ def test_functor_skips_when_no_executable() -> None:
     functor = RunCommandFunctor(action)
 
     with mock.patch.object(QtCore.QProcess, "startDetached") as launch:
-        functor(mock.MagicMock(), Value(True, ModeType.Native))
+        send_value(functor, InputType.JoystickButton, True)
 
     launch.assert_not_called()
 
@@ -158,6 +139,6 @@ def test_functor_skips_when_not_pressed() -> None:
     functor = RunCommandFunctor(action)
 
     with mock.patch.object(QtCore.QProcess, "startDetached") as launch:
-        functor(mock.MagicMock(), Value(False, ModeType.Native))
+        send_value(functor, InputType.JoystickButton, False)
 
     launch.assert_not_called()

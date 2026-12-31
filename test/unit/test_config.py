@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import pathlib
-import tempfile
 from collections.abc import Iterator
 from unittest import mock
 
@@ -14,8 +9,8 @@ import pytest
 import gremlin.config
 import gremlin.error
 import gremlin.types
-from gremlin.common import SingletonMetaclass
 from gremlin.types import PropertyType
+from test.unit.helpers import isolated_singleton
 
 # Regular expressions are tried sorted by executable, the order listed here.
 AUTO_LOADING_ENTRIES = [
@@ -28,27 +23,15 @@ AUTO_LOADING_ENTRIES = [
 
 
 @pytest.fixture
-def cfg() -> Iterator[gremlin.config.Configuration]:
+def cfg(tmp_path: pathlib.Path) -> Iterator[gremlin.config.Configuration]:
     """Returns a Configuration object other than the singleton, with file path
     modified."""
-    # Remove the singleton instance if it exists and create a temporary file
-    # to use as the config file. The old config file name and instance are
-    # stored to be restored when the fixutre is torn down.
-    original_path = gremlin.config._config_file_path
-    original_instance = SingletonMetaclass._instances.pop(
-        gremlin.config.Configuration, None
-    )
-    with mock.patch.object(gremlin.config, "_config_file_path", tempfile.mkstemp()[1]):
-        try:
-            yield gremlin.config.Configuration()
-        finally:
-            # A fresh instance lacks import-time registrations and gets purged.
-            gremlin.config._config_file_path = original_path
-            SingletonMetaclass._instances.pop(gremlin.config.Configuration, None)
-            if original_instance is not None:
-                SingletonMetaclass._instances[gremlin.config.Configuration] = (
-                    original_instance
-                )
+    config_path = str(tmp_path / "configuration.json")
+    with (
+        mock.patch.object(gremlin.config, "_config_file_path", config_path),
+        isolated_singleton(gremlin.config.Configuration),
+    ):
+        yield gremlin.config.Configuration()
 
 
 def _register_auto_loading_entries(

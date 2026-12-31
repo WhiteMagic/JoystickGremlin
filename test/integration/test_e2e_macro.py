@@ -4,10 +4,6 @@
 Integration tests with a profile with macros that have vJoy outputs.
 """
 
-import sys
-
-sys.path.append(".")
-
 import pytest
 
 import dill

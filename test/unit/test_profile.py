@@ -1,21 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-from gremlin import profile
-
-sys.path.append(".")
-
 import pathlib
-import tempfile
 import uuid
-from typing import cast
+from collections.abc import Callable
 from xml.etree import ElementTree
 
 import pytest
 
-# Ensure config entries are generated
-import gremlin.plugin_manager
 from action_plugins.condition import ConditionData
 from action_plugins.condition.condition import CurrentInputCondition
 from action_plugins.description import DescriptionData
@@ -25,16 +16,18 @@ from action_plugins.root import RootData
 from action_plugins.run_command import RunCommandData
 from gremlin import (
     device_initialization,
-    shared_state,
+    profile,
 )
-from gremlin.config import Configuration
 from gremlin.error import ProfileError
 from gremlin.profile import Profile
 from gremlin.types import (
     AxisMode,
     InputType,
 )
-from test.unit.conftest import get_fake_device_guid
+from test.fake_devices import get_fake_device_guid
+from test.unit.helpers import (
+    get_physical_input_item,
+)
 
 
 def test_constructor_invalid(xml_dir: pathlib.Path) -> None:
@@ -43,22 +36,10 @@ def test_constructor_invalid(xml_dir: pathlib.Path) -> None:
         p.from_xml(str(xml_dir / "profile_invalid.xml"))
 
 
-@pytest.fixture
-def library_profile(xml_dir: pathlib.Path) -> Profile:
-    gremlin.plugin_manager.PluginManager()
-    p = Profile()
-    p.from_xml(xml_dir / "profile_library.xml")
-    return p
-
-
-@pytest.fixture
-def library(library_profile: Profile) -> profile.Library:
-    return library_profile.library
-
-
 def test_library_remove_unused_removes_child_held_twice_by_one_parent(
-    library: profile.Library,
+    load_profile: Callable[[str], Profile],
 ) -> None:
+    library = load_profile("profile_library.xml").library
     child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000001")
     root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000002")
 
@@ -72,8 +53,9 @@ def test_library_remove_unused_removes_child_held_twice_by_one_parent(
 
 
 def test_library_remove_unused_keeps_child_shared_with_other_root(
-    library: profile.Library,
+    load_profile: Callable[[str], Profile],
 ) -> None:
+    library = load_profile("profile_library.xml").library
     private_child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000011")
     shared_child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000012")
     removed_root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000013")
@@ -91,30 +73,22 @@ def test_library_remove_unused_keeps_child_shared_with_other_root(
 
 
 def test_remove_unused_keeps_linked_action_sequence_assigned_to_input(
-    library_profile: Profile, tmp_path: pathlib.Path
+    load_profile: Callable[[str], Profile],
+    save_and_reload_profile: Callable[[Profile], Profile],
 ) -> None:
+    library_profile = load_profile("profile_library.xml")
     child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000081")
     linked_root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000082")
     tempo_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000083")
     linking_root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000084")
     linking_root = library_profile.library.get_action(linking_root_id)
     assert isinstance(linking_root, RootData)
-    input_item = cast(
-        "profile.InputItem",
-        library_profile.get_input_item(
-            device_guid=get_fake_device_guid(is_virtual=False).uuid,
-            input_type=InputType.JoystickButton,
-            input_id=7,
-            mode="Default",
-        ),
-    )
+    input_item = get_physical_input_item(library_profile, InputType.JoystickButton, 7)
 
     input_item.remove_action_sequence(linking_root)
     library_profile.remove_unused(linking_root)
-    library_profile.to_xml(tmp_path / "profile.xml")
     # Loading fails if an input refers to an action the library does not have.
-    reloaded = Profile()
-    reloaded.from_xml(tmp_path / "profile.xml")
+    reloaded = save_and_reload_profile(library_profile)
 
     assert reloaded.library.has_action(linked_root_id)
     assert reloaded.library.has_action(child_id)
@@ -123,8 +97,9 @@ def test_remove_unused_keeps_linked_action_sequence_assigned_to_input(
 
 
 def test_library_parents_of_lists_every_container_holding_action(
-    library: profile.Library,
+    load_profile: Callable[[str], Profile],
 ) -> None:
+    library = load_profile("profile_library.xml").library
     child_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000021")
     chain_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000023")
     root_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000024")
@@ -140,8 +115,9 @@ def test_library_parents_of_lists_every_container_holding_action(
 
 
 def test_library_would_create_cycle_true_only_for_subtree_targets(
-    library: profile.Library,
+    load_profile: Callable[[str], Profile],
 ) -> None:
+    library = load_profile("profile_library.xml").library
     inner = library.get_action(uuid.UUID("5a1c0000-0000-4000-8000-000000000032"))
     outer = library.get_action(uuid.UUID("5a1c0000-0000-4000-8000-000000000033"))
     unrelated = library.get_action(uuid.UUID("5a1c0000-0000-4000-8000-000000000034"))
@@ -152,7 +128,8 @@ def test_library_would_create_cycle_true_only_for_subtree_targets(
     assert not library.would_create_cycle(outer, unrelated)
 
 
-def test_library_clone_subtree_works(library: profile.Library) -> None:
+def test_library_clone_subtree_works(load_profile: Callable[[str], Profile]) -> None:
+    library = load_profile("profile_library.xml").library
     description_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000041")
     chain_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000042")
     chain = library.get_action(chain_id)
@@ -172,8 +149,9 @@ def test_library_clone_subtree_works(library: profile.Library) -> None:
 
 
 def test_library_clone_subtree_copies_condition_action(
-    library: profile.Library,
+    load_profile: Callable[[str], Profile],
 ) -> None:
+    library = load_profile("profile_library.xml").library
     condition_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000051")
     condition_action = library.get_action(condition_id)
 
@@ -188,8 +166,9 @@ def test_library_clone_subtree_copies_condition_action(
 
 
 def test_library_remove_orphaned_invalid_actions_keeps_held_actions(
-    library: profile.Library,
+    load_profile: Callable[[str], Profile],
 ) -> None:
+    library = load_profile("profile_library.xml").library
     invalid_held_by_valid_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000061")
     valid_held_by_invalid_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000063")
     invalid_held_by_invalid_id = uuid.UUID("5a1c0000-0000-4000-8000-000000000064")
@@ -206,7 +185,8 @@ def test_library_remove_orphaned_invalid_actions_keeps_held_actions(
     assert not library.has_action(invalid_parent_id)
 
 
-def test_assigned_actions_by_type(library_profile: Profile) -> None:
+def test_assigned_actions_by_type(load_profile: Callable[[str], Profile]) -> None:
+    library_profile = load_profile("profile_library.xml")
     assert sorted(
         action.id for action in library_profile.assigned_actions_by_type(MapToVjoyData)
     ) == [
@@ -216,11 +196,8 @@ def test_assigned_actions_by_type(library_profile: Profile) -> None:
     ]
 
 
-def test_simple_action(xml_dir: pathlib.Path) -> None:
-    gremlin.plugin_manager.PluginManager()
-
-    p = Profile()
-    p.from_xml(str(xml_dir / "profile_simple.xml"))
+def test_simple_action(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("profile_simple.xml")
 
     guid = get_fake_device_guid(is_virtual=False).uuid
 
@@ -248,12 +225,9 @@ def test_simple_action(xml_dir: pathlib.Path) -> None:
 
 
 def test_unsaved_changes_non_ascii(
-    xml_dir: pathlib.Path, tmp_path: pathlib.Path
+    load_profile: Callable[[str], Profile], tmp_path: pathlib.Path
 ) -> None:
-    gremlin.plugin_manager.PluginManager()
-
-    p = Profile()
-    p.from_xml(xml_dir / "profile_simple.xml")
+    p = load_profile("profile_simple.xml")
     guid = get_fake_device_guid(is_virtual=False).uuid
     action = p.inputs[guid][0].action_sequences[0].get_actions()[0][0]
     # UTF-8 encoding of "Ł" contains 0x81 which cp1252 cannot decode.
@@ -269,22 +243,17 @@ def test_unsaved_changes_non_ascii(
 
 
 def test_invalid_actions_survive_save_and_load(
-    xml_dir: pathlib.Path, tmp_path: pathlib.Path
+    load_profile: Callable[[str], Profile],
+    save_and_reload_profile: Callable[[Profile], Profile],
 ) -> None:
-    gremlin.plugin_manager.PluginManager()
-
-    p = Profile()
-    p.from_xml(xml_dir / "profile_simple.xml")
+    p = load_profile("profile_simple.xml")
     guid = get_fake_device_guid(is_virtual=False).uuid
     unconfigured = [RunCommandData(), MapToKeyboardData()]
     for action in unconfigured:
         p.inputs[guid][0].action_sequences[0].insert_action(action, "children")
         p.library.add_action(action)
-    profile_path = tmp_path / "profile.xml"
-    p.to_xml(profile_path)
 
-    reloaded = Profile()
-    reloaded.from_xml(profile_path)
+    reloaded = save_and_reload_profile(p)
 
     children = {
         child.id: child
@@ -296,13 +265,8 @@ def test_invalid_actions_survive_save_and_load(
     assert children[unconfigured[0].id].executable == ""
 
 
-def test_hierarchy(xml_dir: pathlib.Path) -> None:
-    gremlin.plugin_manager.PluginManager()
-
-    # Ensure the configuration is initialized properly.
-    Configuration()
-    p = Profile()
-    p.from_xml(str(xml_dir / "profile_hierarchy.xml"))
+def test_hierarchy(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("profile_hierarchy.xml")
 
     root = p.library.get_action(uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609"))
     assert len(root.get_actions()[0]) == 3
@@ -323,9 +287,8 @@ def test_hierarchy(xml_dir: pathlib.Path) -> None:
     assert n4.description == "Node 4"
 
 
-def test_mode_hierarchy(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / "profile_mode_hierarchy.xml"))
+def test_mode_hierarchy(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("profile_mode_hierarchy.xml")
 
     assert p.modes.mode_names() == [
         "Child",
@@ -344,9 +307,11 @@ def test_mode_hierarchy(xml_dir: pathlib.Path) -> None:
     assert p.modes.find_mode("Default").parent == p.modes._hierarchy
 
 
-def test_script_manager(test_root_dir: pathlib.Path, subtests: pytest.Subtests) -> None:
-    # Mode is retrieved from shared state when loading user plugins.
-    shared_state.current_profile = p = Profile()
+def test_script_manager(
+    test_root_dir: pathlib.Path, current_profile: Profile, subtests: pytest.Subtests
+) -> None:
+    # The script reads its mode from the current profile.
+    p = current_profile
     script_path = test_root_dir / "data" / "testing_script.py"
     p.scripts.add_script(script_path)
 
@@ -365,11 +330,8 @@ def test_script_manager(test_root_dir: pathlib.Path, subtests: pytest.Subtests) 
         assert not p.scripts.scripts
 
 
-def test_library_preserves_action_order(xml_dir: pathlib.Path) -> None:
-    gremlin.plugin_manager.PluginManager()
-
-    p = Profile()
-    p.from_xml(xml_dir / "profile_parent_before_child.xml")
+def test_library_preserves_action_order(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("profile_parent_before_child.xml")
 
     root_id = uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609")
     child_id = uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133608")
@@ -378,7 +340,11 @@ def test_library_preserves_action_order(xml_dir: pathlib.Path) -> None:
     assert action_ids.index(root_id) < action_ids.index(child_id)
 
 
-def test_device_database(xml_dir: pathlib.Path, subtests: pytest.Subtests) -> None:
+def test_device_database(
+    save_and_reload_profile: Callable[[Profile], Profile],
+    load_profile: Callable[[str], Profile],
+    subtests: pytest.Subtests,
+) -> None:
     database = profile.DeviceDatabase()
     with subtests.test("create database"):
         uuids = [
@@ -395,17 +361,12 @@ def test_device_database(xml_dir: pathlib.Path, subtests: pytest.Subtests) -> No
         assert new_database.devices == database.devices
 
     with subtests.test("in_profile"):
-        p = Profile()
-        p.from_xml(str(xml_dir / "profile_hierarchy.xml"))
+        p = load_profile("profile_hierarchy.xml")
         p.device_database.update_for_uuids(uuids)
         assert database.devices == p.device_database.devices
 
     with subtests.test("profile_xml"):
-        new_profile = Profile()
-        with tempfile.NamedTemporaryFile(delete_on_close=False) as tmp:
-            tmp.close()
-            p.to_xml(tmp.name)
-            new_profile.from_xml(tmp.name)
+        new_profile = save_and_reload_profile(p)
         assert new_profile.device_database.devices == database.devices
 
 

@@ -1,34 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
-import pytest
-
 from gremlin.code_runner import resolve_start_mode
-from gremlin.config import Configuration
 from gremlin.profile import Profile
 
 
-def _roundtrip_profile(profile: Profile) -> Profile:
-    """Serialize profile to a temp file and load it back, then returning
-    the new Profile.
-
-    Args:
-        profile: The Profile to serialize and reload.
-
-    Returns:
-        The reloaded Profile.
-    """
-    with tempfile.TemporaryDirectory() as tmpdir:
-        out = Path(tmpdir) / "roundtrip.xml"
-        profile.to_xml(str(out))
-        new_profile = Profile()
-        new_profile.from_xml(str(out))
-        return new_profile
-
-
-def test_settings_modifications_roundtrip() -> None:
+def test_settings_modifications_roundtrip(
+    save_and_reload_profile: Callable[[Profile], Profile],
+) -> None:
     p = Profile()
     p.settings.startup_mode = "Default"
     p.settings.macro_default_delay = 0.1
@@ -37,7 +18,7 @@ def test_settings_modifications_roundtrip() -> None:
     p.settings.set_initial_vjoy_axis_value(1, 1, -0.5)
     p.settings.set_initial_vjoy_axis_value(2, 0, 1.0)
 
-    p2 = _roundtrip_profile(p)
+    p2 = save_and_reload_profile(p)
     assert p2.settings.startup_mode == "Default"
     assert p2.settings.macro_default_delay == 0.1
     assert p2.settings.vjoy_as_input.get(1) is True
@@ -77,7 +58,7 @@ def test_startup_mode_reset_on_delete() -> None:
     assert p.settings.startup_mode == "Use Heuristic"
 
 
-def _profile_with_modes() -> Profile:
+def _create_profile_with_modes() -> Profile:
     p = Profile()
     p.modes.add_mode("Alpha")
     p.modes.add_mode("Bravo")
@@ -85,61 +66,55 @@ def _profile_with_modes() -> Profile:
     return p
 
 
-@pytest.fixture
-def last_modes(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Replaces the stored per-profile last modes with a test-owned dict."""
-    stored: dict[str, str] = {}
-    cfg = Configuration()
-    original_value = cfg.value
-    monkeypatch.setattr(
-        cfg,
-        "value",
-        lambda section, group, name: (
-            stored
-            if name == "last-mode-per-profile"
-            else original_value(section, group, name)
-        ),
-    )
-    return stored
-
-
-def test_resolve_start_mode_explicit(last_modes: dict[str, str]) -> None:
-    p = _profile_with_modes()
+def test_resolve_start_mode_explicit() -> None:
+    p = _create_profile_with_modes()
     p.settings.startup_mode = "Bravo"
     assert resolve_start_mode(p) == "Bravo"
 
 
-def test_resolve_start_mode_heuristic(last_modes: dict[str, str]) -> None:
-    p = _profile_with_modes()
+def test_resolve_start_mode_heuristic(
+    set_config_option: Callable[[str, str, str, object], None],
+) -> None:
+    p = _create_profile_with_modes()
     p.settings.startup_mode = "Use Heuristic"
-    last_modes[str(p.fpath)] = "Bravo"
+    set_config_option(
+        "global", "internal", "last-mode-per-profile", {str(p.fpath): "Bravo"}
+    )
     assert resolve_start_mode(p) == "Alpha"
 
 
-def test_resolve_start_mode_last_active(last_modes: dict[str, str]) -> None:
-    p = _profile_with_modes()
+def test_resolve_start_mode_last_active(
+    set_config_option: Callable[[str, str, str, object], None],
+) -> None:
+    p = _create_profile_with_modes()
     p.settings.startup_mode = "Last Active"
-    last_modes[str(p.fpath)] = "Bravo"
+    set_config_option(
+        "global", "internal", "last-mode-per-profile", {str(p.fpath): "Bravo"}
+    )
     assert resolve_start_mode(p) == "Bravo"
 
 
 def test_resolve_start_mode_last_active_fallbacks(
-    last_modes: dict[str, str],
+    set_config_option: Callable[[str, str, str, object], None],
 ) -> None:
-    p = _profile_with_modes()
+    p = _create_profile_with_modes()
     p.settings.startup_mode = "Last Active"
+    set_config_option("global", "internal", "last-mode-per-profile", {})
     assert resolve_start_mode(p) == "Alpha"
 
-    last_modes[str(p.fpath)] = "Deleted"
+    set_config_option(
+        "global", "internal", "last-mode-per-profile", {str(p.fpath): "Deleted"}
+    )
     assert resolve_start_mode(p) == "Alpha"
 
-    last_modes["None"] = "Bravo"
+    set_config_option("global", "internal", "last-mode-per-profile", {"None": "Bravo"})
     p.fpath = None
     assert resolve_start_mode(p) == "Alpha"
 
 
-def test_load_profile_settings_from_existing_xml(xml_dir: Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / "profile_realistic.xml"))
+def test_load_profile_settings_from_existing_xml(
+    load_profile: Callable[[str], Profile],
+) -> None:
+    p = load_profile("profile_realistic.xml")
 
     assert p.settings.startup_mode == "Default"

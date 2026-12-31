@@ -9,12 +9,10 @@ from test.application.ui_interaction import (
     set_description,
 )
 
-ACTION = "Description"
-
 
 def test_description(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Description")
     set_description(ui, action, "left engine 2")
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("descriptionField", action).property("text") == "left engine 2"
+    action = reload_action(ui, empty_profile, label, "Description")
+    assert ui.get_item_property("descriptionField", "text", action) == "left engine 2"

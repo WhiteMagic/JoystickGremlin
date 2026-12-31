@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 from pathlib import Path
 
 from gremlin.ui.util import updated_recent_profiles

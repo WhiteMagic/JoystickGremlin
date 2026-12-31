@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import pathlib
 import uuid
+from collections.abc import Callable
 
 import pytest
 
 from action_plugins import macro
 from gremlin.profile import Profile
 
-_PROFILE = "action_macro.xml"
 _ACTION_UUID = uuid.UUID("8759f48d-8879-488a-9895-07503bf0dc0c")
 _INPUT_1_DEVICE_UUID = uuid.UUID("97b77b40-07d8-11f0-8028-444553540000")
 _INPUT_2_DEVICE_UUID = uuid.UUID("97b77b40-07d8-11f0-8028-444553540001")
 
 
-def test_from_xml(subtests: pytest.Subtests, xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / _PROFILE))
+def test_from_xml(
+    subtests: pytest.Subtests, load_profile: Callable[[str], Profile]
+) -> None:
+    p = load_profile("action_macro.xml")
 
     a = p.library.get_action(_ACTION_UUID)
 
@@ -30,9 +30,8 @@ def test_from_xml(subtests: pytest.Subtests, xml_dir: pathlib.Path) -> None:
         assert len(a.actions) == 10
 
 
-def test_swap_uuid(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / _PROFILE))
+def test_swap_uuid(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_macro.xml")
 
     a = p.library.get_action(_ACTION_UUID)
 

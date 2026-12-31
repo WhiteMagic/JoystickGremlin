@@ -32,13 +32,16 @@ from test.application.fakes import (
     STICK,
     THROTTLE,
     KeyboardInjector,
-    LogicalInjector,
     MouseInjector,
     Outputs,
     PhysicalInjector,
 )
 from test.application.ui_driver import UiDriver
-from test.unit.conftest import make_fake_device
+from test.fake_devices import (
+    make_fake_device,
+    patch_devices,
+)
+from test.logical_injector import LogicalInjector
 from vjoy import vjoy
 
 
@@ -80,39 +83,11 @@ def qapp_args(
 @pytest.fixture(scope="package", autouse=True)
 def fake_devices(qapp: QtWidgets.QApplication) -> Generator[None]:
     """Exposes a fixed set of fake devices, one vJoy and two physical."""
-    vjoy_device = make_fake_device(is_virtual=True)
-    devices = [vjoy_device, STICK, THROTTLE]
-    devices_by_uuid = {device.device_guid.uuid: device for device in devices}
     with (
-        # Mock dill library functions to avoid dealing with real devices.
+        # Keeps real devices from sending input.
         mock.patch.object(dill.DILL, "input_event_handler", lambda *_: None),
         mock.patch.object(dill.DILL, "device_change_handler", lambda *_: None),
-        mock.patch.object(dill.DILL, "get_device_count", return_value=len(devices)),
-        mock.patch.object(
-            dill.DILL,
-            "get_device_information_by_index",
-            side_effect=lambda index: devices[index],
-        ),
-        mock.patch.object(
-            dill.DILL,
-            "device_exists",
-            side_effect=lambda guid: guid.uuid in devices_by_uuid,
-        ),
-        mock.patch.object(
-            dill.DILL,
-            "get_device_information_by_guid",
-            side_effect=lambda guid: devices_by_uuid.get(
-                guid.uuid, dill.DeviceSummary(dill._DeviceSummary())
-            ),
-        ),
-        # Mock vJoy library functions to avoid dealing with vJoy.
-        mock.patch.object(
-            vjoy, "device_exists", side_effect=lambda vjoy_id: vjoy_id == 1
-        ),
-        mock.patch.object(vjoy, "axis_count", return_value=vjoy_device.axis_count),
-        mock.patch.object(vjoy, "button_count", return_value=vjoy_device.button_count),
-        mock.patch.object(vjoy, "hat_count", return_value=vjoy_device.hat_count),
-        mock.patch.object(vjoy, "hat_configuration_valid", return_value=True),
+        patch_devices([make_fake_device(is_virtual=True), STICK, THROTTLE]),
     ):
         gremlin.device_initialization.joystick_devices_initialization()
         # Loads the calibration of the physical axes.

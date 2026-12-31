@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 from collections.abc import (
     Callable,
-    Iterator,
 )
-from typing import cast
 from xml.etree import ElementTree
 
 import pytest
@@ -17,29 +10,21 @@ import pytestqt.qtbot
 
 from action_plugins.dual_axis_deadzone import DualAxisDeadzoneModel
 from action_plugins.merge_axis import MergeAxisModel
-from gremlin import shared_state
-from gremlin.base_classes import AbstractActionData
 from gremlin.profile import (
     InputItem,
     Profile,
 )
 from gremlin.types import InputType
-from gremlin.ui.action_model import ActionModel
-from gremlin.ui.input_item_notifier import InputItemNotifier
 from gremlin.ui.profile import (
-    ActionSequenceModel,
     InputItemModel,
     LabelValueSelectionModel,
 )
-from test.unit.conftest import get_fake_device_guid
-
-
-def _get_action_by_label(profile: Profile, label: str) -> AbstractActionData:
-    """Returns the action with the given label."""
-    (action,) = profile.library.actions_by_predicate(
-        lambda action: action.action_label == label
-    )
-    return action
+from test.fake_devices import get_fake_device_guid
+from test.unit.helpers import (
+    get_action_by_label,
+    get_root_model,
+    get_sequence_models,
+)
 
 
 def _get_choices(model: LabelValueSelectionModel) -> list[str]:
@@ -61,11 +46,6 @@ def _get_input_item(
     )
 
 
-def _get_root_model(input_item_model: InputItemModel) -> ActionModel:
-    (sequence_model,) = cast("list[ActionSequenceModel]", input_item_model.sequences)
-    return cast("ActionModel", sequence_model.rootAction)
-
-
 def _select_instance(
     profile: Profile,
     input_item_model: InputItemModel,
@@ -73,38 +53,11 @@ def _select_instance(
     label: str,
 ) -> None:
     """Selects the labelled instance in the first action of the input's sequence."""
-    (action_model,) = _get_root_model(input_item_model).getActions("children")
+    (sequence_model,) = get_sequence_models(input_item_model)
+    (action_model,) = get_root_model(sequence_model).getActions("children")
     setattr(
-        action_model, instance_property, str(_get_action_by_label(profile, label).id)
+        action_model, instance_property, str(get_action_by_label(profile, label).id)
     )
-
-
-@pytest.fixture
-def profile(
-    xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Profile]:
-    profile = Profile()
-    profile.from_xml(xml_dir / "library_nested_instances.xml")
-    monkeypatch.setattr(shared_state, "current_profile", profile)
-    InputItemNotifier().flush()
-    yield profile
-    InputItemNotifier().flush()
-
-
-@pytest.fixture
-def create_input_item_model(
-    profile: Profile,
-) -> Iterator[Callable[[InputItem], InputItemModel]]:
-    """Returns a factory for input item models, disposed when the test ends."""
-    models = []
-
-    def create(input_item: InputItem) -> InputItemModel:
-        models.append(InputItemModel(input_item))
-        return models[-1]
-
-    yield create
-    for model in models:
-        model.dispose()
 
 
 @pytest.mark.parametrize(
@@ -138,7 +91,7 @@ def create_input_item_model(
 )
 def test_instance_containing_the_current_one_cannot_be_selected(
     qtbot: pytestqt.qtbot.QtBot,
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     create_input_item_model: Callable[[InputItem], InputItemModel],
     input_id: int,
     selector: str,
@@ -147,19 +100,19 @@ def test_instance_containing_the_current_one_cannot_be_selected(
     outer_label: str,
     expected_choices: list[str],
 ) -> None:
+    profile = load_profile("library_nested_instances.xml")
     input_item_model = create_input_item_model(_get_input_item(profile, input_id))
-    root_model = _get_root_model(input_item_model)
+    (sequence_model,) = get_sequence_models(input_item_model)
+    root_model = get_root_model(sequence_model)
     (outer_model,) = root_model.getActions("children")
-    (inner_model,) = cast(
-        "list[MergeAxisModel | DualAxisDeadzoneModel]",
-        outer_model.getActions(selector),
-    )
+    (inner_model,) = outer_model.getActions(selector)
+    assert isinstance(inner_model, (MergeAxisModel, DualAxisDeadzoneModel))
     before = ElementTree.tostring(profile.library.to_xml())
 
     assert _get_choices(getattr(inner_model, choices_property)) == expected_choices
 
     # An outdated dropdown can offer an instance that now contains the current one.
-    outer_id = str(_get_action_by_label(profile, outer_label).id)
+    outer_id = str(get_action_by_label(profile, outer_label).id)
     # The signal puts the dropdown back to the current instance.
     with qtbot.waitSignal(inner_model.modelChanged):
         setattr(inner_model, instance_property, outer_id)
@@ -176,14 +129,15 @@ def test_instance_containing_the_current_one_cannot_be_selected(
     ids=["merge-axis", "dual-axis-deadzone"],
 )
 def test_deselected_instance_keeps_axis_used_in_another_mode(
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     create_input_item_model: Callable[[InputItem], InputItemModel],
     input_id: int,
     instance_property: str,
     outer_label: str,
     other_label: str,
 ) -> None:
-    outer_action = _get_action_by_label(profile, outer_label)
+    profile = load_profile("library_nested_instances.xml")
+    outer_action = get_action_by_label(profile, outer_label)
     profile.modes.add_mode("Combat")
     _get_input_item(profile, input_id, "Combat").create_action_sequence_at_index(
         0
@@ -195,7 +149,7 @@ def test_deselected_instance_keeps_axis_used_in_another_mode(
     (selected_action,) = input_item_model.input_item.action_sequences[0].get_actions()[
         0
     ]
-    assert selected_action is _get_action_by_label(profile, other_label)
+    assert selected_action is get_action_by_label(profile, other_label)
     assert outer_action.is_valid()
 
 
@@ -208,7 +162,7 @@ def test_deselected_instance_keeps_axis_used_in_another_mode(
     ids=["merge-axis", "dual-axis-deadzone"],
 )
 def test_deselecting_instance_in_shared_action_sequence_clears_both_axes(
-    profile: Profile,
+    load_profile: Callable[[str], Profile],
     create_input_item_model: Callable[[InputItem], InputItemModel],
     input_id: int,
     instance_property: str,
@@ -216,7 +170,8 @@ def test_deselecting_instance_in_shared_action_sequence_clears_both_axes(
     other_label: str,
     axes: tuple[str, str],
 ) -> None:
-    outer_action = _get_action_by_label(profile, outer_label)
+    profile = load_profile("library_nested_instances.xml")
+    outer_action = get_action_by_label(profile, outer_label)
     input_item = _get_input_item(profile, input_id)
     # Input 3 is the second axis of both instances.
     _get_input_item(profile, 3).link_action_sequence_at_index(
@@ -230,10 +185,13 @@ def test_deselecting_instance_in_shared_action_sequence_clears_both_axes(
 
 
 def test_adding_merge_axis_to_itself_creates_new_instance(
-    profile: Profile, create_input_item_model: Callable[[InputItem], InputItemModel]
+    load_profile: Callable[[str], Profile],
+    create_input_item_model: Callable[[InputItem], InputItemModel],
 ) -> None:
+    profile = load_profile("library_nested_instances.xml")
     input_item_model = create_input_item_model(_get_input_item(profile, 1))
-    (outer_model,) = _get_root_model(input_item_model).getActions("children")
+    (sequence_model,) = get_sequence_models(input_item_model)
+    (outer_model,) = get_root_model(sequence_model).getActions("children")
     (inner_model,) = outer_model.getActions("children")
 
     previous_ids = set(profile.library.actions)
@@ -241,7 +199,7 @@ def test_adding_merge_axis_to_itself_creates_new_instance(
     # Inner merge is the library's first Merge Axis and thus the one to be reused.
     inner_model.appendAction("Merge Axis", "children")
 
-    inner_action = _get_action_by_label(profile, "Inner merge")
+    inner_action = get_action_by_label(profile, "Inner merge")
     (new_action,) = inner_action.get_actions()[0]
     assert new_action.tag == "merge-axis"
     assert new_action.id not in previous_ids
@@ -249,11 +207,14 @@ def test_adding_merge_axis_to_itself_creates_new_instance(
 
 
 def test_reused_merge_axis_keeps_its_action_label(
-    profile: Profile, create_input_item_model: Callable[[InputItem], InputItemModel]
+    load_profile: Callable[[str], Profile],
+    create_input_item_model: Callable[[InputItem], InputItemModel],
 ) -> None:
+    profile = load_profile("library_nested_instances.xml")
     input_item_model = create_input_item_model(_get_input_item(profile, 1))
 
-    _get_root_model(input_item_model).appendAction("Merge Axis", "children")
+    (sequence_model,) = get_sequence_models(input_item_model)
+    get_root_model(sequence_model).appendAction("Merge Axis", "children")
 
     _, reused_action = input_item_model.input_item.action_sequences[0].get_actions()[0]
     assert reused_action.action_label == "Inner merge"

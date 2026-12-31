@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import pathlib
 import shutil
 import uuid
+from collections.abc import Callable
 from xml.etree import ElementTree
 
 import pytest
@@ -20,18 +17,24 @@ from gremlin.types import (
     InputType,
     PropertyType,
 )
-from test.unit.conftest import get_fake_device_guid
+from test.fake_devices import get_fake_device_guid
 
 
 @pytest.fixture
-def profile_path(xml_dir: pathlib.Path, tmp_path: pathlib.Path) -> pathlib.Path:
-    """Copy of the version 14 profile, so migration backups land in tmp_path."""
-    path = tmp_path / "profile_version_14.xml"
-    shutil.copy(xml_dir / "profile_version_14.xml", path)
-    return path
+def copy_profile(
+    xml_dir: pathlib.Path, tmp_path: pathlib.Path
+) -> Callable[[str], pathlib.Path]:
+    """Returns a function copying a profile, so migration backups land in tmp_path."""
+
+    def copy(file_name: str) -> pathlib.Path:
+        path = tmp_path / file_name
+        shutil.copy(xml_dir / file_name, path)
+        return path
+
+    return copy
 
 
-def _child_ids(root: ElementTree.Element, action_id: str) -> list[str]:
+def _get_child_ids(root: ElementTree.Element, action_id: str) -> list[str]:
     return [
         str(aid)
         for aid in util.read_action_ids(
@@ -41,8 +44,9 @@ def _child_ids(root: ElementTree.Element, action_id: str) -> list[str]:
 
 
 def test_sequences_become_root_references(
-    profile_path: pathlib.Path,
+    copy_profile: Callable[[str], pathlib.Path],
 ) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     root = ElementTree.parse(profile_path).getroot()
     axis_input = root.findall("./inputs/input")[1]
     assert [
@@ -64,7 +68,8 @@ def test_sequences_become_root_references(
     assert root.get("version") == "17"
 
 
-def test_root_records_input_type(profile_path: pathlib.Path) -> None:
+def test_root_records_input_type(copy_profile: Callable[[str], pathlib.Path]) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     root = ElementTree.parse(profile_path).getroot()
     root_action = root.find(
         "./library/action[@id='e4a10000-0000-4000-8000-000000000004']"
@@ -78,7 +83,10 @@ def test_root_records_input_type(profile_path: pathlib.Path) -> None:
     ]
 
 
-def test_root_without_reference_is_dropped(profile_path: pathlib.Path) -> None:
+def test_root_without_reference_is_dropped(
+    copy_profile: Callable[[str], pathlib.Path],
+) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     root = ElementTree.parse(profile_path).getroot()
     orphan = "./library/action[@id='e4a10000-0000-4000-8000-000000000005']"
     orphan_child = "./library/action[@id='e4b10000-0000-4000-8000-000000000005']"
@@ -92,30 +100,32 @@ def test_root_without_reference_is_dropped(profile_path: pathlib.Path) -> None:
 
 
 def test_sequence_without_virtual_button_keeps_children(
-    profile_path: pathlib.Path,
+    copy_profile: Callable[[str], pathlib.Path],
 ) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     root = ElementTree.parse(profile_path).getroot()
     root_id = "e4a10000-0000-4000-8000-000000000002"
-    assert _child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000002"]
+    assert _get_child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000002"]
 
     migrate_profile(root, profile_path)
 
-    assert _child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000002"]
+    assert _get_child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000002"]
 
 
 def test_axis_virtual_button_holds_root_children(
-    profile_path: pathlib.Path,
+    copy_profile: Callable[[str], pathlib.Path],
 ) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     root = ElementTree.parse(profile_path).getroot()
     root_id = "e4a10000-0000-4000-8000-000000000003"
-    assert _child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000003"]
+    assert _get_child_ids(root, root_id) == ["e4b10000-0000-4000-8000-000000000003"]
 
     migrate_profile(root, profile_path)
 
-    (virtual_button_id,) = _child_ids(root, root_id)
+    (virtual_button_id,) = _get_child_ids(root, root_id)
     virtual_button = root.find(f"./library/action[@id='{virtual_button_id}']")
     assert virtual_button.get("type") == "virtual-button"
-    assert _child_ids(root, virtual_button_id) == [
+    assert _get_child_ids(root, virtual_button_id) == [
         "e4b10000-0000-4000-8000-000000000003"
     ]
     assert util.read_property(
@@ -131,14 +141,15 @@ def test_axis_virtual_button_holds_root_children(
 
 
 def test_hat_virtual_button_keeps_directions(
-    profile_path: pathlib.Path,
+    copy_profile: Callable[[str], pathlib.Path],
 ) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     root = ElementTree.parse(profile_path).getroot()
     root_id = "e4a10000-0000-4000-8000-000000000004"
 
     migrate_profile(root, profile_path)
 
-    (virtual_button_id,) = _child_ids(root, root_id)
+    (virtual_button_id,) = _get_child_ids(root, root_id)
     virtual_button = root.find(f"./library/action[@id='{virtual_button_id}']")
     assert [
         util.property_to_string(PropertyType.HatDirection, direction)
@@ -149,8 +160,9 @@ def test_hat_virtual_button_keeps_directions(
 
 
 def test_version_14_profile_loads_virtual_button_action(
-    profile_path: pathlib.Path,
+    copy_profile: Callable[[str], pathlib.Path],
 ) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     p = Profile()
     p.from_xml(profile_path)
 
@@ -164,7 +176,10 @@ def test_version_14_profile_loads_virtual_button_action(
     ]
 
 
-def test_version_14_profile_loads_behavior_types(profile_path: pathlib.Path) -> None:
+def test_version_14_profile_loads_behavior_types(
+    copy_profile: Callable[[str], pathlib.Path],
+) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     p = Profile()
     p.from_xml(profile_path)
 
@@ -188,8 +203,9 @@ def test_version_14_profile_loads_behavior_types(profile_path: pathlib.Path) -> 
 
 
 def test_version_14_profile_saves_current_version(
-    profile_path: pathlib.Path, tmp_path: pathlib.Path
+    copy_profile: Callable[[str], pathlib.Path], tmp_path: pathlib.Path
 ) -> None:
+    profile_path = copy_profile("profile_version_14.xml")
     p = Profile()
     p.from_xml(profile_path)
 

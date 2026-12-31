@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
+from collections.abc import Callable
 from xml.etree import ElementTree
 
 import pytest
 
 from action_plugins.text_to_speech import TextToSpeechData
+from gremlin.base_classes import AbstractActionData
 from gremlin.profile import Library
 from gremlin.types import InputType
+from test.unit.helpers import get_property_text
 
-_ACTION_TTS_SIMPLE = "action_tts_simple.xml"
 _TTS_UUID = uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609")
 
 
@@ -28,13 +25,9 @@ def test_ctor() -> None:
     assert a.playback_pitch == 0.0
 
 
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    library = Library()
+def test_from_xml(load_action: Callable[[str, AbstractActionData], None]) -> None:
     a = TextToSpeechData(InputType.JoystickButton)
-    a.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_TTS_SIMPLE).read_text()),
-        library,
-    )
+    load_action("action_tts_simple.xml", a)
 
     assert a._id == _TTS_UUID
     assert a.text == "Gear up"
@@ -57,20 +50,17 @@ def test_to_xml() -> None:
 
     assert node.attrib["type"] == "text-to-speech"
     assert node.attrib["id"] == str(_TTS_UUID)
-    assert node.find("./property/name[.='text']/../value").text == "Gear up"
-    assert node.find("./property/name[.='queue-mode']/../value").text == "interrupt"
-    assert node.find("./property/name[.='playback-rate']/../value").text == "0.2"
-    assert node.find("./property/name[.='playback-volume']/../value").text == "0.8"
-    assert node.find("./property/name[.='playback-pitch']/../value").text == "-0.3"
+    assert get_property_text(node, "text") == "Gear up"
+    assert get_property_text(node, "queue-mode") == "interrupt"
+    assert get_property_text(node, "playback-rate") == "0.2"
+    assert get_property_text(node, "playback-volume") == "0.8"
+    assert get_property_text(node, "playback-pitch") == "-0.3"
 
 
-def test_roundtrip(xml_dir: pathlib.Path) -> None:
+def test_roundtrip(load_action: Callable[[str, AbstractActionData], None]) -> None:
     library = Library()
     a = TextToSpeechData(InputType.JoystickButton)
-    a.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_TTS_SIMPLE).read_text()),
-        library,
-    )
+    load_action("action_tts_simple.xml", a)
     node = a.to_xml()
     assert node is not None
 

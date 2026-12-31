@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
 
 from gremlin.types import HatDirection
 
 from .conftest import JoystickGremlinBot
 
 
-def test_simple(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "modes.xml")
+def test_simple(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("modes.xml")
 
     assert jgbot.current_mode() == "Default"
 
@@ -28,8 +27,8 @@ def test_simple(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert jgbot.current_mode() == "Default"
 
 
-def test_cycling(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "modes.xml")
+def test_cycling(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("modes.xml")
 
     jgbot.tap_button("Default: Switch to Parent, Parent: Switch to Child 1")
     assert jgbot.current_mode() == "Parent"
@@ -45,8 +44,8 @@ def test_cycling(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
         assert jgbot.current_mode() == expected_mode
 
 
-def test_previous(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "modes.xml")
+def test_previous(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("modes.xml")
 
     jgbot.tap_button("Default: Switch to Parent, Parent: Switch to Child 1")
     assert jgbot.current_mode() == "Parent"
@@ -66,8 +65,8 @@ def test_previous(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
         assert jgbot.current_mode() == "Child 2"
 
 
-def test_temporary_inheritance(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "modes.xml")
+def test_temporary_inheritance(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("modes.xml")
 
     jgbot.tap_button("Default: Switch to Parent, Parent: Switch to Child 1")
     assert jgbot.current_mode() == "Parent"
@@ -78,8 +77,8 @@ def test_temporary_inheritance(jgbot: JoystickGremlinBot, profile_dir: Path) -> 
     assert jgbot.current_mode() == "Parent"
 
 
-def test_temporary_no_inheritance(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "modes.xml")
+def test_temporary_no_inheritance(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("modes.xml")
 
     jgbot.press_button("Default: Temporary to Independant, Parent: Unwind")
     assert jgbot.current_mode() == "Independant"
@@ -87,8 +86,8 @@ def test_temporary_no_inheritance(jgbot: JoystickGremlinBot, profile_dir: Path) 
     assert jgbot.current_mode() == "Default"
 
 
-def test_temporary_tricky(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "modes.xml")
+def test_temporary_tricky(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("modes.xml")
 
     jgbot.press_button(
         "Default: Temporary to Parent, "

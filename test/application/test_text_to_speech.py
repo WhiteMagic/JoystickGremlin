@@ -6,7 +6,6 @@ import pytest
 
 from gremlin.tts import TTSQueueMode
 from test.application.fakes import (
-    LogicalInjector,
     Outputs,
 )
 from test.application.ui_driver import UiDriver
@@ -16,8 +15,8 @@ from test.application.ui_interaction import (
     reload_action,
     set_spin_box_value,
 )
+from test.logical_injector import LogicalInjector
 
-ACTION = "Text to Speech"
 TEXT = "Hello, World!"
 
 
@@ -27,22 +26,22 @@ def test_saved_settings_speak_text(
     inject_logical: LogicalInjector,
     outputs: Outputs,
 ) -> None:
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Text to Speech")
     ui.type_text(ui.find_item("speechTextField", action), TEXT)
     ui.select(ui.find_item("queueModeCombo", action), "Interrupt")
     set_spin_box_value(ui, ui.find_item("volumeSpinBox", action), 0.5)
     set_spin_box_value(ui, ui.find_item("rateSpinBox", action), -0.5)
     set_spin_box_value(ui, ui.find_item("pitchSpinBox", action), 0.25)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("speechTextField", action).property("text") == TEXT
-    assert ui.find_item("queueModeCombo", action).property("currentText") == "Interrupt"
+    action = reload_action(ui, empty_profile, label, "Text to Speech")
+    assert ui.get_item_property("speechTextField", "text", action) == TEXT
+    assert ui.get_item_property("queueModeCombo", "currentText", action) == "Interrupt"
     for name, value in [
         ("volumeSpinBox", 0.5),
         ("rateSpinBox", -0.5),
         ("pitchSpinBox", 0.25),
     ]:
-        assert ui.find_item(name, action).property("value") == pytest.approx(value)
+        assert ui.get_item_property(name, "value", action) == pytest.approx(value)
 
     with gremlin_active(ui):
         inject_logical.button(label, True)

@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 from collections.abc import (
     Callable,
-    Iterator,
 )
-from typing import cast
 
 import pytest
 import pytestqt.modeltest
@@ -17,10 +10,6 @@ import pytestqt.qtbot
 from PySide6 import QtCore
 
 from action_plugins.chain import ChainModel
-from gremlin import (
-    shared_state,
-)
-from gremlin.base_classes import AbstractActionData
 from gremlin.profile import (
     InputItem,
     Profile,
@@ -30,7 +19,6 @@ from gremlin.types import (
     DataInsertionMode,
     InputType,
 )
-from gremlin.ui.action_model import ActionModel
 from gremlin.ui.input_item_notifier import (
     DEBOUNCE_INTERVAL_MS,
     InputItemNotifier,
@@ -41,10 +29,14 @@ from gremlin.ui.library import (
     LibraryModel,
 )
 from gremlin.ui.profile import (
-    ActionSequenceModel,
     InputItemModel,
 )
-from test.unit.conftest import get_fake_device_guid
+from test.unit.helpers import (
+    get_action_by_label,
+    get_physical_input_item,
+    get_root_model,
+    get_sequence_models,
+)
 
 _MODEL_ROLES = {name.data().decode(): role for role, name in LibraryModel.roles.items()}
 
@@ -77,22 +69,6 @@ _FILTER_PROFILE_ROWS = [
 
 LoadLibrary = Callable[[str], tuple[Profile, LibraryModel, LibraryFilterModel]]
 ProfileChange = Callable[[Profile], None]
-
-
-def _get_physical_input(
-    profile: Profile, input_type: InputType, input_id: int
-) -> InputItem:
-    return profile.get_input_item(
-        get_fake_device_guid(is_virtual=False).uuid, input_type, input_id, "Default"
-    )
-
-
-def _get_action_with_label(profile: Profile, label: str) -> AbstractActionData:
-    """Returns the action with the given label."""
-    (action,) = profile.library.actions_by_predicate(
-        lambda action: action.action_label == label
-    )
-    return action
 
 
 def _get_role_data_for_index(
@@ -156,45 +132,46 @@ def _get_rows_at_path_end(
 
 
 def _link_gear_into_landing(profile: Profile) -> None:
-    _get_action_with_label(profile, "Landing").insert_action(
-        _get_action_with_label(profile, "Gear"), "children"
+    get_action_by_label(profile, "Landing").insert_action(
+        get_action_by_label(profile, "Gear"), "children"
     )
     signal.inputItemChanged.emit(
-        _get_physical_input(profile, InputType.JoystickButton, 3)
+        get_physical_input_item(profile, InputType.JoystickButton, 3)
     )
 
 
 def _empty_landing(profile: Profile) -> None:
-    _get_action_with_label(profile, "Landing").remove_action(0, "children")
+    get_action_by_label(profile, "Landing").remove_action(0, "children")
     signal.reloadUi.emit()
 
 
 def _fill_empty_axis_sequence(profile: Profile) -> None:
-    _get_physical_input(profile, InputType.JoystickAxis, 2).action_sequences[
+    get_physical_input_item(profile, InputType.JoystickAxis, 2).action_sequences[
         0
-    ].insert_action(_get_action_with_label(profile, "Throttle curve"), "children")
+    ].insert_action(get_action_by_label(profile, "Throttle curve"), "children")
     signal.reloadUi.emit()
 
 
 def _retarget_afterburner(profile: Profile) -> None:
-    _get_action_with_label(profile, "Afterburner").vjoy_input_id = 4
+    get_action_by_label(profile, "Afterburner").vjoy_input_id = 4
     signal.reloadUi.emit()
 
 
 def _clear_shield_control_description(profile: Profile) -> None:
-    action = _get_action_with_label(profile, "Shield control")
+    action = get_action_by_label(profile, "Shield control")
     action.action_label = ""
     notify_input_items_using_action(action, debounce=True)
 
 
 def _remove_shields_step(profile: Profile) -> None:
     input_item_model = InputItemModel(
-        _get_physical_input(profile, InputType.JoystickButton, 1)
+        get_physical_input_item(profile, InputType.JoystickButton, 1)
     )
-    (sequence_model,) = cast("list[ActionSequenceModel]", input_item_model.sequences)
-    root_model = cast("ActionModel", sequence_model.rootAction)
+    (sequence_model,) = get_sequence_models(input_item_model)
+    root_model = get_root_model(sequence_model)
     (chain_model,) = root_model.getActions("children")
-    cast("ChainModel", chain_model).removeSequence(0)
+    assert isinstance(chain_model, ChainModel)
+    chain_model.removeSequence(0)
     input_item_model.dispose()
 
 
@@ -205,8 +182,7 @@ def _rename_alpha_mode(profile: Profile) -> None:
 
 @pytest.fixture
 def load_library(
-    xml_dir: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
+    load_profile: Callable[[str], Profile],
     qtmodeltester: pytestqt.modeltest.ModelTester,
 ) -> LoadLibrary:
     """Loads a profile, returning it, its library model and the filtered view.
@@ -215,25 +191,15 @@ def load_library(
     """
 
     def load(file_name: str) -> tuple[Profile, LibraryModel, LibraryFilterModel]:
-        profile = Profile()
-        profile.from_xml(xml_dir / file_name)
-        monkeypatch.setattr(shared_state, "current_profile", profile)
+        profile = load_profile(file_name)
         model = LibraryModel()
         model.viewOpen = True
         qtmodeltester.check(model)
-        return profile, model, cast("LibraryFilterModel", model.filteredLibraryView)
+        filter_model = model.filteredLibraryView
+        assert isinstance(filter_model, LibraryFilterModel)
+        return profile, model, filter_model
 
     return load
-
-
-@pytest.fixture
-def notified_input_items() -> Iterator[list[InputItem]]:
-    """Collects the input items inputItemChanged is emitted for."""
-    input_items: list[InputItem] = []
-    signal.inputItemChanged.connect(input_items.append)
-    yield input_items
-    signal.inputItemChanged.disconnect(input_items.append)
-    InputItemNotifier().flush()
 
 
 @pytest.mark.parametrize(
@@ -265,7 +231,9 @@ def test_library_input_selection_hides_incompatible_rows(
 ) -> None:
     profile, model, view = load_library("library_filter.xml")
 
-    model.inputItem = InputItemModel(_get_physical_input(profile, input_type, input_id))
+    model.inputItem = InputItemModel(
+        get_physical_input_item(profile, input_type, input_id)
+    )
 
     assert _get_tree_representation(view) == [
         row for row in _FILTER_PROFILE_ROWS if row not in hidden_rows
@@ -279,7 +247,7 @@ def test_library_hide_incompatible_toggle_works(
     model.hideIncompatible = False
 
     model.inputItem = InputItemModel(
-        _get_physical_input(profile, InputType.JoystickButton, 1)
+        get_physical_input_item(profile, InputType.JoystickButton, 1)
     )
 
     assert _get_tree_representation(view) == _FILTER_PROFILE_ROWS
@@ -303,7 +271,7 @@ def test_library_no_selected_input_shows_all_rows(
 ) -> None:
     profile, model, view = load_library("library_filter.xml")
     model.inputItem = InputItemModel(
-        _get_physical_input(profile, InputType.JoystickButton, 1)
+        get_physical_input_item(profile, InputType.JoystickButton, 1)
     )
     assert _get_tree_representation(view) != _FILTER_PROFILE_ROWS
 
@@ -362,7 +330,7 @@ def test_library_filter_works(
 ) -> None:
     profile, model, view = load_library("library_filter.xml")
     model.inputItem = InputItemModel(
-        _get_physical_input(profile, InputType.JoystickButton, 1)
+        get_physical_input_item(profile, InputType.JoystickButton, 1)
     )
 
     model.filterText = filter_text
@@ -388,7 +356,7 @@ def test_library_action_rename_reapplies_filter(
     profile, model, view = load_library("library_filter.xml")
     model.filterText = "flares"
 
-    action = _get_action_with_label(profile, "Lights")
+    action = get_action_by_label(profile, "Lights")
     action.action_label = "Flares"
     with qtbot.waitSignal(model.dataChanged):
         notify_input_items_using_action(action, debounce=True)
@@ -401,14 +369,16 @@ def test_library_action_rename_reapplies_filter(
 
 
 def test_library_updates_once_after_label_edits_pause(
-    load_library: LoadLibrary, qtbot: pytestqt.qtbot.QtBot
+    load_library: LoadLibrary,
+    create_input_item_model: Callable[[InputItem], InputItemModel],
+    qtbot: pytestqt.qtbot.QtBot,
 ) -> None:
     profile, model, _ = load_library("library_filter.xml")
-    input_item_model = InputItemModel(
-        _get_physical_input(profile, InputType.JoystickButton, 1)
+    input_item_model = create_input_item_model(
+        get_physical_input_item(profile, InputType.JoystickButton, 1)
     )
-    (sequence_model,) = cast("list[ActionSequenceModel]", input_item_model.sequences)
-    root_model = cast("ActionModel", sequence_model.rootAction)
+    (sequence_model,) = get_sequence_models(input_item_model)
+    root_model = get_root_model(sequence_model)
     (chain_model,) = root_model.getActions("children")
     is_top_level_change = []
     model.dataChanged.connect(
@@ -424,7 +394,6 @@ def test_library_updates_once_after_label_edits_pause(
     # Wait for a bit to ensure there is only a single event emitted.
     qtbot.wait(DEBOUNCE_INTERVAL_MS)
     assert is_top_level_change.count(True) == 1
-    input_item_model.dispose()
 
 
 @pytest.mark.parametrize(
@@ -640,8 +609,8 @@ def test_library_action_change_notifies_every_affected_input_item(
 
     # Combo is linked into the Cockpit and Weapons sequences, not the axis one.
     assert set(notified_input_items) == {
-        _get_physical_input(profile, InputType.JoystickButton, 1),
-        _get_physical_input(profile, InputType.JoystickButton, 2),
+        get_physical_input_item(profile, InputType.JoystickButton, 1),
+        get_physical_input_item(profile, InputType.JoystickButton, 2),
     }
 
 
@@ -782,8 +751,8 @@ def test_library_occurence_count_updates_for_new_references(
 ) -> None:
     profile, model, view = load_library("library_not_assigned.xml")
 
-    _get_action_with_label(profile, "Weapons").insert_action(
-        _get_action_with_label(profile, "Gear"), "children"
+    get_action_by_label(profile, "Weapons").insert_action(
+        get_action_by_label(profile, "Gear"), "children"
     )
     with qtbot.waitSignal(model.dataChanged):
         signal.reloadUi.emit()
@@ -825,8 +794,8 @@ def test_library_path_descriptor_identical_after_sequence_insertion(
     descriptor = _get_role_data_for_index(gear, "pathDescriptor")
 
     # Prepending moves Gear to another row, its descriptor must not depend on that.
-    _get_action_with_label(profile, "Gear up").insert_action(
-        _get_action_with_label(profile, "Shields"),
+    get_action_by_label(profile, "Gear up").insert_action(
+        get_action_by_label(profile, "Shields"),
         "children",
         DataInsertionMode.Prepend,
     )

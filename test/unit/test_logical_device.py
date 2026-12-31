@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import pytest
 
 from gremlin.common import InputType
 from gremlin.error import GremlinError
 from gremlin.logical_device import LogicalDevice
 
-
-@pytest.fixture(autouse=True)
-def reset_logical() -> None:
-    LogicalDevice().reset()
+pytestmark = pytest.mark.usefixtures("reset_logical")
 
 
 def test_creation() -> None:

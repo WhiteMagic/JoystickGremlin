@@ -1,13 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
+from collections.abc import Callable
 from unittest import mock
-from xml.etree import ElementTree
 
 import pytest
 
@@ -19,29 +14,23 @@ from action_plugins.map_to_vjoy import (
 )
 from action_plugins.root import RootData
 from gremlin import (
-    shared_state,
     types,
 )
-from gremlin.base_classes import Value
+from gremlin.base_classes import AbstractActionData, Value
 from gremlin.error import GremlinError
 from gremlin.profile import (
-    Library,
     Profile,
 )
-
-_ACTION_MAP_BUTTON = "action_map_to_vjoy_button.xml"
-_ACTION_MAP_AXIS = "action_map_to_vjoy_axis.xml"
+from test.unit.helpers import get_property_text
 
 
-def _profile_with_mappings(
-    monkeypatch: pytest.MonkeyPatch,
+def _add_vjoy_mappings(
+    profile: Profile,
     input_type: types.InputType,
     assigned_ids: list[int],
     unassigned_ids: list[int] | None = None,
 ) -> None:
-    """Sets a current profile mapping vJoy 1 inputs by assigned or library actions."""
-    profile = Profile()
-    monkeypatch.setattr(shared_state, "current_profile", profile)
+    """Maps the vJoy 1 inputs by actions assigned to an input or only in the library."""
     input_item = profile.get_or_create_input_item(
         uuid.uuid4(), input_type, input_id=1, mode="Default"
     )
@@ -66,13 +55,9 @@ def test_ctor(joystick_init: None) -> None:
     assert r.axis_scaling == 1.0
 
 
-def test_actions(xml_dir: pathlib.Path) -> None:
-    library = Library()
+def test_actions(load_action: Callable[[str, AbstractActionData], None]) -> None:
     a = MapToVjoyData(types.InputType.JoystickButton)
-    a.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_MAP_BUTTON).read_text()),
-        library,
-    )
+    load_action("action_map_to_vjoy_button.xml", a)
 
     assert len(a.get_actions()[0]) == 0
     with pytest.raises(GremlinError):
@@ -82,13 +67,9 @@ def test_actions(xml_dir: pathlib.Path) -> None:
         a.remove_action(0, "something")
 
 
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    library = Library()
+def test_from_xml(load_action: Callable[[str, AbstractActionData], None]) -> None:
     r = MapToVjoyData(types.InputType.JoystickButton)
-    r.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_MAP_BUTTON).read_text()),
-        library,
-    )
+    load_action("action_map_to_vjoy_button.xml", r)
     assert r.vjoy_device_id == 1
     assert r.vjoy_input_id == 12
     assert r.vjoy_input_type == types.InputType.JoystickButton
@@ -96,9 +77,7 @@ def test_from_xml(xml_dir: pathlib.Path) -> None:
     assert r.axis_scaling == 1.0
 
     r = MapToVjoyData(types.InputType.JoystickButton)
-    r.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_MAP_AXIS).read_text()), library
-    )
+    load_action("action_map_to_vjoy_axis.xml", r)
     assert r.vjoy_device_id == 2
     assert r.vjoy_input_id == 6
     assert r.vjoy_input_type == types.InputType.JoystickAxis
@@ -115,9 +94,9 @@ def test_to_xml() -> None:
     r.vjoy_input_type = types.InputType.JoystickButton
 
     node = r._to_xml()
-    assert node.find("./property/name[.='vjoy-device-id']/../value").text == "2"
-    assert node.find("./property/name[.='vjoy-input-id']/../value").text == "14"
-    assert node.find("./property/name[.='vjoy-input-type']/../value").text == "button"
+    assert get_property_text(node, "vjoy-device-id") == "2"
+    assert get_property_text(node, "vjoy-input-id") == "14"
+    assert get_property_text(node, "vjoy-input-type") == "button"
     assert node.find("./property/name[.='axis-mode']") is None
     assert node.find("./property/name[.='axis-scaling']") is None
 
@@ -126,14 +105,14 @@ def test_to_xml() -> None:
     r.axis_scaling = 0.75
 
     node = r._to_xml()
-    assert node.find("./property/name[.='vjoy-device-id']/../value").text == "2"
-    assert node.find("./property/name[.='vjoy-input-id']/../value").text == "14"
-    assert node.find("./property/name[.='vjoy-input-type']/../value").text == "axis"
-    assert node.find("./property/name[.='axis-mode']/../value").text == "absolute"
-    assert node.find("./property/name[.='axis-scaling']/../value").text == "0.75"
+    assert get_property_text(node, "vjoy-device-id") == "2"
+    assert get_property_text(node, "vjoy-input-id") == "14"
+    assert get_property_text(node, "vjoy-input-type") == "axis"
+    assert get_property_text(node, "axis-mode") == "absolute"
+    assert get_property_text(node, "axis-scaling") == "0.75"
 
 
-# The fake vJoy device in conftest.py has axes 1, 2, 3, 6, 7, 8, 64 buttons, 2 hats.
+# The fake vJoy device in fake_devices.py has axes 1, 2, 3, 6, 7, 8, 64 buttons, 2 hats.
 @pytest.mark.parametrize(
     ("input_type", "assigned_ids", "unassigned_ids", "expected_id"),
     [
@@ -146,13 +125,13 @@ def test_to_xml() -> None:
     ids=["gap", "unassigned ignored", "all used", "axis gap", "hat"],
 )
 def test_create_selects_first_unused_input(
-    monkeypatch: pytest.MonkeyPatch,
+    current_profile: Profile,
     input_type: types.InputType,
     assigned_ids: list[int],
     unassigned_ids: list[int],
     expected_id: int,
 ) -> None:
-    _profile_with_mappings(monkeypatch, input_type, assigned_ids, unassigned_ids)
+    _add_vjoy_mappings(current_profile, input_type, assigned_ids, unassigned_ids)
 
     action = MapToVjoyData.create(types.DataCreationMode.Create, input_type)
 

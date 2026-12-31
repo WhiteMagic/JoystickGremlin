@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
-from collections.abc import Iterator
-from unittest import mock
-from xml.etree import ElementTree
+from collections.abc import Callable
 
 import pytest
 
@@ -17,48 +10,27 @@ from action_plugins.map_to_mouse import (
     MapToMouseFunctor,
     MapToMouseMode,
 )
-from gremlin.base_classes import Value
+from gremlin.base_classes import AbstractActionData
 from gremlin.profile import Library
 from gremlin.sendinput import MouseMotionManager, Vector2
 from gremlin.types import (
     HatDirection,
     InputType,
-    ModeType,
     MouseButton,
 )
+from test.unit.helpers import send_value
 
-_ACTION_MAP_TO_MOUSE_SIMPLE = "action_map_to_mouse_simple.xml"
 _MAP_TO_MOUSE_UUID = uuid.UUID("3f8c1d07-5b2a-4e61-9c84-06ad7e2b41f9")
 
 
-@pytest.fixture(autouse=True)
-def manager() -> Iterator[MouseMotionManager]:
-    """Provides a motion manager isolated from other tests.
-
-    The manager is a process wide singleton, so its state has to be dropped
-    around every test.
-    """
-    instance = MouseMotionManager()
-    instance.reset()
-    yield instance
-    instance.reset()
-
-
-def _event(input_type: InputType) -> mock.MagicMock:
-    """Returns an event standing in for an input of the given type."""
-    event = mock.MagicMock()
-    event.event_type = input_type
-    return event
-
-
-def _axis_functor(direction: int) -> MapToMouseFunctor:
+def _create_axis_functor(direction: int) -> MapToMouseFunctor:
     """Returns a functor driving mouse motion from an axis."""
     action = MapToMouseData(InputType.JoystickAxis)
     action.direction = direction
     return MapToMouseFunctor(action)
 
 
-def _hat_functor(speed: int = 100) -> MapToMouseFunctor:
+def _create_hat_functor(speed: int = 100) -> MapToMouseFunctor:
     """Returns a functor driving hat motion at a constant speed."""
     action = MapToMouseData(InputType.JoystickHat)
     action.min_speed = speed
@@ -66,7 +38,7 @@ def _hat_functor(speed: int = 100) -> MapToMouseFunctor:
     return MapToMouseFunctor(action)
 
 
-def _sole_velocity(manager: MouseMotionManager) -> Vector2:
+def _ensure_single_source_and_get_velocity(manager: MouseMotionManager) -> Vector2:
     """Returns the velocity of the single registered contribution."""
     assert len(manager._sources) == 1
     return next(iter(manager._sources.values())).velocity(0.0)
@@ -79,24 +51,24 @@ def _sign(value: float) -> int:
     return 1 if value > 0 else -1
 
 
-def test_reset_stops_axis_motion(manager: MouseMotionManager) -> None:
-    functor = _axis_functor(90)
-    functor(_event(InputType.JoystickAxis), Value(1.0, ModeType.Native))
-    assert len(manager._sources) == 1
+def test_reset_stops_axis_motion(mouse_motion_manager: MouseMotionManager) -> None:
+    functor = _create_axis_functor(90)
+    send_value(functor, InputType.JoystickAxis, 1.0)
+    assert len(mouse_motion_manager._sources) == 1
 
     functor.reset()
 
-    assert len(manager._sources) == 0
+    assert len(mouse_motion_manager._sources) == 0
 
 
-def test_reset_keeps_hat_motion(manager: MouseMotionManager) -> None:
-    functor = _hat_functor()
-    functor(_event(InputType.JoystickHat), Value(HatDirection.North, ModeType.Native))
-    assert len(manager._sources) == 1
+def test_reset_keeps_hat_motion(mouse_motion_manager: MouseMotionManager) -> None:
+    functor = _create_hat_functor()
+    send_value(functor, InputType.JoystickHat, HatDirection.North)
+    assert len(mouse_motion_manager._sources) == 1
 
     functor.reset()
 
-    assert len(manager._sources) == 1
+    assert len(mouse_motion_manager._sources) == 1
 
 
 @pytest.mark.parametrize(
@@ -117,13 +89,9 @@ def test_ctor(behavior: InputType, mode: MapToMouseMode) -> None:
     assert action.time_to_max_speed == 1.0
 
 
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    library = Library()
+def test_from_xml(load_action: Callable[[str, AbstractActionData], None]) -> None:
     action = MapToMouseData(InputType.JoystickAxis)
-    action.from_xml(
-        ElementTree.fromstring((xml_dir / _ACTION_MAP_TO_MOUSE_SIMPLE).read_text()),
-        library,
-    )
+    load_action("action_map_to_mouse_simple.xml", action)
 
     assert action.id == _MAP_TO_MOUSE_UUID
     assert action.mode == MapToMouseMode.Motion
@@ -178,88 +146,89 @@ def test_roundtrip(mode: MapToMouseMode, settings: dict[str, object]) -> None:
     ],
 )
 def test_axis_motion_direction(
-    manager: MouseMotionManager,
+    mouse_motion_manager: MouseMotionManager,
     direction: int,
     value: float,
     expected_x: int,
     expected_y: int,
 ) -> None:
-    functor = _axis_functor(direction)
+    functor = _create_axis_functor(direction)
 
-    functor(_event(InputType.JoystickAxis), Value(value, ModeType.Native))
+    send_value(functor, InputType.JoystickAxis, value)
 
-    velocity = _sole_velocity(manager)
+    velocity = _ensure_single_source_and_get_velocity(mouse_motion_manager)
     assert _sign(velocity.x) == expected_x
     assert _sign(velocity.y) == expected_y
 
 
-def test_axis_at_rest_removes_contribution(manager: MouseMotionManager) -> None:
+def test_axis_at_rest_removes_contribution(
+    mouse_motion_manager: MouseMotionManager,
+) -> None:
     """A centered axis must not keep moving the cursor at min_speed."""
-    functor = _axis_functor(90)
-    event = _event(InputType.JoystickAxis)
-    functor(event, Value(0.5, ModeType.Native))
+    functor = _create_axis_functor(90)
+    send_value(functor, InputType.JoystickAxis, 0.5)
 
-    functor(event, Value(0.0, ModeType.Native))
+    send_value(functor, InputType.JoystickAxis, 0.0)
 
-    assert manager._sources == {}
+    assert mouse_motion_manager._sources == {}
 
 
 @pytest.mark.parametrize("residual", [5e-6, -5e-6, 5e-4, -5e-4])
 def test_axis_values_below_threshold_remove_contribution(
-    manager: MouseMotionManager, residual: float
+    mouse_motion_manager: MouseMotionManager, residual: float
 ) -> None:
-    functor = _axis_functor(90)
-    event = _event(InputType.JoystickAxis)
-    functor(event, Value(0.5, ModeType.Native))
+    functor = _create_axis_functor(90)
+    send_value(functor, InputType.JoystickAxis, 0.5)
 
-    functor(event, Value(residual, ModeType.Native))
+    send_value(functor, InputType.JoystickAxis, residual)
 
-    assert manager._sources == {}
+    assert mouse_motion_manager._sources == {}
 
 
-def test_hat_north_east_is_unit_length(manager: MouseMotionManager) -> None:
+def test_hat_north_east_is_unit_length(
+    mouse_motion_manager: MouseMotionManager,
+) -> None:
     """Hat coordinates are cartesian, screen coordinates grow downwards."""
-    functor = _hat_functor()
+    functor = _create_hat_functor()
 
-    functor(
-        _event(InputType.JoystickHat), Value(HatDirection.NorthEast, ModeType.Native)
-    )
+    send_value(functor, InputType.JoystickHat, HatDirection.NorthEast)
 
-    velocity = _sole_velocity(manager)
+    velocity = _ensure_single_source_and_get_velocity(mouse_motion_manager)
     assert velocity.magnitude() == pytest.approx(100.0)
     assert velocity.x == pytest.approx(70.7107, abs=1e-3)
     assert velocity.y == pytest.approx(-70.7107, abs=1e-3)
 
 
-def test_hat_center_clears_contribution(manager: MouseMotionManager) -> None:
-    functor = _hat_functor()
-    event = _event(InputType.JoystickHat)
-    functor(event, Value(HatDirection.North, ModeType.Native))
+def test_hat_center_clears_contribution(
+    mouse_motion_manager: MouseMotionManager,
+) -> None:
+    functor = _create_hat_functor()
+    send_value(functor, InputType.JoystickHat, HatDirection.North)
 
-    functor(event, Value(HatDirection.Center, ModeType.Native))
+    send_value(functor, InputType.JoystickHat, HatDirection.Center)
 
-    assert manager._sources == {}
+    assert mouse_motion_manager._sources == {}
 
 
-def test_button_release_clears_contribution(manager: MouseMotionManager) -> None:
+def test_button_release_clears_contribution(
+    mouse_motion_manager: MouseMotionManager,
+) -> None:
     action = MapToMouseData(InputType.JoystickButton)
     action.mode = MapToMouseMode.Motion
     functor = MapToMouseFunctor(action)
-    event = _event(InputType.JoystickButton)
-    event.is_pressed = True
-    functor(event, Value(True, ModeType.Native))
-    assert len(manager._sources) == 1
+    send_value(functor, InputType.JoystickButton, True)
+    assert len(mouse_motion_manager._sources) == 1
 
-    event.is_pressed = False
-    functor(event, Value(False, ModeType.Native))
+    send_value(functor, InputType.JoystickButton, False)
 
-    assert manager._sources == {}
+    assert mouse_motion_manager._sources == {}
 
 
-def test_distinct_actions_get_distinct_keys(manager: MouseMotionManager) -> None:
+def test_distinct_actions_get_distinct_keys(
+    mouse_motion_manager: MouseMotionManager,
+) -> None:
     """Two actions on one input must not overwrite each other."""
-    event = _event(InputType.JoystickAxis)
-    _axis_functor(90)(event, Value(0.5, ModeType.Native))
-    _axis_functor(0)(event, Value(0.5, ModeType.Native))
+    send_value(_create_axis_functor(90), InputType.JoystickAxis, 0.5)
+    send_value(_create_axis_functor(0), InputType.JoystickAxis, 0.5)
 
-    assert len(manager._sources) == 2
+    assert len(mouse_motion_manager._sources) == 2

@@ -1,10 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-from collections.abc import Iterator
 
 import pytest
 import pytestqt.qtbot
@@ -13,14 +8,12 @@ from gremlin.profile import (
     InputItem,
     Profile,
 )
-from gremlin.signal import signal
 from gremlin.types import InputType
 from gremlin.ui.input_item_notifier import (
     DEBOUNCE_INTERVAL_MS,
-    InputItemNotifier,
     notify_input_item_changed,
 )
-from test.unit.conftest import get_fake_device_guid
+from test.fake_devices import get_fake_device_guid
 
 # Shorter than DEBOUNCE_INTERVAL_MS, so a debounced emit does not arrive in time.
 IMMEDIATE_EMIT_TIMEOUT_MS = 50
@@ -39,35 +32,21 @@ def _create_button(profile: Profile, input_id: int) -> InputItem:
     return input_item
 
 
-@pytest.fixture
-def received_events() -> Iterator[list[InputItem]]:
-    """Collects the input items inputItemChanged is emitted for.
-
-    Resets the notifier singleton to avoid tests interacting with each other.
-    """
-    InputItemNotifier().flush()
-    input_items: list[InputItem] = []
-    signal.inputItemChanged.connect(input_items.append)
-    yield input_items
-    signal.inputItemChanged.disconnect(input_items.append)
-    InputItemNotifier().flush()
-
-
 def test_notify_input_item_changed_emits_only_after_caller_returns(
-    received_events: list[InputItem], qtbot: pytestqt.qtbot.QtBot
+    notified_input_items: list[InputItem], qtbot: pytestqt.qtbot.QtBot
 ) -> None:
     input_item = _create_button(Profile(), 1)
 
     notify_input_item_changed(input_item)
 
-    assert received_events == []
+    assert notified_input_items == []
     qtbot.waitUntil(
-        lambda: received_events == [input_item], timeout=IMMEDIATE_EMIT_TIMEOUT_MS
+        lambda: notified_input_items == [input_item], timeout=IMMEDIATE_EMIT_TIMEOUT_MS
     )
 
 
 def test_notify_input_item_changed_debounced_emits_after_edits_pause(
-    received_events: list[InputItem], qtbot: pytestqt.qtbot.QtBot
+    notified_input_items: list[InputItem], qtbot: pytestqt.qtbot.QtBot
 ) -> None:
     input_item = _create_button(Profile(), 1)
 
@@ -76,9 +55,9 @@ def test_notify_input_item_changed_debounced_emits_after_edits_pause(
     notify_input_item_changed(input_item, debounce=True)
     qtbot.wait(TYPING_PAUSE_MS)
 
-    assert received_events == []
+    assert notified_input_items == []
     qtbot.waitUntil(
-        lambda: received_events == [input_item], timeout=DEBOUNCE_INTERVAL_MS
+        lambda: notified_input_items == [input_item], timeout=DEBOUNCE_INTERVAL_MS
     )
 
 
@@ -91,7 +70,7 @@ def test_notify_input_item_changed_debounced_emits_after_edits_pause(
     ],
 )
 def test_notify_input_item_changed_mixed_debounce_emits_both_immediately(
-    received_events: list[InputItem],
+    notified_input_items: list[InputItem],
     qtbot: pytestqt.qtbot.QtBot,
     debounce_flags: list[bool],
 ) -> None:
@@ -102,7 +81,7 @@ def test_notify_input_item_changed_mixed_debounce_emits_both_immediately(
         notify_input_item_changed(input_item, debounce=debounce)
 
     qtbot.waitUntil(
-        lambda: set(received_events) == set(input_items),
+        lambda: set(notified_input_items) == set(input_items),
         timeout=IMMEDIATE_EMIT_TIMEOUT_MS,
     )
-    assert len(received_events) == 2
+    assert len(notified_input_items) == 2

@@ -1,10 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-
 import math
 
 import pytest
@@ -15,7 +10,7 @@ from gremlin.spline import (
 )
 
 
-def cbs(
+def compute_bezier_point(
     t: float,
     p0: tuple[float, float],
     p1: tuple[float, float],
@@ -68,9 +63,9 @@ def test_cubic_bezier_spline_curve() -> None:
 
     assert s(-1.0) == -1.0
     assert s(1.0) == 1.0
-    r = cbs(0.5, *cps)
+    r = compute_bezier_point(0.5, *cps)
     assert s(r[0]) == r[1]
-    r = cbs(0.91, *cps)
+    r = compute_bezier_point(0.91, *cps)
     assert s(r[0]) == r[1]
 
 

@@ -20,7 +20,6 @@ from gremlin import (
     mode_manager,
     shared_state,
 )
-from gremlin.config import Configuration
 from gremlin.profile import Profile
 
 
@@ -45,17 +44,6 @@ def runner() -> code_runner.CodeRunner:
     instance = code_runner.CodeRunner()
     instance._profile = Profile()
     return instance
-
-
-@pytest.fixture
-def set_refresh_on_activation() -> Generator[Callable[[bool], None]]:
-    configuration = Configuration()
-    option = ("global", "behavior", "refresh-axis-on-activation")
-    original_value = configuration.value(*option)
-
-    yield lambda enabled: configuration.set(*option, enabled)
-
-    configuration.set(*option, original_value)
 
 
 @pytest.fixture
@@ -94,7 +82,7 @@ def test_initial_value_uses_axis_index_on_device_with_axis_gaps(
     monkeypatch: pytest.MonkeyPatch, runner: code_runner.CodeRunner
 ) -> None:
     devices = _mock_vjoy_proxy(monkeypatch, (1,))
-    # Axis index 8 is linear index 6 on the conftest device.
+    # Axis index 8 is linear index 6 on the fake device.
     runner._profile.settings.set_initial_vjoy_axis_value(vid=1, aid=8, value=0.5)
 
     runner._apply_vjoy_initial_values()
@@ -186,9 +174,9 @@ def test_axis_with_non_zero_snapshot_keeps_its_value(
 def test_activation_order_mouse_motion_resume_initial_values_then_single_refresh(
     runner: code_runner.CodeRunner,
     activation_calls: list[str],
-    set_refresh_on_activation: Callable[[bool], None],
+    set_config_option: Callable[[str, str, str, object], None],
 ) -> None:
-    set_refresh_on_activation(True)
+    set_config_option("global", "behavior", "refresh-axis-on-activation", True)
 
     runner.start(Profile())
 
@@ -203,9 +191,9 @@ def test_activation_order_mouse_motion_resume_initial_values_then_single_refresh
 def test_activation_skips_axis_refresh_when_option_is_off(
     runner: code_runner.CodeRunner,
     activation_calls: list[str],
-    set_refresh_on_activation: Callable[[bool], None],
+    set_config_option: Callable[[str, str, str, object], None],
 ) -> None:
-    set_refresh_on_activation(False)
+    set_config_option("global", "behavior", "refresh-axis-on-activation", False)
 
     runner.start(Profile())
 
@@ -216,9 +204,9 @@ def test_activation_skips_axis_refresh_when_option_is_off(
 def test_mode_change_refreshes_axes_when_activation_option_is_off(
     runner: code_runner.CodeRunner,
     activation_calls: list[str],
-    set_refresh_on_activation: Callable[[bool], None],
+    set_config_option: Callable[[str, str, str, object], None],
 ) -> None:
-    set_refresh_on_activation(False)
+    set_config_option("global", "behavior", "refresh-axis-on-activation", False)
     runner.start(Profile())
     activation_calls.clear()
 

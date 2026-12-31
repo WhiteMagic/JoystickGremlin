@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import pytest
 from PySide6 import QtCore
 
@@ -11,25 +7,15 @@ from gremlin.ui.profile import (
     LabelValueSelectionModel,
     reuse_or_replace_selection_model,
 )
-
-
-@pytest.fixture
-def scheduled_deletions(
-    monkeypatch: pytest.MonkeyPatch,
-) -> list[LabelValueSelectionModel]:
-    # Mock Qt's deleteLater behavior.
-    scheduled: list[LabelValueSelectionModel] = []
-
-    def record(model: LabelValueSelectionModel) -> None:
-        scheduled.append(model)
-
-    monkeypatch.setattr(LabelValueSelectionModel, "deleteLater", record)
-    return scheduled
+from test.unit.helpers import record_scheduled_deletions
 
 
 def test_reuse_returns_matching_model(
-    scheduled_deletions: list[LabelValueSelectionModel],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    scheduled_deletions = record_scheduled_deletions(
+        monkeypatch, LabelValueSelectionModel
+    )
     owner = QtCore.QObject()
     current = LabelValueSelectionModel(["A", "B"], ["1", "2"], parent=owner)
 
@@ -48,11 +34,14 @@ def test_reuse_returns_matching_model(
     ],
 )
 def test_replace_creates_owned_model_and_deletes_current(
-    scheduled_deletions: list[LabelValueSelectionModel],
+    monkeypatch: pytest.MonkeyPatch,
     labels: list[str],
     values: list[str],
     bootstrap: list[str],
 ) -> None:
+    scheduled_deletions = record_scheduled_deletions(
+        monkeypatch, LabelValueSelectionModel
+    )
     owner = QtCore.QObject()
     current = LabelValueSelectionModel(["A", "B"], ["1", "2"], parent=owner)
 
@@ -75,8 +64,9 @@ def test_replace_without_current_creates_owned_model() -> None:
 
 
 def test_replace_keeps_selected_value(
-    scheduled_deletions: list[LabelValueSelectionModel],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    record_scheduled_deletions(monkeypatch, LabelValueSelectionModel)
     owner = QtCore.QObject()
     current = LabelValueSelectionModel(["A", "B"], ["1", "2"], parent=owner)
     current.currentValue = "2"
@@ -89,8 +79,9 @@ def test_replace_keeps_selected_value(
 
 
 def test_replace_without_selected_value_starts_at_first_entry(
-    scheduled_deletions: list[LabelValueSelectionModel],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    record_scheduled_deletions(monkeypatch, LabelValueSelectionModel)
     owner = QtCore.QObject()
     current = LabelValueSelectionModel(["A", "B"], ["1", "2"], parent=owner)
     current.currentValue = "2"
@@ -101,8 +92,9 @@ def test_replace_without_selected_value_starts_at_first_entry(
 
 
 def test_replace_empty_current_starts_at_first_entry(
-    scheduled_deletions: list[LabelValueSelectionModel],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    record_scheduled_deletions(monkeypatch, LabelValueSelectionModel)
     owner = QtCore.QObject()
     current = LabelValueSelectionModel([], [], parent=owner)
 

@@ -1,17 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import pathlib
 import uuid
+from collections.abc import Callable
 
 import pytest
 
-import gremlin.mode_manager
-import gremlin.plugin_manager
-import gremlin.shared_state
 from gremlin.config import Configuration
 from gremlin.error import GremlinError
 from gremlin.mode_manager import (
@@ -22,9 +16,6 @@ from gremlin.profile import (
     ModeHierarchy,
     Profile,
 )
-
-_PROFILE_MODE_HIERARCHY = "profile_mode_hierarchy.xml"
-_PROFILE_REALISTIC = "profile_realistic.xml"
 
 
 class TestModeHierarchy:
@@ -72,7 +63,7 @@ class TestModeHierarchy:
         assert set(mh.mode_names()) == {"Default", "Second", "Third"}
 
     def test_delete_moves_all_children_to_grandparent(
-        self, tmp_path: pathlib.Path
+        self, save_and_reload_profile: Callable[[Profile], Profile]
     ) -> None:
         p = Profile()
         for name in ["Top", "Middle", "First", "Second"]:
@@ -83,10 +74,7 @@ class TestModeHierarchy:
 
         p.modes.delete_mode("Middle")
 
-        profile_path = tmp_path / "profile.xml"
-        p.to_xml(profile_path)
-        reloaded = Profile()
-        reloaded.from_xml(profile_path)
+        reloaded = save_and_reload_profile(p)
 
         assert set(reloaded.modes.mode_names()) == {
             "Default",
@@ -98,15 +86,13 @@ class TestModeHierarchy:
         assert reloaded.modes.find_mode("Second").parent.value == "Top"
 
     def test_parents_survive_round_trip(
-        self, xml_dir: pathlib.Path, tmp_path: pathlib.Path
+        self,
+        load_profile: Callable[[str], Profile],
+        save_and_reload_profile: Callable[[Profile], Profile],
     ) -> None:
-        p = Profile()
-        p.from_xml(str(xml_dir / _PROFILE_MODE_HIERARCHY))
+        p = load_profile("profile_mode_hierarchy.xml")
 
-        profile_path = tmp_path / "profile.xml"
-        p.to_xml(profile_path)
-        reloaded = Profile()
-        reloaded.from_xml(profile_path)
+        reloaded = save_and_reload_profile(p)
 
         assert {
             node.value: node.parent.value for node in reloaded.modes.mode_list()
@@ -165,9 +151,10 @@ class TestModeHierarchy:
         assert mh.find_mode("Default").parent.value == "Second"
         assert mh.find_mode("Default").parent == mh.find_mode("Second")
 
-    def test_complex_modifications(self, xml_dir: pathlib.Path) -> None:
-        p = Profile()
-        p.from_xml(str(xml_dir / _PROFILE_REALISTIC))
+    def test_complex_modifications(
+        self, load_profile: Callable[[str], Profile]
+    ) -> None:
+        p = load_profile("profile_realistic.xml")
         mh = p.modes
 
         assert set(mh.mode_names()) == {"Default", "Second", "Child"}
@@ -185,46 +172,28 @@ class TestModeHierarchy:
 
 
 class TestModeManager:
-    def test_last_mode_skips_temporary(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        p = Profile()
-        p.fpath = pathlib.Path("C:/profiles/test.xml")
-        gremlin.shared_state.current_profile = p
+    def test_last_mode_skips_temporary(
+        self,
+        current_profile: Profile,
+        set_config_option: Callable[[str, str, str, object], None],
+    ) -> None:
+        current_profile.fpath = pathlib.Path("C:/profiles/test.xml")
 
-        cfg = Configuration()
-        # Keep the per-profile map out of the real configuration file.
-        stored: dict[str, str] = {}
-        original_value = cfg.value
-        original_set = cfg.set
-        monkeypatch.setattr(
-            cfg,
-            "value",
-            lambda section, group, name: (
-                dict(stored)
-                if name == "last-mode-per-profile"
-                else original_value(section, group, name)
-            ),
-        )
-        monkeypatch.setattr(
-            cfg,
-            "set",
-            lambda section, group, name, value: (
-                stored.update(value)
-                if name == "last-mode-per-profile"
-                else original_set(section, group, name, value)
-            ),
-        )
+        set_config_option("global", "internal", "last-mode-per-profile", {})
 
         mm = ModeManager()
         mm.reset()
         mm.switch_to(Mode("A", mm.current.name))
-        assert stored == {str(p.fpath): "A"}
+        assert Configuration().value("global", "internal", "last-mode-per-profile") == {
+            str(current_profile.fpath): "A"
+        }
 
         mm.temporary(Mode("B", "A"))
-        assert stored == {str(p.fpath): "A"}
+        assert Configuration().value("global", "internal", "last-mode-per-profile") == {
+            str(current_profile.fpath): "A"
+        }
 
-    def test_mode_changed_reports_previous_mode(self) -> None:
-        gremlin.shared_state.current_profile = Profile()
-
+    def test_mode_changed_reports_previous_mode(self, current_profile: Profile) -> None:
         mm = ModeManager()
         mm.reset()
         changes: list[tuple[str, str]] = []
@@ -243,13 +212,13 @@ class TestModeManager:
 
         assert changes == [("A", "Default"), ("B", "A"), ("A", "B"), ("B", "A")]
 
-    def test_cycling(self) -> None:
-        p = Profile()
-        gremlin.shared_state.current_profile = p
-
+    def test_cycling(
+        self,
+        current_profile: Profile,
+        set_config_option: Callable[[str, str, str, object], None],
+    ) -> None:
         mm = ModeManager()
-        cfg = Configuration()
-        cfg.set("action", "change-mode", "resolution-mode", "Oldest")
+        set_config_option("action", "change-mode", "resolution-mode", "Oldest")
         mm.reset()
         mm.switch_to(Mode("A", None))
         mm.switch_to(Mode("B", "A"))
@@ -261,7 +230,7 @@ class TestModeManager:
         assert ml[1].name == "A"
         assert ml[2].name == "B"
 
-        cfg.set("action", "change-mode", "resolution-mode", "Newest")
+        set_config_option("action", "change-mode", "resolution-mode", "Newest")
         mm.reset()
         mm.switch_to(Mode("A", None))
         mm.switch_to(Mode("B", "A"))
@@ -274,15 +243,15 @@ class TestModeManager:
         assert ml[1].name == "A"
         assert ml[2].name == "B"
 
-    def test_temporaries(self) -> None:
-        p = Profile()
-        gremlin.shared_state.current_profile = p
-
+    def test_temporaries(
+        self,
+        current_profile: Profile,
+        set_config_option: Callable[[str, str, str, object], None],
+    ) -> None:
         mm = ModeManager()
 
         # Simple case with oldest mode retainment
-        cfg = Configuration()
-        cfg.set("action", "change-mode", "resolution-mode", "Oldest")
+        set_config_option("action", "change-mode", "resolution-mode", "Oldest")
         mm.reset()
         mm.switch_to(Mode("A", None))
         mm.switch_to(Mode("B", "A"))
@@ -302,7 +271,7 @@ class TestModeManager:
         assert ml[4].is_temporary
 
         # Newest mode retainment with requirement to keep some older modes
-        cfg.set("action", "change-mode", "resolution-mode", "Newest")
+        set_config_option("action", "change-mode", "resolution-mode", "Newest")
         mm.reset()
         mm.switch_to(Mode("A", None))
         mm.switch_to(Mode("B", "A"))

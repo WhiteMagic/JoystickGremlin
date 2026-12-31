@@ -13,17 +13,15 @@ from test.application.ui_interaction import (
     set_spin_box_value,
 )
 
-ACTION = "Split Axis"
-
 
 def test_settings(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = add_logical_input_with_action(ui, "Axis", ACTION)
+    label, action = add_logical_input_with_action(ui, "Axis", "Split Axis")
     set_spin_box_value(ui, ui.find_item("splitValueSpinBox", action), 0.3)
     action = add_child_action(ui, action, "Lower / left", "Description")
     action = add_child_action(ui, action, "Upper / right", "Description")
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("splitValueSpinBox", action).property("value") == pytest.approx(
+    action = reload_action(ui, empty_profile, label, "Split Axis")
+    assert ui.get_item_property("splitValueSpinBox", "value", action) == pytest.approx(
         0.3
     )
     find_child_action(ui, action, "lower", "Description")

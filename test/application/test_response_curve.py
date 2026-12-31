@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import pathlib
-from typing import cast
 
 import pytest
 import pytestqt.exceptions
@@ -17,13 +16,12 @@ from gremlin.types import Point2D
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
     add_logical_input_with_action,
-    number_field_value,
+    get_range_slider_values,
     reload_action,
-    set_number_field,
+    set_number_field_value,
     set_spin_box_value,
 )
 
-ACTION = "Response Curve"
 CURVE_TYPES: dict[str, type[spline.AbstractCurve]] = {
     "Piecewise Linear": spline.PiecewiseLinear,
     "Cubic Spline": spline.CubicSpline,
@@ -33,15 +31,11 @@ CURVE_TYPES: dict[str, type[spline.AbstractCurve]] = {
 type Points = list[tuple[float, float]]
 
 
-def _add_response_curve(ui: UiDriver) -> tuple[str, QtQuick.QQuickItem]:
-    return add_logical_input_with_action(ui, "Axis", ACTION)
-
-
-def _response_curve() -> ResponseCurveData:
+def _get_response_curve() -> ResponseCurveData:
     """Returns the profile's only Response Curve."""
     library = gremlin.ui.backend.Backend().profile.library
     (action,) = library.actions_by_type(ResponseCurveData)
-    return cast(ResponseCurveData, action)
+    return action
 
 
 def _select_curve_type(
@@ -53,17 +47,19 @@ def _select_curve_type(
         other_type = next(name for name in CURVE_TYPES if name != curve_type)
         ui.select(combo, other_type)
     ui.select(combo, curve_type)
-    ui.wait_until(lambda: type(_response_curve().curve) is CURVE_TYPES[curve_type])
+    ui.wait_until(lambda: type(_get_response_curve().curve) is CURVE_TYPES[curve_type])
 
 
-def _curve_position(area: QtQuick.QQuickItem, x: float, y: float) -> QtCore.QPointF:
+def _get_position_in_area(
+    area: QtQuick.QQuickItem, x: float, y: float
+) -> QtCore.QPointF:
     """Maps curve coordinates to coordinates of the curve's area."""
     return QtCore.QPointF((x + 1) / 2 * area.width(), (1 - y) / 2 * area.height())
 
 
 def _add_point(ui: UiDriver, action: QtQuick.QQuickItem, x: float, y: float) -> None:
     area = ui.find_item("curveArea", action)
-    ui.double_click(area, _curve_position(area, x, y))
+    ui.double_click(area, _get_position_in_area(area, x, y))
 
 
 def _drag_to(
@@ -78,36 +74,30 @@ def _drag_to(
     ui.drag_item_from_to(
         item,
         QtCore.QPointF(item.width() / 2, item.height() / 2),
-        item.mapFromItem(area, _curve_position(area, x, y)),
+        item.mapFromItem(area, _get_position_in_area(area, x, y)),
     )
-
-
-def _find_point(
-    ui: UiDriver, action: QtQuick.QQuickItem, index: int
-) -> QtQuick.QQuickItem:
-    return ui.find_item(f"curvePoint_{index}", action)
 
 
 def _select_point(ui: UiDriver, action: QtQuick.QQuickItem, index: int) -> None:
     """Clicks the point, then waits for the coordinate spinboxes to show it."""
-    ui.click(_find_point(ui, action, index))
-    x = _centers()[index][0]
+    ui.click(ui.find_item(f"curvePoint_{index}", action))
+    x = _get_point_centers()[index][0]
     spin_box = ui.find_item("xCoordinateSpinBox", action)
     ui.wait_until(lambda: spin_box.property("value") == pytest.approx(x, abs=0.01))
 
 
-def _coordinates(point: Point2D) -> tuple[float, float]:
+def _get_coordinates(point: Point2D) -> tuple[float, float]:
     return point.x, point.y
 
 
-def _centers() -> Points:
+def _get_point_centers() -> Points:
     return [
-        _coordinates(
+        _get_coordinates(
             point.center
             if isinstance(point, spline.CubicBezierSpline.ControlPoint)
             else point
         )
-        for point in _response_curve().curve.control_points()
+        for point in _get_response_curve().curve.control_points()
     ]
 
 
@@ -116,7 +106,7 @@ def _wait_for_points(ui: UiDriver, expected: Points) -> None:
 
     # One pixel of the curve is about 0.0044.
     def matches() -> bool:
-        actual = _centers()
+        actual = _get_point_centers()
         return len(actual) == len(expected) and all(
             coordinate == pytest.approx(expected_coordinate, abs=0.01)
             for point, expected_point in zip(actual, expected, strict=True)
@@ -129,12 +119,12 @@ def _wait_for_points(ui: UiDriver, expected: Points) -> None:
         ui.wait_until(matches)
     except pytestqt.exceptions.TimeoutError:
         pass
-    assert matches(), f"Control points are {_centers()} instead of {expected}"
+    assert matches(), f"Control points are {_get_point_centers()} instead of {expected}"
 
 
 @pytest.mark.parametrize("curve_type", CURVE_TYPES)
 def test_points(ui: UiDriver, empty_profile: pathlib.Path, curve_type: str) -> None:
-    label, action = _add_response_curve(ui)
+    label, action = add_logical_input_with_action(ui, "Axis", "Response Curve")
     _select_curve_type(ui, action, curve_type)
     _wait_for_points(ui, [(-1.0, -1.0), (1.0, 1.0)])
 
@@ -143,7 +133,7 @@ def test_points(ui: UiDriver, empty_profile: pathlib.Path, curve_type: str) -> N
     _add_point(ui, action, 0.5, -0.2)
     _wait_for_points(ui, [(-1.0, -1.0), (-0.5, 0.2), (0.5, -0.2), (1.0, 1.0)])
 
-    _drag_to(ui, action, _find_point(ui, action, 1), -0.4, 0.6)
+    _drag_to(ui, action, ui.find_item("curvePoint_1", action), -0.4, 0.6)
     _wait_for_points(ui, [(-1.0, -1.0), (-0.4, 0.6), (0.5, -0.2), (1.0, 1.0)])
 
     _select_point(ui, action, 2)
@@ -158,21 +148,21 @@ def test_points(ui: UiDriver, empty_profile: pathlib.Path, curve_type: str) -> N
     ui.click(ui.find_item("invertCurveButton", action))
     _wait_for_points(ui, [(-1.0, 1.0), (0.3, 0.5), (1.0, -1.0)])
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("curveTypeCombo", action).property("currentText") == curve_type
+    action = reload_action(ui, empty_profile, label, "Response Curve")
+    assert ui.get_item_property("curveTypeCombo", "currentText", action) == curve_type
     _wait_for_points(ui, [(-1.0, 1.0), (0.3, 0.5), (1.0, -1.0)])
     # The reloaded editor selects the first point.
-    assert ui.find_item("xCoordinateSpinBox", action).property(
-        "value"
-    ) == pytest.approx(-1.0)
-    assert ui.find_item("yCoordinateSpinBox", action).property(
-        "value"
-    ) == pytest.approx(1.0)
+    assert ui.get_item_property("xCoordinateSpinBox", "value", action) == pytest.approx(
+        -1.0
+    )
+    assert ui.get_item_property("yCoordinateSpinBox", "value", action) == pytest.approx(
+        1.0
+    )
 
 
 @pytest.mark.parametrize("curve_type", CURVE_TYPES)
 def test_symmetric(ui: UiDriver, empty_profile: pathlib.Path, curve_type: str) -> None:
-    label, action = _add_response_curve(ui)
+    label, action = add_logical_input_with_action(ui, "Axis", "Response Curve")
     _select_curve_type(ui, action, curve_type)
 
     ui.click(ui.find_item("symmetricCheckBox", action))
@@ -193,7 +183,7 @@ def test_symmetric(ui: UiDriver, empty_profile: pathlib.Path, curve_type: str) -
         ],
     )
 
-    _drag_to(ui, action, _find_point(ui, action, 1), -0.6, -0.4)
+    _drag_to(ui, action, ui.find_item("curvePoint_1", action), -0.6, -0.4)
     _wait_for_points(
         ui,
         [
@@ -213,59 +203,53 @@ def test_symmetric(ui: UiDriver, empty_profile: pathlib.Path, curve_type: str) -
     _wait_for_points(ui, symmetric_points)
 
     # The symmetric flag isn't saved, the mirrored points are.
-    reload_action(ui, empty_profile, label, ACTION)
+    reload_action(ui, empty_profile, label, "Response Curve")
     _wait_for_points(ui, symmetric_points)
 
 
 def test_bezier_handles(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = _add_response_curve(ui)
+    label, action = add_logical_input_with_action(ui, "Axis", "Response Curve")
     _select_curve_type(ui, action, "Cubic Bezier Spline")
     _add_point(ui, action, 0.2, 0.1)
     _wait_for_points(ui, [(-1.0, -1.0), (0.2, 0.1), (1.0, 1.0)])
 
-    point = _find_point(ui, action, 1)
+    point = ui.find_item("curvePoint_1", action)
     _drag_to(ui, action, ui.find_item("leftHandle", point), 0.0, -0.2)
-    point = _find_point(ui, action, 1)
+    point = ui.find_item("curvePoint_1", action)
     _drag_to(ui, action, ui.find_item("rightHandle", point), 0.4, 0.4)
 
     def handles() -> list[float]:
-        middle_point = cast(
-            spline.CubicBezierSpline.ControlPoint,
-            _response_curve().curve.control_points()[1],
-        )
+        middle_point = _get_response_curve().curve.control_points()[1]
+        assert isinstance(middle_point, spline.CubicBezierSpline.ControlPoint)
         assert middle_point.handle_left is not None
         assert middle_point.handle_right is not None
         return [
-            *_coordinates(middle_point.handle_left),
-            *_coordinates(middle_point.handle_right),
+            *_get_coordinates(middle_point.handle_left),
+            *_get_coordinates(middle_point.handle_right),
         ]
 
     dragged_handles = pytest.approx([0.0, -0.2, 0.4, 0.4], abs=0.01)
     ui.wait_for_value(handles, dragged_handles)
 
-    reload_action(ui, empty_profile, label, ACTION)
+    reload_action(ui, empty_profile, label, "Response Curve")
     _wait_for_points(ui, [(-1.0, -1.0), (0.2, 0.1), (1.0, 1.0)])
     assert handles() == dragged_handles
 
 
 def test_deadzone(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = _add_response_curve(ui)
+    label, action = add_logical_input_with_action(ui, "Axis", "Response Curve")
     lower_slider = ui.find_item("lowerDeadzoneSlider", action)
     upper_slider = ui.find_item("upperDeadzoneSlider", action)
-    set_number_field(ui, ui.find_item("firstValueField", lower_slider), -0.9)
-    set_number_field(ui, ui.find_item("secondValueField", lower_slider), -0.1)
-    set_number_field(ui, ui.find_item("firstValueField", upper_slider), 0.1)
-    set_number_field(ui, ui.find_item("secondValueField", upper_slider), 0.9)
+    set_number_field_value(ui, ui.find_item("firstValueField", lower_slider), -0.9)
+    set_number_field_value(ui, ui.find_item("secondValueField", lower_slider), -0.1)
+    set_number_field_value(ui, ui.find_item("firstValueField", upper_slider), 0.1)
+    set_number_field_value(ui, ui.find_item("secondValueField", upper_slider), 0.9)
     expected = [-0.9, -0.1, 0.1, 0.9]
-    assert _response_curve().deadzone == pytest.approx(expected)
+    assert _get_response_curve().deadzone == pytest.approx(expected)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert _response_curve().deadzone == pytest.approx(expected)
+    action = reload_action(ui, empty_profile, label, "Response Curve")
+    assert _get_response_curve().deadzone == pytest.approx(expected)
     lower_slider = ui.find_item("lowerDeadzoneSlider", action)
     upper_slider = ui.find_item("upperDeadzoneSlider", action)
-    shown = [
-        number_field_value(ui.find_item(field, slider))
-        for slider in [lower_slider, upper_slider]
-        for field in ["firstValueField", "secondValueField"]
-    ]
-    assert shown == pytest.approx(expected)
+    assert get_range_slider_values(ui, lower_slider) == pytest.approx([-0.9, -0.1])
+    assert get_range_slider_values(ui, upper_slider) == pytest.approx([0.1, 0.9])

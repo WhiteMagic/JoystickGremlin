@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
 
 import pytest
 
@@ -18,8 +17,8 @@ HAT_MACROS_AXIS_1 = (
 )
 
 
-def test_simple(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+def test_simple(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.0
 
     expected_event_sequence = [
@@ -42,10 +41,8 @@ def test_simple(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
         assert entry == jgbot.next_event()
 
 
-def test_repeat(
-    jgbot: JoystickGremlinBot, profile_dir: Path, subtests: pytest.Subtests
-) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+def test_repeat(jgbot: JoystickGremlinBot, subtests: pytest.Subtests) -> None:
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.05
 
     expected_event_sequence = [
@@ -63,8 +60,8 @@ def test_repeat(
                 assert entry == jgbot.next_event()
 
 
-def test_trigger_on_release(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+def test_trigger_on_release(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.0
 
     jgbot.press_button("Macro on release [out_button_1]")
@@ -75,15 +72,13 @@ def test_trigger_on_release(jgbot: JoystickGremlinBot, profile_dir: Path) -> Non
     # Ensure macro is executed upon button release.
     jgbot.release_button("Macro on release [out_button_1]")
     jgbot.wait(0.05)
-    assert EventSpec("out_button_1", True) == jgbot.next_event()
-    assert EventSpec("out_button_1", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_button_1")
 
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
-def test_hat_single(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+def test_hat_single(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.0
 
     jgbot.set_axis_absolute("out_axis_1", 0.12)
@@ -93,8 +88,8 @@ def test_hat_single(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert jgbot.axis("out_axis_1") == pytest.approx(0.17, abs=0.01)
 
 
-def test_hat_count(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+def test_hat_count(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.0
 
     jgbot.set_axis_absolute("out_axis_1", -0.15)
@@ -108,8 +103,8 @@ def test_hat_count(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
 
 
 @pytest.mark.flaky(reruns=5)
-def test_hat_toggle(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+def test_hat_toggle(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.0
 
     jgbot.set_axis_absolute("out_axis_1", -0.15)
@@ -126,14 +121,13 @@ def test_hat_toggle(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert jgbot.event_count() == 0
     jgbot.set_hat_direction(HAT_MACROS_AXIS_1, HatDirection.South)
     jgbot.set_hat_direction(HAT_MACROS_AXIS_1, HatDirection.Center)
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
 def test_preemptive_exclusive_pauses_and_resumes_macro(
-    jgbot: JoystickGremlinBot, profile_dir: Path
+    jgbot: JoystickGremlinBot,
 ) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.0
 
     # Start a continuously repeating, non-exclusive macro.
@@ -163,9 +157,9 @@ def test_preemptive_exclusive_pauses_and_resumes_macro(
 
 
 def test_non_preemptive_exclusive_waits_for_running_macro(
-    jgbot: JoystickGremlinBot, profile_dir: Path
+    jgbot: JoystickGremlinBot,
 ) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.0
 
     # Start a continuously repeating, non-exclusive macro.
@@ -185,12 +179,11 @@ def test_non_preemptive_exclusive_waits_for_running_macro(
 
     # Terminate the running macro, allowing the exclusive one to dispatch.
     jgbot.release_button("Macro hold [out_axis_2]")
-    assert EventSpec("out_button_4", True) == jgbot.next_event()
-    assert EventSpec("out_button_4", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_button_4")
 
 
-def test_hat_hold(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "macro.xml")
+def test_hat_hold(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("macro.xml")
     MacroManager().default_delay = 0.05
 
     # Set axis state and wait to ensure synchronization.
@@ -206,5 +199,4 @@ def test_hat_hold(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
 
     assert jgbot.event_count() == 0
     jgbot.set_hat_direction(HAT_MACROS_AXIS_1, HatDirection.Center)
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()

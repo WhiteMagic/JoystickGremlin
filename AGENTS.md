@@ -39,6 +39,8 @@ poetry run pyside6-rcc resources.qrc -o resources.py
 ```
 
 - Never run plain `poetry run pytest`: `test/application` fails when it shares a session with a suite that already created the application.
+- Code that imports Gremlin outside pytest, such as a `python -c` snippet, has to import `test.redirect_user_profile` first.
+  Otherwise it writes the user's real configuration file.
 - Let ruff change the files.
   Never turn its output into manual edits.
 - Generated files are never edited by hand:
@@ -184,6 +186,10 @@ An action is invalid when its `user_feedback()` contains an error, so don't over
 | `test/integration/` | Legacy, needs vJoy. Fix existing tests, never add new ones |
 
 - Use the fixtures in `test/conftest.py` and the `conftest.py` of each suite.
+  Plain helpers live in `test/unit/helpers.py`, `test/application/ui_interaction.py` and the modules directly in `test/`.
+- Keep a helper in the test file that uses it, move it to the suite once a second file needs it, and to `test/` once a second suite does.
+- Don't add fixtures or helpers that only call another one with fixed arguments.
+  Every test names the profile it loads in its own body.
 - Use `pytest.raises()` for exceptions.
 - Before adding a new test, run `/gremlin-test-review gate` with the behavior to test, the intended level, and the draft test.
   Follow its verdict.

@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
-
-import pytest
 
 from gremlin.types import HatDirection
 
 from .conftest import JoystickGremlinBot
 
 
-def test_basic(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "hat_to_buttons.xml")
+def test_basic(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("hat_to_buttons.xml")
 
     jgbot.set_hat_direction(
         "Hat Buttons - N,S: out_north_south, E: out_east", HatDirection.North
@@ -34,12 +31,11 @@ def test_basic(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.set_hat_direction(
         "Hat Buttons - N,S: out_north_south, E: out_east", HatDirection.West
     )
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
-def test_transition(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "hat_to_buttons.xml")
+def test_transition(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("hat_to_buttons.xml")
 
     jgbot.set_hat_direction(
         "Hat Buttons - N,S: out_north_south, E: out_east", HatDirection.North
@@ -57,8 +53,8 @@ def test_transition(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert not jgbot.button("out_east")
 
 
-def test_transition_multiple(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "hat_to_buttons.xml")
+def test_transition_multiple(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("hat_to_buttons.xml")
 
     jgbot.set_hat_direction(
         "Hat Buttons - N,S: out_north_south, E: out_east", HatDirection.North

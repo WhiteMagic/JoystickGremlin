@@ -257,7 +257,7 @@ From [Project] unless noted.
 
 **Level 1 — `test/unit/`**
 - Exercise a module through its public API.
-  Profile parsing tests load XML from `test/unit/xml/` via the `xml_dir` fixture.
+  Profile parsing tests load XML from `test/unit/xml/` via the `load_profile` fixture.
 - Qt item models: assert on model data/role output; run pytest-qt's `qtmodeltester` from the fixture that builds the model, rather than hand-written checks of `rowCount`/`index` mechanics or a dedicated contract test [pytest-qt: Model tester].
 - Session-wide singletons (`EventListener`, `Backend`, `ModeManager`, `Configuration`) are set up once per session (see `test/conftest.py`); a unit test that mutates them without restoring state is **nondeterministic**.
 
@@ -265,7 +265,7 @@ From [Project] unless noted.
 - Configure behavior in a profile under `profiles/` (based on `template.xml`) with descriptive input labels (naming rules in the folder's `README.md`), load it with `jgbot.load_profile`, drive inputs by label with `jgbot.press_button`, `tap_button`, `hold_button`, `set_axis_absolute`, `set_hat_direction`, etc.
 - Assert on emitted events with `jgbot.next_event()` compared to `EventSpec(label, value)`, and on output state via `jgbot.axis/button/hat`.
   Asserting internal action state instead is **implementation-coupled**.
-- Assert absence of extra events with `pytest.raises(jgbot.qtbot.TimeoutError): jgbot.next_event()` — that is the established pattern.
+- Assert absence of extra events with `jgbot.assert_no_more_events()`.
 - Timing tests depend on `jgbot.wait(...)` and hold durations; keep margins relative to the configured time windows and say why a duration was chosen.
   A test needing `@pytest.mark.flaky(reruns=...)` is a quality issue for `gremlin-test-quality`, not a reason to delete.
 - This is the right level for user bug reports involving action combinations (the README names easy reproduction from bug reports as a goal).

@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
-
-import pytest
 
 from .conftest import (
     EventSpec,
@@ -10,8 +7,8 @@ from .conftest import (
 )
 
 
-def test_short_press(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "smart_toggle.xml")
+def test_short_press(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("smart_toggle.xml")
 
     # Check that tapping the button toggles the output on and off.
     assert not jgbot.button("out_button")
@@ -29,21 +26,16 @@ def test_short_press(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.hold_button("Smart Toggle 0.2: out_button", 0.1)
     assert EventSpec("out_button", True) == jgbot.next_event()
 
-    # Ensure no additional events are generated.
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
-def test_long_press(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "smart_toggle.xml")
+def test_long_press(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("smart_toggle.xml")
 
     # Ensure holding and releasing the button after the threshold time
     # results in hold instead of toggle behavior.
     assert not jgbot.button("out_button")
     jgbot.hold_button("Smart Toggle 0.2: out_button", 0.25)
-    assert EventSpec("out_button", True) == jgbot.next_event()
-    assert EventSpec("out_button", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_button")
 
-    # Ensure no additional events are generated.
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()

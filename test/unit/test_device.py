@@ -1,43 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable
 
 import pytest
 
-from gremlin import shared_state
 from gremlin.logical_device import LogicalDevice
 from gremlin.profile import Profile
 from gremlin.types import InputType
 from gremlin.ui.device import Device, device_and_input_names
-from test.unit.conftest import get_fake_device_guid
+from test.fake_devices import get_fake_device_guid
 
 # Stored as "Stale Name" in device_names.xml, connected as "pJoy Pro".
 _CONNECTED_UUID = get_fake_device_guid(is_virtual=False).uuid
 # Stored as "Test Stick" in device_names.xml, not connected.
 _STORED_UUID = uuid.UUID("31917F19-7839-4B75-A102-2E354921EC32")
 _UNKNOWN_UUID = uuid.uuid4()
-
-
-@pytest.fixture
-def device_names_profile(xml_dir: pathlib.Path) -> Iterator[None]:
-    previous = shared_state.current_profile
-    shared_state.current_profile = Profile()
-    shared_state.current_profile.from_xml(xml_dir / "device_names.xml")
-    yield
-    shared_state.current_profile = previous
-
-
-@pytest.fixture
-def reset_logical() -> Iterator[None]:
-    LogicalDevice().reset()
-    yield
-    LogicalDevice().reset()
 
 
 @pytest.mark.parametrize(
@@ -48,8 +26,11 @@ def reset_logical() -> Iterator[None]:
         pytest.param(_UNKNOWN_UUID, "Unknown Joystick", id="unknown"),
     ],
 )
-@pytest.mark.usefixtures("device_names_profile")
-def test_device_name(device_uuid: uuid.UUID, expected: str) -> None:
+def test_device_name(
+    load_profile: Callable[[str], Profile], device_uuid: uuid.UUID, expected: str
+) -> None:
+    load_profile("device_names.xml")
+
     device_name, _ = device_and_input_names(
         device_guid=device_uuid, input_type=InputType.JoystickButton, input_id=2
     )

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
 from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -16,46 +15,36 @@ import dill
 from gremlin import (
     event_handler,
     keyboard,
-    mode_manager,
     util,
     windows_event_hook,
 )
-from gremlin.logical_device import LogicalDevice
 from gremlin.types import (
     AxisNames,
-    Event,
     HatDirection,
-    InputType,
     MouseButton,
 )
+from test.fake_devices import create_device_summary
 
 
 def fake_physical_device(
     index: int, name: str, axes: list[AxisNames]
 ) -> dill.DeviceSummary:
     """Creates a physical device whose inputs all fit the input list unscrolled."""
-    axis_map = (dill._AxisMap * 8)()
-    for linear_index, axis in enumerate(axes, start=1):
-        axis_map[linear_index - 1] = dill._AxisMap(
-            linear_index=linear_index, axis_index=axis.value
-        )
-    return dill.DeviceSummary(
-        dill._DeviceSummary(
-            device_guid=dill._GUID(
-                Data1=0x6A0E0000 + index,
-                Data2=264,
-                Data3=4592,
-                Data4=(128, 4, 68, 69, 83, 84, 0, 0),
-            ),
-            vendor_id=0xBEEF,
-            product_id=index,
-            joystick_id=index + 1,
-            name=name.encode(),
-            axis_count=len(axes),
-            button_count=8,
-            hat_count=2,
-            axis_map=axis_map,
-        )
+    return create_device_summary(
+        guid=dill._GUID(
+            Data1=0x6A0E0000 + index,
+            Data2=264,
+            Data3=4592,
+            Data4=(128, 4, 68, 69, 83, 84, 0, 0),
+        ),
+        vendor_id=0xBEEF,
+        product_id=index,
+        joystick_id=index + 1,
+        name=name,
+        axis_indices=[axis.value for axis in axes],
+        axis_count=len(axes),
+        button_count=8,
+        hat_count=2,
     )
 
 
@@ -121,38 +110,6 @@ class Outputs:
             output.reset_mock()
 
 
-class LogicalInjector:
-    """Injects input through the logical device, as MapToLogicalDeviceFunctor does."""
-
-    def axis(self, label: str, value: float) -> None:
-        self._emit(label, value)
-
-    def button(self, label: str, is_pressed: bool) -> None:
-        self._emit(label, is_pressed)
-
-    def hat(self, label: str, direction: HatDirection) -> None:
-        self._emit(label, direction)
-
-    def _emit(self, label: str, value: float | bool | HatDirection) -> None:
-        logical_input = LogicalDevice()[label]
-        logical_input.update(value)
-
-        is_pressed = value if logical_input.type == InputType.JoystickButton else None
-        event_value = None if logical_input.type == InputType.JoystickButton else value
-        event = Event(
-            event_type=logical_input.type,
-            identifier=logical_input.id,
-            device_guid=LogicalDevice.device_guid,
-            mode=mode_manager.ModeManager().current.name,
-            value=event_value,
-            is_pressed=is_pressed,
-            raw_value=value,
-        )
-        _raise_slot_exceptions(
-            lambda: event_handler.EventListener().joystick_event.emit(event)
-        )
-
-
 class PhysicalInjector:
     """Injects joystick input through DILL's input event callback."""
 
@@ -211,6 +168,10 @@ class KeyboardInjector:
             lambda: event_handler.EventListener()._keyboard_handler(event)
         )
 
+    def tap(self, name: str) -> None:
+        self.key(name, True)
+        self.key(name, False)
+
 
 class MouseInjector:
     """Injects mouse button events through the mouse hook's callback."""
@@ -223,22 +184,13 @@ class MouseInjector:
             lambda: event_handler.EventListener()._mouse_handler(event)
         )
 
+    def tap(self, button: MouseButton) -> None:
+        self.button(button, True)
+        self.button(button, False)
+
 
 def _call_from_input_thread(callback: Callable[[], object]) -> None:
     """Calls callback from outside the main thread, mirroring how real input events
     arrive."""
     with ThreadPoolExecutor(max_workers=1) as executor:
         executor.submit(callback).result()
-
-
-def _raise_slot_exceptions(emit: Callable[[], object]) -> None:
-    """Calls emit and raises the first exception a connected slot raised."""
-    captured: list[BaseException] = []
-    original_hook = sys.excepthook
-    sys.excepthook = lambda _type, exc_value, _traceback: captured.append(exc_value)
-    try:
-        emit()
-    finally:
-        sys.excepthook = original_hook
-    if captured:
-        raise captured[0]
