@@ -2,17 +2,14 @@
 
 import pathlib
 from collections.abc import Callable
-from typing import cast
 
 from PySide6 import QtQuick
 
 from gremlin.base_classes import AbstractActionData
 from gremlin.logical_device import LogicalDevice
-from gremlin.profile import InputItem
 from gremlin.ui.backend import Backend
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
-    action_order,
     add_action,
     add_and_select_logical_input,
     add_logical_input_with_action,
@@ -25,7 +22,8 @@ from test.application.ui_interaction import (
     find_library_row,
     find_new_sequence_divider,
     find_rebuilt_action,
-    library_panel,
+    get_action_order,
+    open_library_panel,
     release_library_entry,
     save_and_reload,
     select_logical_input,
@@ -41,7 +39,7 @@ _NOT_ASSIGNED_EXPANDED = {
 }
 
 
-def _expanded_by_label(ui: UiDriver, panel: QtQuick.QQuickItem) -> dict[str, bool]:
+def _get_expanded_states(ui: UiDriver, panel: QtQuick.QQuickItem) -> dict[str, bool]:
     return {
         row.property("label"): row.property("expanded")
         for row in ui.find_where(lambda item: item.objectName() == "libraryRow", panel)
@@ -51,15 +49,13 @@ def _expanded_by_label(ui: UiDriver, panel: QtQuick.QQuickItem) -> dict[str, boo
 def _get_sequences(label: str) -> list[list[AbstractActionData]]:
     """Returns the top-level actions of each sequence of the logical input."""
     logical_input = LogicalDevice()[label]
-    input_item = cast(
-        "InputItem",
-        Backend().profile.get_input_item(
-            device_guid=LogicalDevice.device_guid,
-            input_type=logical_input.type,
-            input_id=logical_input.id,
-            mode="Default",
-        ),
+    input_item = Backend().profile.get_input_item(
+        device_guid=LogicalDevice.device_guid,
+        input_type=logical_input.type,
+        input_id=logical_input.id,
+        mode="Default",
     )
+    assert input_item is not None
     return [
         root_action.get_actions("children")[0]
         for root_action in input_item.action_sequences
@@ -82,19 +78,21 @@ def test_delete_not_assigned_action_keeps_collapse_state(
     load_profile("library_panel.xml")
     select_logical_input(ui, "Trigger")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         ui.wait_for_value(
-            lambda: _expanded_by_label(ui, panel),
+            lambda: _get_expanded_states(ui, panel),
             {"Logical Device - Trigger - Default": False, "Not Assigned": False},
         )
         expand_library_row(ui, panel, "Not Assigned")
-        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
+        ui.wait_for_value(
+            lambda: _get_expanded_states(ui, panel), _NOT_ASSIGNED_EXPANDED
+        )
         row = find_library_row(ui, panel, "Lights")
         ui.hover(row)
         ui.click(ui.find_item("libraryDeleteButton", row))
 
         ui.wait_for_value(
-            lambda: _expanded_by_label(ui, panel),
+            lambda: _get_expanded_states(ui, panel),
             {
                 "Logical Device - Trigger - Default": False,
                 "Not Assigned": True,
@@ -109,16 +107,16 @@ def test_library_filter_hides_unmatched_rows_on_typing(
 ) -> None:
     load_profile("library_filter.xml")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         ui.wait_for_value(
-            lambda: _expanded_by_label(ui, panel).keys(),
+            lambda: _get_expanded_states(ui, panel).keys(),
             {"Weapons", "Utility", "Not Assigned"},
         )
 
         ui.type_text(ui.find_item("libraryFilterField", panel), "fire")
 
         ui.wait_for_value(
-            lambda: _expanded_by_label(ui, panel).keys(),
+            lambda: _get_expanded_states(ui, panel).keys(),
             {"Weapons", "Fire", "Not Assigned"},
         )
 
@@ -129,15 +127,17 @@ def test_library_panel_drops_unconfigured_action_on_save(
     load_profile("library_panel.xml")
     select_logical_input(ui, "Trigger")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, "Not Assigned")
-        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
+        ui.wait_for_value(
+            lambda: _get_expanded_states(ui, panel), _NOT_ASSIGNED_EXPANDED
+        )
 
         ui.click(ui.find_item("saveProfileButton"))
 
         # Waiting for the remaining rows rules out the gap while the tree rebuilds.
         ui.wait_for_value(
-            lambda: _expanded_by_label(ui, panel).keys(),
+            lambda: _get_expanded_states(ui, panel).keys(),
             {
                 "Logical Device - Trigger - Default",
                 "Not Assigned",
@@ -153,9 +153,9 @@ def test_expanded_sequence_stays_expanded_after_edit(
     load_profile("library_panel.xml")
     select_logical_input(ui, "Trigger")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         ui.wait_for_value(
-            lambda: _expanded_by_label(ui, panel),
+            lambda: _get_expanded_states(ui, panel),
             {"Logical Device - Trigger - Default": False, "Not Assigned": False},
         )
         expand_library_row(ui, panel, "Logical Device - Trigger - Default")
@@ -163,9 +163,9 @@ def test_expanded_sequence_stays_expanded_after_edit(
     # Adding while the panel is closed, reopening re-inserts the changed rows.
     add_action(ui, "Map to Keyboard")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         ui.wait_for_value(
-            lambda: _expanded_by_label(ui, panel),
+            lambda: _get_expanded_states(ui, panel),
             {
                 "Logical Device - Trigger - Default": True,
                 "Fire": False,
@@ -181,21 +181,25 @@ def test_clearing_library_filter_restores_collapse_state(
     load_profile("library_panel.xml")
     select_logical_input(ui, "Trigger")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, "Not Assigned")
-        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
+        ui.wait_for_value(
+            lambda: _get_expanded_states(ui, panel), _NOT_ASSIGNED_EXPANDED
+        )
 
         # Hides Boost, so clearing the filter re-creates its row.
         ui.type_text(ui.find_item("libraryFilterField", panel), "i")
         # A filter expands every row, so this shows the filter has applied.
         ui.wait_until(
-            lambda: _expanded_by_label(ui, panel).get(
+            lambda: _get_expanded_states(ui, panel).get(
                 "Logical Device - Trigger - Default", False
             )
         )
         ui.click(ui.find_item("libraryClearFilterButton", panel))
 
-        ui.wait_for_value(lambda: _expanded_by_label(ui, panel), _NOT_ASSIGNED_EXPANDED)
+        ui.wait_for_value(
+            lambda: _get_expanded_states(ui, panel), _NOT_ASSIGNED_EXPANDED
+        )
 
 
 def test_dropping_on_link_slot_links_action(
@@ -204,7 +208,7 @@ def test_dropping_on_link_slot_links_action(
     load_profile("library_filter.xml")
     select_logical_input(ui, "Pinky")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, "Weapons")
         drag_library_entry(
             ui,
@@ -228,7 +232,7 @@ def test_dropping_on_copy_slot_copies_action(
     load_profile("library_panel.xml")
     select_logical_input(ui, "Trigger")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, "Not Assigned")
         drag_library_entry(
             ui,
@@ -258,7 +262,7 @@ def test_slot_rejects_action_of_incompatible_type(
     label, _ = add_logical_input_with_action(ui, "Axis", "Response Curve")
     virtual_button = add_action(ui, "Virtual Button")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, f"Logical Device - {label} - Default")
         drag_library_entry(
             ui,
@@ -270,7 +274,7 @@ def test_slot_rejects_action_of_incompatible_type(
         ui.find_item("libraryDropRejected", virtual_button)
         release_library_entry(ui)
 
-    assert action_order(ui, find_action_list(ui, "children")) == [
+    assert get_action_order(ui, find_action_list(ui, "children")) == [
         "Response Curve",
         "Virtual Button",
     ]
@@ -296,7 +300,7 @@ def test_action_can_be_copied_but_not_linked_into_itself(
         assert not _is_shown_as_rejected(ui, "copy")
         release_library_entry(ui)
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, f"Logical Device - {label} - Default")
 
         drop_tempo_into_itself(panel, "link")
@@ -315,7 +319,7 @@ def test_dropping_on_empty_input_creates_sequence(
     load_profile("library_filter.xml")
     label = add_and_select_logical_input(ui, "Button")
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, "Weapons")
         drag_library_entry_to_empty_input(
             ui, find_library_row(ui, panel, "Fire"), insertion_mode="copy"
@@ -336,7 +340,7 @@ def test_dropping_on_divider_creates_sequence_below_it(
     ui.click(find_new_sequence_divider(ui, 0))
     ui.wait_for_value(lambda: len(_get_sequences("Pinky")), 2)
 
-    with library_panel(ui) as panel:
+    with open_library_panel(ui) as panel:
         expand_library_row(ui, panel, "Weapons")
         drag_library_entry_to_new_sequence_divider(
             ui,
@@ -365,8 +369,8 @@ def test_unlinking_action_sequence_keeps_its_other_uses(
     ui.click(ui.find_item("unlinkButton", linked_group))
 
     tempo = find_rebuilt_action(ui, "Tempo", tempo)
-    assert action_order(ui, find_action_list(ui, "short", tempo)) == []
-    assert action_order(ui, find_action_list(ui, "long", tempo)) == ["Root"]
+    assert get_action_order(ui, find_action_list(ui, "short", tempo)) == []
+    assert get_action_order(ui, find_action_list(ui, "long", tempo)) == ["Root"]
     save_and_reload(ui, tmp_path / "linked_sequences.xml")
     ((tempo_data,),) = _get_sequences("Pinky")
     ((fire,),) = _get_sequences("Trigger")

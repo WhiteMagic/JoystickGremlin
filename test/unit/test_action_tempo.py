@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
+from collections.abc import Callable
 
 import pytest
 
@@ -16,13 +12,11 @@ from gremlin.config import Configuration
 from gremlin.error import GremlinError
 from gremlin.profile import Profile
 from gremlin.types import DataInsertionMode
+from test.unit.helpers import get_property_text
 
-_ACTION_TEMPO_SIMPLE = "action_tempo_simple.xml"
 
-
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / _ACTION_TEMPO_SIMPLE))
+def test_from_xml(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_tempo_simple.xml")
 
     a = p.library.get_action(uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609"))
 
@@ -44,17 +38,16 @@ def test_to_xml() -> None:
     a.threshold = 0.42
 
     node = a._to_xml()
-    assert node.find("./property/name[.='activate-on']/../value").text == "release"
-    assert node.find("./property/name[.='threshold']/../value").text == "0.42"
+    assert get_property_text(node, "activate-on") == "release"
+    assert get_property_text(node, "threshold") == "0.42"
     assert (
         node.find("./short-actions/action-id").text
         == "fbe6be7b-07c9-4400-94f2-caa245ebcc7e"
     )
 
 
-def test_action_methods(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / _ACTION_TEMPO_SIMPLE))
+def test_action_methods(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_tempo_simple.xml")
 
     a = p.library.get_action(uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609"))
 

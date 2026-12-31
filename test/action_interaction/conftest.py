@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
 import threading
-from collections.abc import Generator
-from pathlib import Path
-from typing import (
-    cast,
+from collections.abc import (
+    Callable,
+    Generator,
 )
+from pathlib import Path
 
 import pytest
 import pytestqt.qtbot
@@ -18,7 +17,6 @@ import joystick_gremlin
 from gremlin import (
     audio_player,
     code_runner,
-    config,
     event_handler,
     mode_manager,
     tts,
@@ -32,6 +30,7 @@ from gremlin.types import (
     InputType,
 )
 from gremlin.util import clamp
+from test.logical_injector import LogicalInjector
 from vjoy import vjoy
 
 
@@ -60,18 +59,6 @@ class EventSpec:
             A string representation of the EventSpec instance.
         """
         return f"EventSpec('{self.label}', {self.expected_value})"
-
-    def _repr_compare(self, other: Event) -> list[str]:
-        """Returns information used when the comparison fails.
-
-        Returns:
-            A list of strings describing the comparison failure.
-        """
-        return [
-            "comparison failed",
-            f"Obtained: {other}",
-            f"Expected: {self}",
-        ]
 
     def __eq__(self, event: Event) -> bool:
         """Compares the EventSpec instance with an Event instance.
@@ -139,10 +126,6 @@ class EventLogger(QtCore.QObject):
             ).wait()
         return self.logged_events.pop(0)
 
-    def _timeout(self) -> None:
-        sys.exit(1)
-        # raise Exception("Timeout waiting for event")
-
     def _process_event(self, event: Event) -> None:
         """Record all events we receive unless they were actively emitted.
 
@@ -177,7 +160,7 @@ class JoystickGremlinBot:
         self._runner = code_runner.CodeRunner()
         self._event_listener = event_handler.EventListener()
         self._logical_device = LogicalDevice()
-        self._logical_device.reset()
+        self._logical_injector = LogicalInjector()
         self._mode_manager = mode_manager.ModeManager()
         self._event_logger = EventLogger(self._qtbot)
 
@@ -186,15 +169,20 @@ class JoystickGremlinBot:
         """The QtBot instance used for timing and event processing."""
         return self._qtbot
 
-    def load_profile(self, profile_path: str | Path) -> None:
+    @property
+    def profile(self) -> gremlin.profile.Profile:
+        """The currently loaded profile."""
+        return self._profile
+
+    def load_profile(self, file_name: str) -> None:
         """Loads the specified profile and starts listening for events.
 
         Args:
-            profile_path: The path to the profile XML file to load.
+            file_name: The name of a profile in the profiles folder.
         """
         self._logical_device.reset()
         self._profile = gremlin.profile.Profile()
-        self._profile.from_xml(str(profile_path))
+        self._profile.from_xml(str(Path(__file__).parent / "profiles" / file_name))
         self.start()
 
     def start(self) -> None:
@@ -232,6 +220,23 @@ class JoystickGremlinBot:
         """
         return self._event_logger.pop()
 
+    def assert_press_and_release(self, label: str) -> None:
+        """Checks that the next two events press and release the given button.
+
+        Args:
+            label: The label of the button expected to generate the events.
+        """
+        assert EventSpec(label, True) == self.next_event()
+        assert EventSpec(label, False) == self.next_event()
+
+    def assert_no_more_events(self) -> None:
+        """Checks that no event is stored or arrives within the timeout period."""
+        try:
+            event = self.next_event()
+        except self._qtbot.TimeoutError:
+            return
+        pytest.fail(f"Unexpected event: {event}")
+
     def clear_events(self) -> None:
         """Clears all logged events."""
         self._event_logger.clear()
@@ -261,10 +266,8 @@ class JoystickGremlinBot:
         Returns:
             The current value of the specified axis.
         """
-        input = cast(
-            LogicalDevice.Axis,
-            self._input(InputType.JoystickAxis, label),
-        )
+        input = self._input(InputType.JoystickAxis, label)
+        assert isinstance(input, LogicalDevice.Axis)
         return input.value
 
     def button(self, label: str) -> bool:
@@ -276,10 +279,8 @@ class JoystickGremlinBot:
         Returns:
             The current state of the specified button.
         """
-        input = cast(
-            LogicalDevice.Button,
-            self._input(InputType.JoystickButton, label),
-        )
+        input = self._input(InputType.JoystickButton, label)
+        assert isinstance(input, LogicalDevice.Button)
         return input.is_pressed
 
     def hat(self, label: str) -> HatDirection:
@@ -291,10 +292,8 @@ class JoystickGremlinBot:
         Returns:
             The current direction of the specified hat.
         """
-        input = cast(
-            LogicalDevice.Hat,
-            self._input(InputType.JoystickHat, label),
-        )
+        input = self._input(InputType.JoystickHat, label)
+        assert isinstance(input, LogicalDevice.Hat)
         return input.direction
 
     def send_button(self, label: str, pressed: bool) -> None:
@@ -368,10 +367,8 @@ class JoystickGremlinBot:
             label: The label of the axis input.
             delta: The delta value to change the axis by.
         """
-        input = cast(
-            LogicalDevice.Axis,
-            self._input(InputType.JoystickAxis, label),
-        )
+        input = self._input(InputType.JoystickAxis, label)
+        assert isinstance(input, LogicalDevice.Axis)
         new_value = clamp(input.value + delta, -1.0, 1.0)
         self._emit_event(InputType.JoystickAxis, label, new_value)
 
@@ -424,45 +421,12 @@ class JoystickGremlinBot:
             label: The label of the input generating the event.
             value: The value associated with the event.
         """
-        # Update the state of the logical device.
-        input = self._input(input_type, label)
-        input.update(value)
-
-        # Prepare event parameters to keep type checkers happy.
-        is_pressed = None
-        evt_value = None
-        match input_type:
-            case InputType.JoystickAxis:
-                evt_value = cast(float, value)
-            case InputType.JoystickButton:
-                is_pressed = cast(bool, value)
-            case InputType.JoystickHat:
-                evt_value = cast(HatDirection, value)
-
-        # Create event to emit.
-        evt = Event(
-            input_type,
-            input.id,
-            LogicalDevice.device_guid,
-            self._mode_manager.current.name,
-            value=evt_value,
-            is_pressed=is_pressed,
-            raw_value=value,
-        )
-
-        # Inform the event logger about the event we're about to emit, then
-        # emit the event. PySide6 routes @Slot exceptions to sys.excepthook
-        # instead of propagating them, so we capture and re-raise here.
-        self._event_logger.emitted_events.append(evt)
-        captured: list[BaseException] = []
-        original_hook = sys.excepthook
-        sys.excepthook = lambda _t, exc_value, _tb: captured.append(exc_value)
-        try:
-            self._event_listener.joystick_event.emit(evt)
-        finally:
-            sys.excepthook = original_hook
-        if captured:
-            raise captured[0]
+        # Raises an exception if the label belongs to a different input type.
+        self._input(input_type, label)
+        event = self._logical_injector.update_input(label, value)
+        # Has to be known to the event logger before it arrives there.
+        self._event_logger.emitted_events.append(event)
+        self._logical_injector.emit(event)
 
 
 @pytest.fixture
@@ -471,24 +435,13 @@ def jgbot(
     qapp: joystick_gremlin.JoystickGremlinApp,
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
+    reset_logical: None,
+    set_config_option: Callable[[str, str, str, object], None],
 ) -> Generator[JoystickGremlinBot]:
     bot = JoystickGremlinBot(qtbot)
-    cfg = config.Configuration()
-    cfg.set("global", "behavior", "refresh-axis-on-activation", False)
+    set_config_option("global", "behavior", "refresh-axis-on-activation", False)
     if not request.node.get_closest_marker("axis_refresh_on_mode_change"):
         monkeypatch.setattr(RefreshPhysicalInputs, "refresh_axes", lambda: None)
     qapp.minimize()
     yield bot
     bot.stop()
-
-
-@pytest.fixture
-def ldev() -> Generator[LogicalDevice]:
-    device = LogicalDevice()
-    device.reset()
-    yield device
-
-
-@pytest.fixture(scope="session")
-def profile_dir() -> Path:
-    return Path(__file__).parent / "profiles"

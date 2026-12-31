@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import pathlib
-from typing import cast
 
-from gremlin.profile import InputItem
 from gremlin.types import InputType
 from gremlin.ui.backend import Backend
 from test.application.fakes import STICK
@@ -19,15 +17,13 @@ def test_new_sequence_is_created_below_pressed_button(
 ) -> None:
     select_physical_input(ui, STICK, InputType.JoystickButton, 1)
     ui.click(ui.find_item("newActionSequenceButton"))
-    input_item = cast(
-        "InputItem",
-        Backend().profile.get_input_item(
-            device_guid=STICK.device_guid.uuid,
-            input_type=InputType.JoystickButton,
-            input_id=1,
-            mode="Default",
-        ),
+    input_item = Backend().profile.get_input_item(
+        device_guid=STICK.device_guid.uuid,
+        input_type=InputType.JoystickButton,
+        input_id=1,
+        mode="Default",
     )
+    assert input_item is not None
     ui.wait_for_value(lambda: len(input_item.action_sequences), 1)
     (first,) = input_item.action_sequences
     ui.click(find_new_sequence_divider(ui, 0))

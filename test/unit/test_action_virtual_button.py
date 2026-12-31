@@ -1,80 +1,41 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
-import uuid
+from collections.abc import Callable
 
 import pytest
 
-from action_plugins.description import DescriptionData
 from action_plugins.virtual_button import (
     VirtualButtonData,
     VirtualButtonFunctor,
 )
-from gremlin.base_classes import Value
 from gremlin.profile import Profile
 from gremlin.types import (
     AxisButtonDirection,
-    Event,
     HatDirection,
     InputType,
     ModeType,
 )
-
-_PROFILE = "action_virtual_button.xml"
-
-
-class _ChildRecorder:
-    """Stands in for a child functor, recording what reaches it."""
-
-    def __init__(self) -> None:
-        self.received: list[tuple[InputType, bool, ModeType]] = []
-        self.data = DescriptionData()
-        self.functors: dict = {}
-
-    def __call__(self, event: Event, value: Value, properties: list = []) -> bool:
-        self.received.append((event.event_type, value.current, value.mode_type))
-        return False
-
-    def waiting_for_event(self) -> bool:
-        return False
-
-    def reset(self) -> None:
-        pass
+from test.unit.helpers import (
+    FunctorRecorder,
+    get_action_by_label,
+    send_value,
+)
 
 
-def _functor(
-    xml_dir: pathlib.Path, action_id: str
-) -> tuple[VirtualButtonFunctor, _ChildRecorder]:
-    profile = Profile()
-    profile.from_xml(xml_dir / _PROFILE)
-    functor = VirtualButtonFunctor(profile.library.get_action(uuid.UUID(action_id)))
-    child = _ChildRecorder()
+def _create_functor(
+    profile: Profile, action_label: str
+) -> tuple[VirtualButtonFunctor, FunctorRecorder]:
+    functor = VirtualButtonFunctor(get_action_by_label(profile, action_label))
+    child = FunctorRecorder()
     functor.functors["children"] = [child]
     return functor, child
 
 
-def _send(
-    functor: VirtualButtonFunctor,
-    input_type: InputType,
-    current: float | HatDirection,
-    mode_type: ModeType = ModeType.Native,
-) -> bool:
-    event = Event(input_type, 1, uuid.uuid4(), "Default", value=current)
-    return functor(event, Value(current, mode_type))
+def test_from_xml(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_virtual_button.xml")
 
-
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(xml_dir / _PROFILE)
-
-    axis_button = p.library.get_action(
-        uuid.UUID("b7c10000-0000-4000-8000-000000000002")
-    )
-    hat_button = p.library.get_action(uuid.UUID("b7c10000-0000-4000-8000-000000000003"))
+    axis_button = get_action_by_label(p, "Afterburner from below")
+    hat_button = get_action_by_label(p, "Hat up")
 
     assert isinstance(axis_button, VirtualButtonData)
     assert axis_button.lower_limit == pytest.approx(0.5)
@@ -85,10 +46,10 @@ def test_from_xml(xml_dir: pathlib.Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("action_id", "settings"),
+    ("action_label", "settings"),
     [
         (
-            "b7c10000-0000-4000-8000-000000000002",
+            "Afterburner from below",
             {
                 "behavior_type": InputType.JoystickAxis,
                 "lower_limit": 0.5,
@@ -97,7 +58,7 @@ def test_from_xml(xml_dir: pathlib.Path) -> None:
             },
         ),
         (
-            "b7c10000-0000-4000-8000-000000000003",
+            "Hat up",
             {
                 "behavior_type": InputType.JoystickHat,
                 "hat_directions": [HatDirection.North, HatDirection.NorthEast],
@@ -107,11 +68,12 @@ def test_from_xml(xml_dir: pathlib.Path) -> None:
     ids=["axis", "hat"],
 )
 def test_to_xml_round_trips_settings(
-    xml_dir: pathlib.Path, action_id: str, settings: dict[str, object]
+    load_profile: Callable[[str], Profile],
+    action_label: str,
+    settings: dict[str, object],
 ) -> None:
-    p = Profile()
-    p.from_xml(xml_dir / _PROFILE)
-    original = p.library.get_action(uuid.UUID(action_id))
+    p = load_profile("action_virtual_button.xml")
+    original = get_action_by_label(p, action_label)
 
     restored = VirtualButtonData()
     restored.from_xml(original.to_xml(), p.library)
@@ -122,14 +84,17 @@ def test_to_xml_round_trips_settings(
     ]
 
 
-def test_axis_button_presses_children_on_entering_range(xml_dir: pathlib.Path) -> None:
-    functor, child = _functor(xml_dir, "b7c10000-0000-4000-8000-000000000001")
+def test_axis_button_presses_children_on_entering_range(
+    load_profile: Callable[[str], Profile],
+) -> None:
+    profile = load_profile("action_virtual_button.xml")
+    functor, child = _create_functor(profile, "Throttle detent")
 
-    _send(functor, InputType.JoystickAxis, 0.0)
+    send_value(functor, InputType.JoystickAxis, 0.0)
     assert child.received == []
 
-    assert _send(functor, InputType.JoystickAxis, 0.75)
-    assert not _send(functor, InputType.JoystickAxis, 0.25)
+    assert send_value(functor, InputType.JoystickAxis, 0.75)
+    assert not send_value(functor, InputType.JoystickAxis, 0.25)
     assert child.received == [
         (InputType.VirtualButton, True, ModeType.Native),
         (InputType.VirtualButton, False, ModeType.Native),
@@ -137,42 +102,44 @@ def test_axis_button_presses_children_on_entering_range(xml_dir: pathlib.Path) -
 
 
 @pytest.mark.parametrize(
-    ("action_id", "opposite_side", "inside", "configured_side"),
+    ("action_label", "opposite_side", "inside", "configured_side"),
     [
-        ("b7c10000-0000-4000-8000-000000000002", 1.0, 0.75, 0.0),
-        ("b7c10000-0000-4000-8000-000000000004", -1.0, 0.0, 1.0),
+        ("Afterburner from below", 1.0, 0.75, 0.0),
+        ("Idle cutoff from above", -1.0, 0.0, 1.0),
     ],
     ids=["below", "above"],
 )
 def test_directional_button_presses_only_on_entry_from_its_direction(
-    xml_dir: pathlib.Path,
-    action_id: str,
+    load_profile: Callable[[str], Profile],
+    action_label: str,
     opposite_side: float,
     inside: float,
     configured_side: float,
 ) -> None:
-    functor, child = _functor(xml_dir, action_id)
+    profile = load_profile("action_virtual_button.xml")
+    functor, child = _create_functor(profile, action_label)
 
-    _send(functor, InputType.JoystickAxis, opposite_side)
-    _send(functor, InputType.JoystickAxis, inside)
+    send_value(functor, InputType.JoystickAxis, opposite_side)
+    send_value(functor, InputType.JoystickAxis, inside)
     assert child.received == []
 
-    _send(functor, InputType.JoystickAxis, configured_side)
-    _send(functor, InputType.JoystickAxis, inside)
+    send_value(functor, InputType.JoystickAxis, configured_side)
+    send_value(functor, InputType.JoystickAxis, inside)
     assert child.received == [(InputType.VirtualButton, True, ModeType.Native)]
 
 
 def test_hat_button_presses_children_on_selected_direction(
-    xml_dir: pathlib.Path,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    functor, child = _functor(xml_dir, "b7c10000-0000-4000-8000-000000000003")
+    profile = load_profile("action_virtual_button.xml")
+    functor, child = _create_functor(profile, "Hat up")
 
-    _send(functor, InputType.JoystickHat, HatDirection.East)
+    send_value(functor, InputType.JoystickHat, HatDirection.East)
     assert child.received == []
 
-    _send(functor, InputType.JoystickHat, HatDirection.NorthEast)
-    _send(functor, InputType.JoystickHat, HatDirection.North)
-    _send(functor, InputType.JoystickHat, HatDirection.Center)
+    send_value(functor, InputType.JoystickHat, HatDirection.NorthEast)
+    send_value(functor, InputType.JoystickHat, HatDirection.North)
+    send_value(functor, InputType.JoystickHat, HatDirection.Center)
     assert child.received == [
         (InputType.VirtualButton, True, ModeType.Native),
         (InputType.VirtualButton, False, ModeType.Native),
@@ -180,22 +147,26 @@ def test_hat_button_presses_children_on_selected_direction(
 
 
 def test_axis_button_releases_children_as_foreign_on_foreign_event(
-    xml_dir: pathlib.Path,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    functor, child = _functor(xml_dir, "b7c10000-0000-4000-8000-000000000001")
+    profile = load_profile("action_virtual_button.xml")
+    functor, child = _create_functor(profile, "Throttle detent")
 
-    _send(functor, InputType.JoystickAxis, 0.75)
+    send_value(functor, InputType.JoystickAxis, 0.75)
     assert child.received == [(InputType.VirtualButton, True, ModeType.Native)]
 
-    _send(functor, InputType.JoystickAxis, 0.0, ModeType.Foreign)
+    send_value(functor, InputType.JoystickAxis, 0.0, ModeType.Foreign)
     assert child.received[1:] == [(InputType.VirtualButton, False, ModeType.Foreign)]
 
 
-def test_directional_button_forgets_movement_on_reset(xml_dir: pathlib.Path) -> None:
-    functor, child = _functor(xml_dir, "b7c10000-0000-4000-8000-000000000002")
+def test_directional_button_forgets_movement_on_reset(
+    load_profile: Callable[[str], Profile],
+) -> None:
+    profile = load_profile("action_virtual_button.xml")
+    functor, child = _create_functor(profile, "Afterburner from below")
 
-    _send(functor, InputType.JoystickAxis, 0.0)
+    send_value(functor, InputType.JoystickAxis, 0.0)
     functor.reset()
-    _send(functor, InputType.JoystickAxis, 0.75)
+    send_value(functor, InputType.JoystickAxis, 0.75)
 
     assert child.received == []

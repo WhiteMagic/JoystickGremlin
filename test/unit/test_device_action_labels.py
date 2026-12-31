@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
+from collections.abc import Callable
 
 import pytest
 
@@ -27,10 +23,12 @@ from gremlin.ui.device import _action_labels_from_item
     ids=["nested-actions", "linked-sequences"],
 )
 def test_action_labels_dfs_order(
-    xml_dir: pathlib.Path, file_name: str, input_id: int, labels: list[str]
+    load_profile: Callable[[str], Profile],
+    file_name: str,
+    input_id: int,
+    labels: list[str],
 ) -> None:
-    profile = Profile()
-    profile.from_xml(xml_dir / file_name)
+    profile = load_profile(file_name)
 
     (input_item,) = [
         item

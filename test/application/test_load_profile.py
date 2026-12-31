@@ -8,8 +8,6 @@ from test.application.ui_interaction import (
     reload_action,
 )
 
-ACTION = "Load Profile"
-
 
 def test_settings(
     ui: UiDriver, empty_profile: pathlib.Path, tmp_path: pathlib.Path
@@ -19,8 +17,8 @@ def test_settings(
     profile_path.touch()
     profile_file = str(profile_path)
 
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Load Profile")
     ui.type_text(ui.find_item("profileFileField", action), profile_file)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("profileFileField", action).property("text") == profile_file
+    action = reload_action(ui, empty_profile, label, "Load Profile")
+    assert ui.get_item_property("profileFileField", "text", action) == profile_file

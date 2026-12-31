@@ -5,6 +5,7 @@ from collections.abc import (
     Callable,
     Sequence,
 )
+from typing import Any
 
 import pytestqt.exceptions
 import pytestqt.qtbot
@@ -40,6 +41,12 @@ class UiDriver:
         return self.find_one_where(
             lambda item: item.objectName() == name, f"named '{name}'", within
         )
+
+    def get_item_property(
+        self, name: str, property_name: str, within: QtQuick.QQuickItem | None = None
+    ) -> Any:  # noqa: ANN401
+        """Returns the property's value of the only visible item called name."""
+        return self.find_item(name, within).property(property_name)
 
     def find_object(
         self, name: str, within: QtQuick.QQuickItem | None = None

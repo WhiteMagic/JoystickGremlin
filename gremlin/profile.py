@@ -515,9 +515,7 @@ class Library:
             return list(action.get_actions("children")[0])
         return [action]
 
-    def actions_by_type(
-        self, action_type: type[AbstractActionData]
-    ) -> list[AbstractActionData]:
+    def actions_by_type[T: AbstractActionData](self, action_type: type[T]) -> list[T]:
         """Returns all actions in the library matching the given type.
 
         Args:

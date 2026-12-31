@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import logging
-import sys
-
-sys.path.append(".")
-
-from collections.abc import Iterator
+from collections.abc import (
+    Callable,
+    Iterator,
+)
 from typing import ClassVar
 
 import pytest
 from PySide6 import QtCore
 
-import gremlin.config
 import gremlin.error
 import gremlin.types
-from gremlin.common import SingletonMetaclass
 from gremlin.ui.option import (
     ActionSequenceOrdering,
     BaseMetaConfigOptionWidget,
     MetaConfigOption,
 )
+from test.unit.helpers import isolated_singleton
 
 NAME_ROLE = QtCore.Qt.ItemDataRole.UserRole + 1
-PRIORITY_KEY = ("action", "action-priorities", "action-priorities")
 
 
 class DummyWidget(BaseMetaConfigOptionWidget):
@@ -66,30 +63,24 @@ class RowSignalRecorder:
 
 @pytest.fixture
 def option() -> Iterator[MetaConfigOption]:
-    original = SingletonMetaclass._instances.pop(MetaConfigOption, None)
-    try:
+    with isolated_singleton(MetaConfigOption):
         yield MetaConfigOption()
-    finally:
-        SingletonMetaclass._instances.pop(MetaConfigOption, None)
-        if original is not None:
-            SingletonMetaclass._instances[MetaConfigOption] = original
 
 
 @pytest.fixture
-def ordering() -> Iterator[ActionSequenceOrdering]:
-    config = gremlin.config.Configuration()
-    original = [list(entry) for entry in config.value(*PRIORITY_KEY)]
-    config.set(
-        *PRIORITY_KEY,
+def ordering(
+    set_config_option: Callable[[str, str, str, object], None],
+) -> ActionSequenceOrdering:
+    set_config_option(
+        "action",
+        "action-priorities",
+        "action-priorities",
         [["first", True], ["second", True], ["third", True], ["fourth", True]],
     )
-    try:
-        yield ActionSequenceOrdering()
-    finally:
-        config.set(*PRIORITY_KEY, original)
+    return ActionSequenceOrdering()
 
 
-def action_names(model: ActionSequenceOrdering) -> list[str]:
+def _get_action_names(model: ActionSequenceOrdering) -> list[str]:
     return [
         model.data(model.index(row, 0), NAME_ROLE) for row in range(model.rowCount())
     ]
@@ -151,7 +142,7 @@ def test_move_to_end(ordering: ActionSequenceOrdering) -> None:
 
     ordering.move(0, ordering.rowCount())
 
-    assert action_names(ordering) == ["second", "third", "fourth", "first"]
+    assert _get_action_names(ordering) == ["second", "third", "fourth", "first"]
     assert recorder.insertions == [(3, 3, 3)]
     recorder.assert_valid()
 
@@ -161,7 +152,7 @@ def test_move_beyond_end(ordering: ActionSequenceOrdering) -> None:
 
     ordering.move(1, 17)
 
-    assert action_names(ordering) == ["first", "third", "fourth", "second"]
+    assert _get_action_names(ordering) == ["first", "third", "fourth", "second"]
     recorder.assert_valid()
 
 
@@ -170,7 +161,7 @@ def test_move_forward(ordering: ActionSequenceOrdering) -> None:
 
     ordering.move(0, 2)
 
-    assert action_names(ordering) == ["second", "first", "third", "fourth"]
+    assert _get_action_names(ordering) == ["second", "first", "third", "fourth"]
     assert recorder.removals == [(0, 0, 4)]
     assert recorder.insertions == [(1, 1, 3)]
     recorder.assert_valid()
@@ -181,7 +172,7 @@ def test_move_backward(ordering: ActionSequenceOrdering) -> None:
 
     ordering.move(3, 1)
 
-    assert action_names(ordering) == ["first", "fourth", "second", "third"]
+    assert _get_action_names(ordering) == ["first", "fourth", "second", "third"]
     assert recorder.removals == [(3, 3, 4)]
     assert recorder.insertions == [(1, 1, 3)]
     recorder.assert_valid()
@@ -198,6 +189,6 @@ def test_move_no_op(
 
     ordering.move(source_index, target_index)
 
-    assert action_names(ordering) == ["first", "second", "third", "fourth"]
+    assert _get_action_names(ordering) == ["first", "second", "third", "fourth"]
     assert recorder.insertions == []
     assert recorder.removals == []

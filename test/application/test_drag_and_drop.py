@@ -7,23 +7,21 @@ from PySide6 import QtCore, QtQuick
 
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
-    action_order,
     add_action,
     add_and_select_logical_input,
     add_description,
     add_logical_input_with_action,
     drag_action,
+    drag_to_position_without_release,
     find_action,
     find_action_list,
     find_description,
     find_new_sequence_divider,
-    hold_action,
+    get_action_order,
     move_held_action_to_top_of_list,
     save_and_reload,
     select_logical_input,
 )
-
-CONTAINER = "Tempo"
 
 
 def reload_sequence(ui: UiDriver, path: pathlib.Path, label: str) -> QtQuick.QQuickItem:
@@ -46,42 +44,42 @@ def test_reorder(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     )
 
     top_level = reload_sequence(ui, empty_profile, label)
-    assert action_order(ui, top_level) == ["c", "b", "a"]
+    assert get_action_order(ui, top_level) == ["c", "b", "a"]
 
 
 def test_move_between_slots(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, container = add_logical_input_with_action(ui, "Button", CONTAINER)
+    label, container = add_logical_input_with_action(ui, "Button", "Tempo")
     add_description(ui, "a", container, "Short press")
-    add_description(ui, "b", find_action(ui, CONTAINER), "Short press")
+    add_description(ui, "b", find_action(ui, "Tempo"), "Short press")
     drag_action(
         ui,
         find_description(ui, "b"),
-        find_action_list(ui, "long", find_action(ui, CONTAINER)),
+        find_action_list(ui, "long", find_action(ui, "Tempo")),
         position=0,
     )
     drag_action(
         ui,
         find_description(ui, "a"),
-        find_action_list(ui, "long", find_action(ui, CONTAINER)),
+        find_action_list(ui, "long", find_action(ui, "Tempo")),
         position=1,
     )
 
     top_level = reload_sequence(ui, empty_profile, label)
-    container = find_action(ui, CONTAINER, top_level)
-    assert action_order(ui, find_action_list(ui, "short", container)) == []
-    assert action_order(ui, find_action_list(ui, "long", container)) == ["b", "a"]
+    container = find_action(ui, "Tempo", top_level)
+    assert get_action_order(ui, find_action_list(ui, "short", container)) == []
+    assert get_action_order(ui, find_action_list(ui, "long", container)) == ["b", "a"]
 
 
 def test_move_into_and_out_of_nested(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     label = add_and_select_logical_input(ui, "Button")
     add_description(ui, "a")
-    container = add_action(ui, CONTAINER)
+    container = add_action(ui, "Tempo")
     add_description(ui, "b", container, "Short press")
     add_description(ui, "c")
     drag_action(
         ui,
         find_description(ui, "a"),
-        find_action_list(ui, "short", find_action(ui, CONTAINER)),
+        find_action_list(ui, "short", find_action(ui, "Tempo")),
         position=1,
     )
     drag_action(
@@ -89,9 +87,9 @@ def test_move_into_and_out_of_nested(ui: UiDriver, empty_profile: pathlib.Path) 
     )
 
     top_level = reload_sequence(ui, empty_profile, label)
-    assert action_order(ui, top_level) == [CONTAINER, "c", "b"]
-    container = find_action(ui, CONTAINER, top_level)
-    assert action_order(ui, find_action_list(ui, "short", container)) == ["a"]
+    assert get_action_order(ui, top_level) == ["Tempo", "c", "b"]
+    container = find_action(ui, "Tempo", top_level)
+    assert get_action_order(ui, find_action_list(ui, "short", container)) == ["a"]
 
 
 def test_list_the_action_does_not_fit_offers_no_slot(
@@ -107,7 +105,7 @@ def test_list_the_action_does_not_fit_offers_no_slot(
     )
     height_before_drag = virtual_button_list.height()
 
-    handle = hold_action(
+    handle = drag_to_position_without_release(
         ui, response_curve, find_action_list(ui, "children"), position=2
     )
     # The end-of-list marker would make the list higher.
@@ -129,13 +127,15 @@ def test_holding_action_at_list_edge_scrolls_to_hidden_slot(
     load_profile("long_sequence.xml")
     select_logical_input(ui, "Trigger")
     top_level = find_action_list(ui, "children")
-    initial_order = action_order(ui, top_level)
+    initial_order = get_action_order(ui, top_level)
     sequence_list = ui.find_one_where(
         lambda item: item.inherits("QQuickListView") and item.isAncestorOf(top_level),
         "listing the action sequences",
     )
 
-    handle = hold_action(ui, find_description(ui, "1"), top_level, position=2)
+    handle = drag_to_position_without_release(
+        ui, find_description(ui, "1"), top_level, position=2
+    )
     end_slot = ui.find_item(f"dropIndicator_{len(initial_order)}", top_level)
     assert (
         end_slot.mapToItem(sequence_list, QtCore.QPointF()).y() > sequence_list.height()
@@ -155,6 +155,6 @@ def test_holding_action_at_list_edge_scrolls_to_hidden_slot(
     ui.release()
 
     ui.wait_for_value(
-        lambda: action_order(ui, find_action_list(ui, "children")),
+        lambda: get_action_order(ui, find_action_list(ui, "children")),
         [*initial_order[1:], "1"],
     )

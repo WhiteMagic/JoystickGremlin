@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
 
 import pytest
 
@@ -11,9 +10,9 @@ from .conftest import (
 
 
 def test_cycling_wrap_around(
-    jgbot: JoystickGremlinBot, profile_dir: Path, subtests: pytest.Subtests
+    jgbot: JoystickGremlinBot, subtests: pytest.Subtests
 ) -> None:
-    jgbot.load_profile(profile_dir / "chain.xml")
+    jgbot.load_profile("chain.xml")
 
     with subtests.test("Chain 1"):
         jgbot.press_button("Chain timeout 0.2 1: out_1 2: out_2 3: out_3")
@@ -47,15 +46,11 @@ def test_cycling_wrap_around(
         assert EventSpec("out_1", False) == jgbot.next_event()
         assert not jgbot.button("out_1")
 
-    # Ensure no additional events are generated.
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
-def test_no_early_timeout(
-    jgbot: JoystickGremlinBot, profile_dir: Path, subtests: pytest.Subtests
-) -> None:
-    jgbot.load_profile(profile_dir / "chain.xml")
+def test_no_early_timeout(jgbot: JoystickGremlinBot, subtests: pytest.Subtests) -> None:
+    jgbot.load_profile("chain.xml")
 
     with subtests.test("Chain 1"):
         jgbot.press_button("Chain timeout 0.2 1: out_1 2: out_2 3: out_3")
@@ -73,10 +68,8 @@ def test_no_early_timeout(
         assert not jgbot.button("out_2")
 
 
-def test_timeout_reset(
-    jgbot: JoystickGremlinBot, profile_dir: Path, subtests: pytest.Subtests
-) -> None:
-    jgbot.load_profile(profile_dir / "chain.xml")
+def test_timeout_reset(jgbot: JoystickGremlinBot, subtests: pytest.Subtests) -> None:
+    jgbot.load_profile("chain.xml")
 
     with subtests.test("Chain 1"):
         jgbot.press_button("Chain timeout 0.2 1: out_1 2: out_2 3: out_3")

@@ -45,7 +45,7 @@ from test.application.ui_interaction import (
 _DEFAULT_CALIBRATION = [-32768, 0, 0, 32767, True]
 
 
-def _inputs(device: dill.DeviceSummary) -> set[tuple[InputType, int]]:
+def _get_inputs(device: dill.DeviceSummary) -> set[tuple[InputType, int]]:
     return (
         {
             (InputType.JoystickAxis, device.axis_map[linear_index].axis_index)
@@ -59,7 +59,7 @@ def _inputs(device: dill.DeviceSummary) -> set[tuple[InputType, int]]:
     )
 
 
-def _assigned_actions(
+def _get_assigned_actions(
     device: dill.DeviceSummary, mode: str = "Default"
 ) -> dict[tuple[InputType, int], list[AbstractActionData]]:
     """Returns the top-level actions of each of the device's mapped inputs in mode."""
@@ -75,24 +75,26 @@ def _assigned_actions(
     }
 
 
-def _mapped_inputs(
+def _get_mapped_inputs(
     device: dill.DeviceSummary, mode: str = "Default"
 ) -> set[tuple[InputType, int]]:
     return {
         key
-        for key, actions in _assigned_actions(device, mode).items()
+        for key, actions in _get_assigned_actions(device, mode).items()
         if any(isinstance(action, MapToVjoyData) for action in actions)
     }
 
 
-def _descriptions(device: dill.DeviceSummary) -> dict[tuple[InputType, int], list[str]]:
+def _get_descriptions(
+    device: dill.DeviceSummary,
+) -> dict[tuple[InputType, int], list[str]]:
     return {
         key: [
             action.description
             for action in actions
             if isinstance(action, DescriptionData)
         ]
-        for key, actions in _assigned_actions(device).items()
+        for key, actions in _get_assigned_actions(device).items()
     }
 
 
@@ -108,7 +110,7 @@ def test_input_viewer_lists_devices(ui: UiDriver) -> None:
 
 
 @contextlib.contextmanager
-def _auto_mapper(
+def _open_auto_mapper(
     ui: UiDriver, devices: list[dill.DeviceSummary]
 ) -> Generator[QtQuick.QQuickItem]:
     """Opens the Auto Mapper with the physical devices and vJoy device 1 selected."""
@@ -141,41 +143,41 @@ def _create_mappings(ui: UiDriver, dialog: QtQuick.QQuickItem) -> None:
 
 def test_auto_mapper_mode(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     add_mode(ui, "Second")
-    with _auto_mapper(ui, [STICK]) as dialog:
+    with _open_auto_mapper(ui, [STICK]) as dialog:
         ui.select(ui.find_item("modeCombo", dialog), "Second")
         _create_mappings(ui, dialog)
 
-    assert _mapped_inputs(STICK, "Second") == _inputs(STICK)
-    assert _mapped_inputs(STICK) == set()
-    assert _mapped_inputs(THROTTLE, "Second") == set()
+    assert _get_mapped_inputs(STICK, "Second") == _get_inputs(STICK)
+    assert _get_mapped_inputs(STICK) == set()
+    assert _get_mapped_inputs(THROTTLE, "Second") == set()
 
 
 def test_auto_mapper_overwrite(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     described_input = (InputType.JoystickButton, 1)
     select_physical_input(ui, STICK, *described_input)
     add_description(ui, "kept")
-    with _auto_mapper(ui, [STICK]) as dialog:
+    with _open_auto_mapper(ui, [STICK]) as dialog:
         _create_mappings(ui, dialog)
-        assert _mapped_inputs(STICK) == _inputs(STICK) - {described_input}
+        assert _get_mapped_inputs(STICK) == _get_inputs(STICK) - {described_input}
 
         # The selection must outlast a run.
         click_and_validate(ui, ui.find_item("overwriteCheckBox", dialog))
         _create_mappings(ui, dialog)
-        assert _mapped_inputs(STICK) == _inputs(STICK)
+        assert _get_mapped_inputs(STICK) == _get_inputs(STICK)
 
-    assert _descriptions(STICK)[described_input] == []
+    assert _get_descriptions(STICK)[described_input] == []
     find_action(ui, "Map to vJoy")
     ui.wait_until(lambda: not ui.find_all("actionNode_Description"))
 
 
 def test_auto_mapper_repeat(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    with _auto_mapper(ui, [STICK, THROTTLE]) as dialog:
+    with _open_auto_mapper(ui, [STICK, THROTTLE]) as dialog:
         click_and_validate(ui, ui.find_item("repeatCheckBox", dialog))
         _create_mappings(ui, dialog)
 
     # The stick takes both vJoy hats, so only repeating them maps the throttle's.
-    assert _mapped_inputs(STICK) == _inputs(STICK)
-    assert _mapped_inputs(THROTTLE) == _inputs(THROTTLE)
+    assert _get_mapped_inputs(STICK) == _get_inputs(STICK)
+    assert _get_mapped_inputs(THROTTLE) == _get_inputs(THROTTLE)
 
 
 def test_swap_devices(ui: UiDriver, empty_profile: pathlib.Path) -> None:
@@ -197,8 +199,8 @@ def test_swap_devices(ui: UiDriver, empty_profile: pathlib.Path) -> None:
         ui.click(ui.find_item("swapMappingsButton", dialog))
         ui.wait_until(lambda: status.property("text").startswith("Swapped"))
 
-    assert _descriptions(STICK) == {throttle_input: ["throttle"]}
-    assert _descriptions(THROTTLE) == {stick_input: ["stick"]}
+    assert _get_descriptions(STICK) == {throttle_input: ["throttle"]}
+    assert _get_descriptions(THROTTLE) == {stick_input: ["stick"]}
 
     save_and_reload(ui, empty_profile)
     select_physical_input(ui, THROTTLE, *stick_input)
@@ -223,16 +225,16 @@ def restore_throttle_calibration() -> Generator[None]:
 
 
 @contextlib.contextmanager
-def _calibrate_throttle(ui: UiDriver) -> Generator[QtQuick.QQuickItem]:
+def _open_throttle_calibration(ui: UiDriver) -> Generator[QtQuick.QQuickItem]:
     """Opens the Calibration dialog showing the throttle's axes."""
     with open_dialog(ui, "Calibration", "calibrationContent") as dialog:
         ui.select(ui.find_item("deviceCombo", dialog), THROTTLE.name)
         # The stick's first two axes are named the same, its third is not.
-        _axis_row(ui, dialog, 2)
+        _find_axis_row(ui, dialog, 2)
         yield dialog
 
 
-def _axis_row(
+def _find_axis_row(
     ui: UiDriver, dialog: QtQuick.QQuickItem, linear_index: int
 ) -> QtQuick.QQuickItem:
     identifier = common.input_to_ui_string(
@@ -248,11 +250,11 @@ def _axis_row(
     )
 
 
-def _raw(value: float) -> int:
+def _to_raw_axis_value(value: float) -> int:
     return round(value * 32767)
 
 
-def _stored_calibration(axis: AxisNames) -> list[int | bool]:
+def _get_stored_calibration(axis: AxisNames) -> list[int | bool]:
     return list(Configuration().get_calibration(THROTTLE.device_guid.uuid, axis.value))
 
 
@@ -270,12 +272,12 @@ def test_calibration_live_input(
     inject_physical: PhysicalInjector,
     restore_throttle_calibration: None,
 ) -> None:
-    with _calibrate_throttle(ui) as dialog:
+    with _open_throttle_calibration(ui) as dialog:
         # Wrappers found within a row die with the row's wrapper, so keep it.
-        row = _axis_row(ui, dialog, 0)
+        row = _find_axis_row(ui, dialog, 0)
         field = ui.find_item("rawValueField", row)
         inject_physical.axis(THROTTLE, AxisNames.X.value, 0.5)
-        ui.wait_for_value(lambda: field.property("text"), str(_raw(0.5)))
+        ui.wait_for_value(lambda: field.property("text"), str(_to_raw_axis_value(0.5)))
 
 
 def test_calibrate_extrema_and_center(
@@ -290,8 +292,8 @@ def test_calibrate_extrema_and_center(
 
         return emit
 
-    with _calibrate_throttle(ui) as dialog:
-        row = _axis_row(ui, dialog, 0)
+    with _open_throttle_calibration(ui) as dialog:
+        row = _find_axis_row(ui, dialog, 0)
         _record_calibration(
             ui, ui.find_item("calibrateExtremaButton", row), inject(-0.8, 0.9)
         )
@@ -299,25 +301,31 @@ def test_calibrate_extrema_and_center(
             ui, ui.find_item("calibrateCenterButton", row), inject(-0.05, 0.04)
         )
         ui.click(ui.find_item("saveButton", row))
-        expected = [_raw(-0.8), _raw(-0.05), _raw(0.04), _raw(0.9), True]
-        ui.wait_for_value(lambda: _stored_calibration(AxisNames.X), expected)
+        expected = [
+            _to_raw_axis_value(-0.8),
+            _to_raw_axis_value(-0.05),
+            _to_raw_axis_value(0.04),
+            _to_raw_axis_value(0.9),
+            True,
+        ]
+        ui.wait_for_value(lambda: _get_stored_calibration(AxisNames.X), expected)
 
 
 def test_calibration_manual_values(
     ui: UiDriver, restore_throttle_calibration: None
 ) -> None:
-    with _calibrate_throttle(ui) as dialog:
-        row = _axis_row(ui, dialog, 1)
+    with _open_throttle_calibration(ui) as dialog:
+        row = _find_axis_row(ui, dialog, 1)
         click_and_validate(ui, ui.find_item("withCenterCheckBox", row), False)
         set_spin_box_value(ui, ui.find_item("lowSpinBox", row), -30000)
         set_spin_box_value(ui, ui.find_item("highSpinBox", row), 30000)
         ui.click(ui.find_item("saveButton", row))
         ui.wait_for_value(
-            lambda: _stored_calibration(AxisNames.Y), [-30000, 0, 0, 30000, False]
+            lambda: _get_stored_calibration(AxisNames.Y), [-30000, 0, 0, 30000, False]
         )
 
         ui.click(ui.find_item("resetButton", row))
         ui.click(ui.find_item("saveButton", row))
         ui.wait_for_value(
-            lambda: _stored_calibration(AxisNames.Y), [-32768, 0, 0, 32767, False]
+            lambda: _get_stored_calibration(AxisNames.Y), [-32768, 0, 0, 32767, False]
         )

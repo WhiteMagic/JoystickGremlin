@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import uuid
-from collections.abc import Iterator
 
 import pytest
 
@@ -21,12 +16,7 @@ from gremlin.types import (
     ModeType,
 )
 
-
-@pytest.fixture(autouse=True)
-def reset_logical() -> Iterator[None]:
-    LogicalDevice().reset()
-    yield
-    LogicalDevice().reset()
+pytestmark = pytest.mark.usefixtures("reset_logical")
 
 
 def test_foreign_press_turns_inverted_logical_button_off() -> None:

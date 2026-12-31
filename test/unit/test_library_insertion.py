@@ -1,16 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 from collections.abc import (
     Callable,
-    Iterator,
 )
 from itertools import pairwise
-from typing import cast
 
 import pytest
 import pytestqt.qtbot
@@ -21,7 +14,6 @@ from action_plugins.map_to_vjoy import MapToVjoyData
 from action_plugins.root import RootData
 from action_plugins.tempo import TempoData
 from action_plugins.virtual_button import VirtualButtonData
-from gremlin import shared_state
 from gremlin.base_classes import AbstractActionData
 from gremlin.profile import (
     InputItem,
@@ -38,15 +30,13 @@ from gremlin.ui.profile import (
     ActionSequenceModel,
     InputItemModel,
 )
-from test.unit.conftest import get_fake_device_guid
-
-
-def _get_action_by_label(profile: Profile, label: str) -> AbstractActionData:
-    """Returns the action with the given label."""
-    (action,) = profile.library.actions_by_predicate(
-        lambda action: action.action_label == label
-    )
-    return action
+from test.fake_devices import get_fake_device_guid
+from test.unit.helpers import (
+    get_action_by_label,
+    get_physical_input_item,
+    get_root_model,
+    get_sequence_models,
+)
 
 
 def _get_root_actions(profile: Profile) -> list[AbstractActionData]:
@@ -55,12 +45,12 @@ def _get_root_actions(profile: Profile) -> list[AbstractActionData]:
 
 def _get_action_model_by_label(profile: Profile, label: str) -> ActionModel:
     """Returns the editor model of the action with the given label."""
-    action = _get_action_by_label(profile, label)
+    action = get_action_by_label(profile, label)
     for input_items in profile.inputs.values():
         for input_item in input_items:
             for root_action in input_item.action_sequences:
                 sequence_model = ActionSequenceModel(input_item, root_action)
-                pending = [cast("ActionModel", sequence_model.rootAction)]
+                pending = [get_root_model(sequence_model)]
                 while pending:
                     model = pending.pop()
                     if model.action_data is action:
@@ -73,7 +63,7 @@ def _get_action_model_by_label(profile: Profile, label: str) -> ActionModel:
 def _get_child_model_by_label(
     sequence_model: ActionSequenceModel, label: str
 ) -> ActionModel:
-    root_model = cast("ActionModel", sequence_model.rootAction)
+    root_model = get_root_model(sequence_model)
     (child_model,) = [
         model
         for model in root_model.getActions("children")
@@ -86,47 +76,22 @@ def _get_labels(action: AbstractActionData, selector: str) -> list[str]:
     return [child.action_label for child in action.get_actions(selector)[0]]
 
 
-@pytest.fixture
-def load_profile(
-    xml_dir: pathlib.Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Callable[[str], Profile]]:
-    def load(file_name: str) -> Profile:
-        profile = Profile()
-        profile.from_xml(xml_dir / file_name)
-        monkeypatch.setattr(shared_state, "current_profile", profile)
-        return profile
-
-    InputItemNotifier().flush()
-    yield load
-    InputItemNotifier().flush()
-
-
-@pytest.fixture
-def linked_sequence_models(
-    load_profile: Callable[[str], Profile],
-) -> Iterator[tuple[ActionSequenceModel, ActionModel, ActionModel, ActionModel]]:
+def _get_linked_sequence_models(
+    profile: Profile,
+    create_input_item_model: Callable[[InputItem], InputItemModel],
+) -> tuple[ActionSequenceModel, ActionModel, ActionModel, ActionModel]:
     """Returns the "Linked" action sequence, its Tempo, and both displays of "Weapons".
 
     The first display is inside the Tempo, the second next to it.
     """
-    profile = load_profile("library_linked_sequences.xml")
-    input_item_model = InputItemModel(
-        cast(
-            "InputItem",
-            profile.get_input_item(
-                device_guid=get_fake_device_guid(is_virtual=False).uuid,
-                input_type=InputType.JoystickButton,
-                input_id=4,
-                mode="Default",
-            ),
-        )
+    input_item_model = create_input_item_model(
+        get_physical_input_item(profile, InputType.JoystickButton, 4)
     )
-    (sequence_model,) = cast("list[ActionSequenceModel]", input_item_model.sequences)
-    root_model = cast("ActionModel", sequence_model.rootAction)
+    (sequence_model,) = get_sequence_models(input_item_model)
+    root_model = get_root_model(sequence_model)
     tempo_model, second_display, _ = root_model.getActions("children")
     (first_display,) = tempo_model.getActions("short")
-    yield sequence_model, tempo_model, first_display, second_display
-    input_item_model.dispose()
+    return sequence_model, tempo_model, first_display, second_display
 
 
 @pytest.mark.parametrize(
@@ -158,7 +123,7 @@ def test_action_validity_for_insertion_follows_type_and_subtree(
     expected: bool,
 ) -> None:
     profile = load_profile("library_filter.xml")
-    action = _get_action_by_label(profile, action_label)
+    action = get_action_by_label(profile, action_label)
     target = _get_action_model_by_label(profile, target_label)
 
     assert target.isActionValidForInsertion(str(action.id), insertion_mode) is expected
@@ -183,10 +148,8 @@ def test_insert_action_links_or_copies_into_container(
     keeps_ids: bool,
 ) -> None:
     profile = load_profile("library_filter.xml")
-    source = _get_action_by_label(profile, source_label)
-    original_ids = [
-        _get_action_by_label(profile, label).id for label in inserted_labels
-    ]
+    source = get_action_by_label(profile, source_label)
+    original_ids = [get_action_by_label(profile, label).id for label in inserted_labels]
     target = _get_action_model_by_label(profile, target_label)
     root_count = len(_get_root_actions(profile))
 
@@ -232,8 +195,8 @@ def test_new_sequence_from_existing_action_works(
     keeps_root: bool,
 ) -> None:
     profile = load_profile("library_filter.xml")
-    source = _get_action_by_label(profile, source_label)
-    original_child = _get_action_by_label(profile, child_label)
+    source = get_action_by_label(profile, source_label)
+    original_child = get_action_by_label(profile, child_label)
     # Button 4 has no sequences in library_filter.xml.
     input_item = profile.get_or_create_input_item(
         device_guid=get_fake_device_guid(is_virtual=False).uuid,
@@ -258,7 +221,7 @@ def test_input_rejects_linking_action_sequence_it_already_uses(
     load_profile: Callable[[str], Profile],
 ) -> None:
     profile = load_profile("library_filter.xml")
-    gear_up = _get_action_by_label(profile, "Gear up")
+    gear_up = get_action_by_label(profile, "Gear up")
     (input_item,) = profile.input_items_using_action(gear_up)
     input_item_model = InputItemModel(input_item)
 
@@ -301,10 +264,10 @@ def test_copied_sequence_labels_its_single_default_labelled_action(
     inserted_labels: list[str],
 ) -> None:
     profile = load_profile("library_filter.xml")
-    source = _get_action_by_label(profile, source_label)
+    source = get_action_by_label(profile, source_label)
     target = _get_action_model_by_label(profile, target_label)
     for label in default_labelled:
-        action = _get_action_by_label(profile, label)
+        action = get_action_by_label(profile, label)
         action.action_label = type(action).name
 
     target.insertAction(
@@ -349,25 +312,18 @@ def test_occurence_count_increases_when_sharing_action(
 )
 def test_remove_action_in_shared_container_removes_it_everywhere(
     load_profile: Callable[[str], Profile],
+    create_input_item_model: Callable[[InputItem], InputItemModel],
     container_label: str,
     selector: str,
     removed_labels: list[str],
     remaining_labels: list[str],
 ) -> None:
     profile = load_profile("library_linked_sequences.xml")
-    container = _get_action_by_label(profile, container_label)
-    input_item = cast(
-        "InputItem",
-        # Both action sequences of button 6 hold both shared containers.
-        profile.get_input_item(
-            device_guid=get_fake_device_guid(is_virtual=False).uuid,
-            input_type=InputType.JoystickButton,
-            input_id=6,
-            mode="Default",
-        ),
-    )
-    input_item_model = InputItemModel(input_item)
-    sequence_models = cast("list[ActionSequenceModel]", input_item_model.sequences)
+    container = get_action_by_label(profile, container_label)
+    # Both action sequences of button 6 hold both shared containers.
+    input_item = get_physical_input_item(profile, InputType.JoystickButton, 6)
+    input_item_model = create_input_item_model(input_item)
+    sequence_models = get_sequence_models(input_item_model)
 
     for sequence_model, label in zip(sequence_models, removed_labels, strict=True):
         container_model = _get_child_model_by_label(sequence_model, container_label)
@@ -388,18 +344,19 @@ def test_remove_action_in_shared_container_removes_it_everywhere(
         ]
         for sequence_model in sequence_models
     ]
-    input_item_model.dispose()
 
     assert _get_labels(container, selector) == remaining_labels
     assert shown_labels == [remaining_labels] * 2
 
 
 def test_move_action_into_linked_action_sequence_it_holds_is_rejected(
-    linked_sequence_models: tuple[
-        ActionSequenceModel, ActionModel, ActionModel, ActionModel
-    ],
+    load_profile: Callable[[str], Profile],
+    create_input_item_model: Callable[[InputItem], InputItemModel],
 ) -> None:
-    sequence_model, tempo_model, _, second_display = linked_sequence_models
+    profile = load_profile("library_linked_sequences.xml")
+    sequence_model, tempo_model, _, second_display = _get_linked_sequence_models(
+        profile, create_input_item_model
+    )
 
     second_display.dropAction(tempo_model.sequence_index.index, "children", 0)
 
@@ -412,11 +369,13 @@ def test_move_action_into_linked_action_sequence_it_holds_is_rejected(
 
 
 def test_move_between_displays_of_linked_action_sequence_uses_drop_position(
-    linked_sequence_models: tuple[
-        ActionSequenceModel, ActionModel, ActionModel, ActionModel
-    ],
+    load_profile: Callable[[str], Profile],
+    create_input_item_model: Callable[[InputItem], InputItemModel],
 ) -> None:
-    _, _, first_display, second_display = linked_sequence_models
+    profile = load_profile("library_linked_sequences.xml")
+    _, _, first_display, second_display = _get_linked_sequence_models(
+        profile, create_input_item_model
+    )
     moved = first_display.getActions("children")[0]
 
     second_display.dropAction(moved.sequence_index.index, "children", 3)
@@ -449,22 +408,14 @@ def test_action_moves_into_virtual_button_only_if_it_fits(
     action = create_action()
     virtual_button = VirtualButtonData(InputType.JoystickAxis)
     # Axis 2 has an empty action sequence in library_filter.xml.
-    input_item = cast(
-        "InputItem",
-        profile.get_input_item(
-            device_guid=get_fake_device_guid(is_virtual=False).uuid,
-            input_type=InputType.JoystickAxis,
-            input_id=2,
-            mode="Default",
-        ),
-    )
+    input_item = get_physical_input_item(profile, InputType.JoystickAxis, 2)
     (root_action,) = input_item.action_sequences
     for entry in [action, virtual_button]:
         profile.library.add_action(entry)
     for child in [virtual_button] + [action] * use_count:
         root_action.insert_action(child, "children")
     sequence_model = ActionSequenceModel(input_item, root_action)
-    root_model = cast("ActionModel", sequence_model.rootAction)
+    root_model = get_root_model(sequence_model)
     virtual_button_model, action_model, *_ = root_model.getActions("children")
 
     virtual_button_model.dropAction(action_model.sequence_index.index, "children", 0)

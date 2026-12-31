@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
+from collections.abc import Callable
 
 import pytest
 
@@ -18,8 +14,6 @@ from gremlin.types import (
     InputType,
 )
 
-_PROFILE_HIERARCHY = "profile_hierarchy.xml"
-
 
 def test_ctor() -> None:
     a = RootData(InputType.JoystickButton)
@@ -28,9 +22,8 @@ def test_ctor() -> None:
     assert a.is_valid()
 
 
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / _PROFILE_HIERARCHY))
+def test_from_xml(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("profile_hierarchy.xml")
 
     a = p.library.get_action(uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609"))
 
@@ -40,9 +33,8 @@ def test_from_xml(xml_dir: pathlib.Path) -> None:
     assert a.children[2].id == uuid.UUID("0c905a47-9ad3-4b65-b702-fbae1d133603")
 
 
-def test_action_methods(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / _PROFILE_HIERARCHY))
+def test_action_methods(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("profile_hierarchy.xml")
 
     a = p.library.get_action(uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609"))
 

@@ -69,7 +69,7 @@ def _set_current_mode(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
     monkeypatch.setattr(ModeManager(), "_mode_stack", [Mode(mode, None)])
 
 
-def _button_event(mode: str, is_pressed: bool) -> Event:
+def _create_button_event(mode: str, is_pressed: bool) -> Event:
     return Event(
         event_type=InputType.JoystickButton,
         identifier=1,
@@ -79,7 +79,7 @@ def _button_event(mode: str, is_pressed: bool) -> Event:
     )
 
 
-def _axis_event(mode: str, value: float) -> Event:
+def _create_axis_event(mode: str, value: float) -> Event:
     return Event(
         event_type=InputType.JoystickAxis,
         identifier=1,
@@ -89,7 +89,7 @@ def _axis_event(mode: str, value: float) -> Event:
     )
 
 
-def _hat_event(mode: str, direction: HatDirection) -> Event:
+def _create_hat_event(mode: str, direction: HatDirection) -> Event:
     return Event(
         event_type=InputType.JoystickHat,
         identifier=1,
@@ -103,10 +103,10 @@ def test_pending_callback_gets_next_event_of_other_mode_as_foreign(
     register: Register,
 ) -> None:
     callback = _RecordingCallback([True, False])
-    register(_button_event("A", True), [callback])
+    register(_create_button_event("A", True), [callback])
 
-    EventHandler().process_event(_button_event("A", True))
-    EventHandler().process_event(_button_event("B", False))
+    EventHandler().process_event(_create_button_event("A", True))
+    EventHandler().process_event(_create_button_event("B", False))
 
     assert [
         (event.is_pressed, mode_type) for event, mode_type in callback.received
@@ -130,13 +130,13 @@ def test_pending_callback_gets_each_event_once(
     mode_type: ModeType,
 ) -> None:
     callback = _RecordingCallback([True])
-    register(_axis_event("A", 0.0), [callback])
-    EventHandler().process_event(_axis_event("A", 0.7))
+    register(_create_axis_event("A", 0.0), [callback])
+    EventHandler().process_event(_create_axis_event("A", 0.7))
     _set_current_mode(monkeypatch, current_mode)
     callback.received.clear()
 
-    EventHandler().process_event(_axis_event(current_mode, 0.75))
-    EventHandler().process_event(_axis_event(current_mode, 0.8))
+    EventHandler().process_event(_create_axis_event(current_mode, 0.75))
+    EventHandler().process_event(_create_axis_event(current_mode, 0.8))
 
     assert [
         (event.value, received_mode_type)
@@ -148,12 +148,12 @@ def test_callback_answering_false_gets_no_further_foreign_event(
     register: Register,
 ) -> None:
     callback = _RecordingCallback([True, False])
-    register(_button_event("A", True), [callback])
-    EventHandler().process_event(_button_event("A", True))
-    EventHandler().process_event(_button_event("B", False))
+    register(_create_button_event("A", True), [callback])
+    EventHandler().process_event(_create_button_event("A", True))
+    EventHandler().process_event(_create_button_event("B", False))
     callback.received.clear()
 
-    EventHandler().process_event(_button_event("B", True))
+    EventHandler().process_event(_create_button_event("B", True))
 
     assert callback.received == []
 
@@ -161,12 +161,13 @@ def test_callback_answering_false_gets_no_further_foreign_event(
 def test_script_callback_gets_release_in_other_mode_once(register: Register) -> None:
     received: list[bool | None] = []
     register(
-        _button_event("A", True), [lambda event: received.append(event.is_pressed)]
+        _create_button_event("A", True),
+        [lambda event: received.append(event.is_pressed)],
     )
 
-    EventHandler().process_event(_button_event("A", True))
-    EventHandler().process_event(_button_event("B", False))
-    EventHandler().process_event(_button_event("B", True))
+    EventHandler().process_event(_create_button_event("A", True))
+    EventHandler().process_event(_create_button_event("B", False))
+    EventHandler().process_event(_create_button_event("B", True))
 
     assert received == [True, False]
 
@@ -176,24 +177,24 @@ def test_script_callback_gets_centre_for_hat_direction_in_other_mode(
 ) -> None:
     received: list[float | HatDirection | None] = []
     register(
-        _hat_event("A", HatDirection.North),
+        _create_hat_event("A", HatDirection.North),
         [lambda event: received.append(event.value)],
     )
 
-    EventHandler().process_event(_hat_event("A", HatDirection.North))
-    EventHandler().process_event(_hat_event("B", HatDirection.East))
+    EventHandler().process_event(_create_hat_event("A", HatDirection.North))
+    EventHandler().process_event(_create_hat_event("B", HatDirection.East))
 
     assert received == [HatDirection.North, HatDirection.Center]
 
 
 def test_clear_forgets_pending_callbacks(register: Register) -> None:
     callback = _RecordingCallback([True])
-    register(_button_event("A", True), [callback])
-    EventHandler().process_event(_button_event("A", True))
+    register(_create_button_event("A", True), [callback])
+    EventHandler().process_event(_create_button_event("A", True))
     handler = EventHandler()
 
     handler.clear()
     callback.received.clear()
-    handler.process_event(_button_event("B", False))
+    handler.process_event(_create_button_event("B", False))
 
     assert callback.received == []

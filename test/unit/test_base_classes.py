@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 from collections.abc import Callable
 
 import pytest
@@ -45,7 +41,7 @@ def _insert_children(
     return parent
 
 
-def _current_input_condition(behavior_type: InputType) -> ConditionData:
+def _create_current_input_condition(behavior_type: InputType) -> ConditionData:
     """Returns a Condition comparing the current input as the given behavior."""
     current_input = CurrentInputCondition()
     current_input.set_input_type(behavior_type)
@@ -54,7 +50,7 @@ def _current_input_condition(behavior_type: InputType) -> ConditionData:
     return action
 
 
-def _functor(activation_mode: ActionActivationMode) -> RunCommandFunctor:
+def _create_functor(activation_mode: ActionActivationMode) -> RunCommandFunctor:
     # Any leaf works, the checks only read the activation mode and the value.
     action = RunCommandData(InputType.JoystickButton)
     action.activation_mode = activation_mode
@@ -186,7 +182,7 @@ def test_should_execute(
     mode_type: ModeType,
     runs: bool,
 ) -> None:
-    functor = _functor(activation_mode)
+    functor = _create_functor(activation_mode)
 
     assert functor._should_execute(Value(current, mode_type), inverted) is runs
 
@@ -224,7 +220,7 @@ def test_requires_paired_event(
     current: bool | float | HatDirection,
     wants_next: bool,
 ) -> None:
-    functor = _functor(activation_mode)
+    functor = _create_functor(activation_mode)
 
     assert (
         functor._requires_paired_event(Value(current, ModeType.Native), inverted)
@@ -257,7 +253,7 @@ def test_functor_skips_invalid_child_on_build() -> None:
         (lambda: MapToMouseData(InputType.JoystickHat), (InputType.JoystickHat,)),
         (lambda: RootData(InputType.JoystickAxis), (InputType.JoystickAxis,)),
         (
-            lambda: _current_input_condition(InputType.JoystickAxis),
+            lambda: _create_current_input_condition(InputType.JoystickAxis),
             (InputType.JoystickAxis,),
         ),
         (

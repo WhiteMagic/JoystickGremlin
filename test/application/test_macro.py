@@ -17,7 +17,6 @@ from gremlin.types import (
 from test.application.fakes import (
     STICK,
     KeyboardInjector,
-    LogicalInjector,
     MouseInjector,
     Outputs,
     PhysicalInjector,
@@ -30,6 +29,7 @@ from test.application.ui_interaction import (
     add_logical_input,
     add_logical_input_with_action,
     click_and_validate,
+    find_rows,
     gremlin_active,
     record_inputs,
     record_stick_input,
@@ -38,8 +38,8 @@ from test.application.ui_interaction import (
     select_vjoy_input,
     set_spin_box_value,
 )
+from test.logical_injector import LogicalInjector
 
-ACTION = "Macro"
 STEP_KINDS = [
     "Joystick",
     "Keyboard",
@@ -51,11 +51,6 @@ STEP_KINDS = [
 ]
 
 
-def _add_macro(ui: UiDriver) -> tuple[str, QtQuick.QQuickItem]:
-    """Adds a Macro to a new logical button."""
-    return add_logical_input_with_action(ui, "Button", ACTION)
-
-
 def _add_step(
     ui: UiDriver, action: QtQuick.QQuickItem, step_kind: str, index: int = 0
 ) -> QtQuick.QQuickItem:
@@ -64,13 +59,9 @@ def _add_step(
     return ui.find_item(f"macroStep_{index}", action)
 
 
-def _single_row(ui: UiDriver, action: QtQuick.QQuickItem) -> QtQuick.QQuickItem:
-    row = ui.find_item("macroStep_0", action)
-    assert not ui.find_all("macroStep_1", action)
-    return row
-
-
-def _set_value(ui: UiDriver, row: QtQuick.QQuickItem, input_type_name: str) -> object:
+def _set_step_value(
+    ui: UiDriver, row: QtQuick.QQuickItem, input_type_name: str
+) -> object:
     """Sets the step's value of the given input type name and returns it as shown."""
     match input_type_name:
         case "Axis":
@@ -86,33 +77,21 @@ def _set_value(ui: UiDriver, row: QtQuick.QQuickItem, input_type_name: str) -> o
             return "South West"
 
 
-def _shown_value(ui: UiDriver, row: QtQuick.QQuickItem, input_type_name: str) -> object:
+def _get_step_value(
+    ui: UiDriver, row: QtQuick.QQuickItem, input_type_name: str
+) -> object:
     match input_type_name:
         case "Axis":
-            return ui.find_item("axisValueSpinBox", row).property("value")
+            return ui.get_item_property("axisValueSpinBox", "value", row)
         case "Button":
-            return ui.find_item("pressedStateCombo", row).property("currentText")
+            return ui.get_item_property("pressedStateCombo", "currentText", row)
         case "Hat":
-            return ui.find_item("hatDirectionCombo", row).property("currentText")
-
-
-def _set_relative(ui: UiDriver, row: QtQuick.QQuickItem) -> None:
-    click_and_validate(ui, ui.find_item("relativeModeRadio", row))
-
-
-def _record_key(
-    ui: UiDriver, row: QtQuick.QQuickItem, inject_keyboard: KeyboardInjector
-) -> None:
-    def press_key() -> None:
-        inject_keyboard.key("a", True)
-        inject_keyboard.key("a", False)
-
-    record_inputs(ui, ui.find_item("recordInputButton", row), press_key)
+            return ui.get_item_property("hatDirectionCombo", "currentText", row)
 
 
 @pytest.mark.parametrize("mode", ["Single", "Count", "Toggle", "Hold"])
 def test_repeat_mode(ui: UiDriver, empty_profile: pathlib.Path, mode: str) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     _add_step(ui, action, "Pause")
     ui.select(ui.find_item("repeatModeCombo", action), mode)
     if mode != "Single":
@@ -123,15 +102,15 @@ def test_repeat_mode(ui: UiDriver, empty_profile: pathlib.Path, mode: str) -> No
     for name in ["exclusiveCheckBox", "preemptiveCheckBox"]:
         click_and_validate(ui, ui.find_item(name, action))
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("repeatModeCombo", action).property("currentText") == mode
+    action = reload_action(ui, empty_profile, label, "Macro")
+    assert ui.get_item_property("repeatModeCombo", "currentText", action) == mode
     if mode != "Single":
-        delay = ui.find_item("repeatDelaySpinBox", action).property("value")
+        delay = ui.get_item_property("repeatDelaySpinBox", "value", action)
         assert delay == pytest.approx(1.5)
     if mode == "Count":
-        assert ui.find_item("repeatCountSpinBox", action).property("value") == 5
-    assert ui.find_item("exclusiveCheckBox", action).property("checked")
-    assert ui.find_item("preemptiveCheckBox", action).property("checked")
+        assert ui.get_item_property("repeatCountSpinBox", "value", action) == 5
+    assert ui.get_item_property("exclusiveCheckBox", "checked", action)
+    assert ui.get_item_property("preemptiveCheckBox", "checked", action)
 
 
 @pytest.mark.parametrize("input_type_name", INPUT_TYPE_NAMES)
@@ -141,19 +120,19 @@ def test_joystick(
     inject_physical: PhysicalInjector,
     input_type_name: str,
 ) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "Joystick")
     record_stick_input(
         ui, ui.find_item("recordInputButton", row), inject_physical, input_type_name
     )
-    value = _set_value(ui, row, input_type_name)
+    value = _set_step_value(ui, row, input_type_name)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("recordInputButton", row).property("text") == joystick_label(
+    action = reload_action(ui, empty_profile, label, "Macro")
+    (row,) = find_rows(ui, "macroStep", 1, action)
+    assert ui.get_item_property("recordInputButton", "text", row) == joystick_label(
         STICK.device_guid.uuid, *INPUTS[input_type_name]
     )
-    assert _shown_value(ui, row, input_type_name) == value
+    assert _get_step_value(ui, row, input_type_name) == value
 
 
 @pytest.mark.parametrize("input_type_name", INPUT_TYPE_NAMES)
@@ -163,120 +142,121 @@ def test_logical_device(
     label = add_logical_input(ui, "Button")
     target = add_logical_input(ui, input_type_name)
     select_logical_input(ui, label)
-    action = add_action(ui, ACTION)
+    action = add_action(ui, "Macro")
     row = _add_step(ui, action, "Logical device")
     ui.select(ui.find_item("logicalDeviceCombo", row), target)
-    value = _set_value(ui, row, input_type_name)
+    value = _set_step_value(ui, row, input_type_name)
     if input_type_name == "Axis":
-        _set_relative(ui, row)
+        click_and_validate(ui, ui.find_item("relativeModeRadio", row))
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("logicalDeviceCombo", row).property("currentText") == target
-    assert _shown_value(ui, row, input_type_name) == value
+    action = reload_action(ui, empty_profile, label, "Macro")
+    (row,) = find_rows(ui, "macroStep", 1, action)
+    assert ui.get_item_property("logicalDeviceCombo", "currentText", row) == target
+    assert _get_step_value(ui, row, input_type_name) == value
     if input_type_name == "Axis":
-        assert ui.find_item("relativeModeRadio", row).property("checked")
+        assert ui.get_item_property("relativeModeRadio", "checked", row)
 
 
 def test_logical_device_change_to_button_starts_at_press(ui: UiDriver) -> None:
     label = add_logical_input(ui, "Button")
     add_logical_input(ui, "Axis")
     select_logical_input(ui, label)
-    action = add_action(ui, ACTION)
+    action = add_action(ui, "Macro")
     # The step starts on the axis, as axes sort before buttons.
     row = _add_step(ui, action, "Logical device")
     ui.select(ui.find_item("logicalDeviceCombo", row), label)
 
-    assert _shown_value(ui, row, "Button") == "Press"
+    assert _get_step_value(ui, row, "Button") == "Press"
 
 
 @pytest.mark.parametrize("input_type_name", INPUT_TYPE_NAMES)
 def test_vjoy(ui: UiDriver, empty_profile: pathlib.Path, input_type_name: str) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "vJoy")
     input_type, input_id = INPUTS[input_type_name]
     select_vjoy_input(ui, row, input_type, input_id)
-    value = _set_value(ui, row, input_type_name)
+    value = _set_step_value(ui, row, input_type_name)
     if input_type_name == "Axis":
-        _set_relative(ui, row)
+        click_and_validate(ui, ui.find_item("relativeModeRadio", row))
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("vjoyInputCombo", row).property(
-        "currentText"
+    action = reload_action(ui, empty_profile, label, "Macro")
+    (row,) = find_rows(ui, "macroStep", 1, action)
+    assert ui.get_item_property(
+        "vjoyInputCombo", "currentText", row
     ) == common.input_to_ui_string(input_type, input_id)
-    assert _shown_value(ui, row, input_type_name) == value
+    assert _get_step_value(ui, row, input_type_name) == value
     if input_type_name == "Axis":
-        assert ui.find_item("relativeModeRadio", row).property("checked")
+        assert ui.get_item_property("relativeModeRadio", "checked", row)
 
 
 def test_vjoy_change_to_button_starts_at_press(ui: UiDriver) -> None:
-    _, action = _add_macro(ui)
+    _, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "vJoy")
     select_vjoy_input(ui, row, *INPUTS["Axis"])
     select_vjoy_input(ui, row, *INPUTS["Button"])
 
-    assert _shown_value(ui, row, "Button") == "Press"
+    assert _get_step_value(ui, row, "Button") == "Press"
 
 
 def test_keyboard(
     ui: UiDriver, empty_profile: pathlib.Path, inject_keyboard: KeyboardInjector
 ) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "Keyboard")
-    _record_key(ui, row, inject_keyboard)
-    state = _set_value(ui, row, "Button")
+    record_inputs(
+        ui, ui.find_item("recordInputButton", row), lambda: inject_keyboard.tap("a")
+    )
+    state = _set_step_value(ui, row, "Button")
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
+    action = reload_action(ui, empty_profile, label, "Macro")
+    (row,) = find_rows(ui, "macroStep", 1, action)
     assert (
-        ui.find_item("recordInputButton", row).property("text")
+        ui.get_item_property("recordInputButton", "text", row)
         == keyboard.key_from_name("a").name
     )
-    assert _shown_value(ui, row, "Button") == state
+    assert _get_step_value(ui, row, "Button") == state
 
 
 def test_mouse_button(
     ui: UiDriver, empty_profile: pathlib.Path, inject_mouse: MouseInjector
 ) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "Mouse button")
+    record_inputs(
+        ui,
+        ui.find_item("recordInputButton", row),
+        lambda: inject_mouse.tap(MouseButton.Middle),
+    )
+    state = _set_step_value(ui, row, "Button")
 
-    def press_button() -> None:
-        inject_mouse.button(MouseButton.Middle, True)
-        inject_mouse.button(MouseButton.Middle, False)
-
-    record_inputs(ui, ui.find_item("recordInputButton", row), press_button)
-    state = _set_value(ui, row, "Button")
-
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("recordInputButton", row).property(
-        "text"
+    action = reload_action(ui, empty_profile, label, "Macro")
+    (row,) = find_rows(ui, "macroStep", 1, action)
+    assert ui.get_item_property(
+        "recordInputButton", "text", row
     ) == MouseButton.to_string(MouseButton.Middle)
-    assert _shown_value(ui, row, "Button") == state
+    assert _get_step_value(ui, row, "Button") == state
 
 
 def test_mouse_motion(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "Mouse motion")
     set_spin_box_value(ui, ui.find_item("dxSpinBox", row), 25)
     set_spin_box_value(ui, ui.find_item("dySpinBox", row), -40)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("dxSpinBox", row).property("value") == 25
-    assert ui.find_item("dySpinBox", row).property("value") == -40
+    action = reload_action(ui, empty_profile, label, "Macro")
+    (row,) = find_rows(ui, "macroStep", 1, action)
+    assert ui.get_item_property("dxSpinBox", "value", row) == 25
+    assert ui.get_item_property("dySpinBox", "value", row) == -40
 
 
 def test_pause(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "Pause")
     set_spin_box_value(ui, ui.find_item("durationSpinBox", row), 1.5)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    row = _single_row(ui, action)
-    assert ui.find_item("durationSpinBox", row).property("value") == pytest.approx(1.5)
+    action = reload_action(ui, empty_profile, label, "Macro")
+    (row,) = find_rows(ui, "macroStep", 1, action)
+    assert ui.get_item_property("durationSpinBox", "value", row) == pytest.approx(1.5)
 
 
 def test_multiple_steps(
@@ -285,7 +265,7 @@ def test_multiple_steps(
     inject_physical: PhysicalInjector,
     inject_keyboard: KeyboardInjector,
 ) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     # The step deleted below, told apart from the kept Pause by its duration.
     deleted_row = _add_step(ui, action, "Pause")
     set_spin_box_value(ui, ui.find_item("durationSpinBox", deleted_row), 2.5)
@@ -301,29 +281,30 @@ def test_multiple_steps(
                     "Button",
                 )
             case "Keyboard":
-                _record_key(ui, row, inject_keyboard)
+                record_inputs(
+                    ui,
+                    ui.find_item("recordInputButton", row),
+                    lambda: inject_keyboard.tap("a"),
+                )
     ui.click(ui.find_item("deleteStepButton", deleted_row))
     ui.wait_until(lambda: not ui.find_all(f"macroStep_{len(STEP_KINDS)}", action))
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    rows = [
-        ui.find_item(f"macroStep_{index}", action) for index in range(len(STEP_KINDS))
-    ]
+    action = reload_action(ui, empty_profile, label, "Macro")
+    rows = find_rows(ui, "macroStep", len(STEP_KINDS), action)
     assert [row.property("stepLabel") for row in rows] == STEP_KINDS
-    assert not ui.find_all(f"macroStep_{len(STEP_KINDS)}", action)
     pause_row = rows[STEP_KINDS.index("Pause")]
-    assert ui.find_item("durationSpinBox", pause_row).property(
-        "value"
-    ) == pytest.approx(0)
+    assert ui.get_item_property("durationSpinBox", "value", pause_row) == pytest.approx(
+        0
+    )
 
 
 def test_recording(
     ui: UiDriver, empty_profile: pathlib.Path, inject_physical: PhysicalInjector
 ) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     # Which inputs are recorded is a setting of the configuration, not the profile.
-    assert ui.find_item("recordButtonCheckBox", action).property("checked")
-    assert not ui.find_item("recordTimingsCheckBox", action).property("checked")
+    assert ui.get_item_property("recordButtonCheckBox", "checked", action)
+    assert not ui.get_item_property("recordTimingsCheckBox", "checked", action)
     _, button_id = INPUTS["Button"]
 
     ui.click(ui.find_item("startRecordingButton", action))
@@ -334,15 +315,14 @@ def test_recording(
     ui.click(ui.find_item("stopRecordingButton", action))
     ui.find_item("startRecordingButton", action)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    rows = [ui.find_item(f"macroStep_{index}", action) for index in range(2)]
-    assert not ui.find_all("macroStep_2", action)
+    action = reload_action(ui, empty_profile, label, "Macro")
+    rows = find_rows(ui, "macroStep", 2, action)
     assert [row.property("stepLabel") for row in rows] == ["Joystick", "Joystick"]
-    assert {
-        ui.find_item("recordInputButton", row).property("text") for row in rows
-    } == {joystick_label(STICK.device_guid.uuid, *INPUTS["Button"])}
+    assert {ui.get_item_property("recordInputButton", "text", row) for row in rows} == {
+        joystick_label(STICK.device_guid.uuid, *INPUTS["Button"])
+    }
     assert [
-        ui.find_item("pressedStateCombo", row).property("currentText") for row in rows
+        ui.get_item_property("pressedStateCombo", "currentText", row) for row in rows
     ] == ["Press", "Release"]
 
 
@@ -352,12 +332,12 @@ def test_saved_macro_presses_vjoy_button(
     inject_logical: LogicalInjector,
     outputs: Outputs,
 ) -> None:
-    label, action = _add_macro(ui)
+    label, action = add_logical_input_with_action(ui, "Button", "Macro")
     row = _add_step(ui, action, "vJoy")
     select_vjoy_input(ui, row, InputType.JoystickButton, 5)
-    assert ui.find_item("pressedStateCombo", row).property("currentText") == "Press"
+    assert ui.get_item_property("pressedStateCombo", "currentText", row) == "Press"
 
-    reload_action(ui, empty_profile, label, ACTION)
+    reload_action(ui, empty_profile, label, "Macro")
     with gremlin_active(ui):
         inject_logical.button(label, True)
         # Macros run on the macro manager's thread.

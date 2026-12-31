@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import uuid
 
 import pytest
@@ -17,29 +13,15 @@ from gremlin.ui.device import (
     LogicalDeviceManagementModel,
     reuse_or_replace_identifier,
 )
+from test.unit.helpers import record_scheduled_deletions
 
 _DEVICE_A = uuid.UUID("11111111-1111-1111-1111-111111111111")
 _DEVICE_B = uuid.UUID("22222222-2222-2222-2222-222222222222")
 
-
-@pytest.fixture(autouse=True)
-def reset_logical() -> None:
-    LogicalDevice().reset()
+pytestmark = pytest.mark.usefixtures("reset_logical")
 
 
-@pytest.fixture
-def scheduled_deletions(monkeypatch: pytest.MonkeyPatch) -> list[InputIdentifier]:
-    # Mock Qt's deleteLater behavior.
-    scheduled: list[InputIdentifier] = []
-
-    def record(identifier: InputIdentifier) -> None:
-        scheduled.append(identifier)
-
-    monkeypatch.setattr(InputIdentifier, "deleteLater", record)
-    return scheduled
-
-
-def identifier_tuple(
+def _get_identifier_fields(
     identifier: InputIdentifier,
 ) -> tuple[uuid.UUID | None, InputType | None, int | ScanCode | None]:
     # InputIdentifier has no __repr__, compare fields for readable failures.
@@ -55,12 +37,12 @@ def test_model_identifier_matches_input() -> None:
     first = model.inputIdentifier(0)
     second = model.inputIdentifier(1)
 
-    assert identifier_tuple(first) == (
+    assert _get_identifier_fields(first) == (
         LogicalDevice.device_guid,
         InputType.JoystickButton,
         1,
     )
-    assert identifier_tuple(second) == (
+    assert _get_identifier_fields(second) == (
         LogicalDevice.device_guid,
         InputType.JoystickButton,
         2,
@@ -75,7 +57,7 @@ def test_ui_state_remembers_selection_per_device() -> None:
     ui_state.setCurrentInput(InputIdentifier(_DEVICE_B, InputType.JoystickAxis, 2), 1)
 
     ui_state.setCurrentDevice(str(_DEVICE_A))
-    assert identifier_tuple(ui_state.currentInput) == (
+    assert _get_identifier_fields(ui_state.currentInput) == (
         _DEVICE_A,
         InputType.JoystickButton,
         3,
@@ -83,7 +65,7 @@ def test_ui_state_remembers_selection_per_device() -> None:
     assert ui_state.currentInputIndex == 5
 
     ui_state.setCurrentDevice(str(_DEVICE_B))
-    assert identifier_tuple(ui_state.currentInput) == (
+    assert _get_identifier_fields(ui_state.currentInput) == (
         _DEVICE_B,
         InputType.JoystickAxis,
         2,
@@ -92,7 +74,7 @@ def test_ui_state_remembers_selection_per_device() -> None:
 
     # Ensure that setting input doesn't change device selection.
     ui_state.setCurrentInput(InputIdentifier(_DEVICE_A, InputType.JoystickButton, 4), 6)
-    assert identifier_tuple(ui_state.currentInput) == (
+    assert _get_identifier_fields(ui_state.currentInput) == (
         _DEVICE_B,
         InputType.JoystickAxis,
         2,
@@ -100,7 +82,7 @@ def test_ui_state_remembers_selection_per_device() -> None:
     assert ui_state.currentInputIndex == 1
 
     ui_state.setCurrentDevice(str(_DEVICE_A))
-    assert identifier_tuple(ui_state.currentInput) == (
+    assert _get_identifier_fields(ui_state.currentInput) == (
         _DEVICE_A,
         InputType.JoystickButton,
         4,
@@ -109,8 +91,9 @@ def test_ui_state_remembers_selection_per_device() -> None:
 
 
 def test_ui_state_repeated_selection_keeps_stored_identifier(
-    scheduled_deletions: list[InputIdentifier],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    scheduled_deletions = record_scheduled_deletions(monkeypatch, InputIdentifier)
     ui_state = UIState()
     ui_state.setCurrentDevice(str(_DEVICE_A))
     stored = InputIdentifier(_DEVICE_A, InputType.JoystickButton, 3)
@@ -125,8 +108,9 @@ def test_ui_state_repeated_selection_keeps_stored_identifier(
 
 @pytest.mark.parametrize(("input_id", "index"), [(3, 6), (4, 5)])
 def test_ui_state_changed_selection_replaces_previous(
-    scheduled_deletions: list[InputIdentifier], input_id: int, index: int
+    monkeypatch: pytest.MonkeyPatch, input_id: int, index: int
 ) -> None:
+    scheduled_deletions = record_scheduled_deletions(monkeypatch, InputIdentifier)
     ui_state = UIState()
     ui_state.setCurrentDevice(str(_DEVICE_A))
     previous = InputIdentifier(_DEVICE_A, InputType.JoystickButton, 3)
@@ -164,11 +148,12 @@ def test_reuse_returns_matching_identifier() -> None:
     ],
 )
 def test_replace_creates_owned_identifier_and_deletes_current(
-    scheduled_deletions: list[InputIdentifier],
+    monkeypatch: pytest.MonkeyPatch,
     device_guid: uuid.UUID,
     input_type: InputType,
     input_id: int,
 ) -> None:
+    scheduled_deletions = record_scheduled_deletions(monkeypatch, InputIdentifier)
     owner = QtCore.QObject()
     current = InputIdentifier(_DEVICE_A, InputType.JoystickButton, 3, parent=owner)
 
@@ -176,7 +161,7 @@ def test_replace_creates_owned_identifier_and_deletes_current(
         current, device_guid, input_type, input_id, owner
     )
 
-    assert identifier_tuple(result) == (device_guid, input_type, input_id)
+    assert _get_identifier_fields(result) == (device_guid, input_type, input_id)
     assert result.parent() is owner
     assert scheduled_deletions[0] is current
 
@@ -188,5 +173,5 @@ def test_replace_without_current_creates_owned_identifier() -> None:
         None, _DEVICE_A, InputType.JoystickButton, 3, owner
     )
 
-    assert identifier_tuple(result) == (_DEVICE_A, InputType.JoystickButton, 3)
+    assert _get_identifier_fields(result) == (_DEVICE_A, InputType.JoystickButton, 3)
     assert result.parent() is owner

@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import pytest
 
 from gremlin import (
@@ -13,17 +9,17 @@ from gremlin import (
     shared_state,
 )
 from gremlin.input_refresh import RefreshPhysicalInputs
-from gremlin.logical_device import LogicalDevice
 from gremlin.types import Event, InputType
 
 
+@pytest.mark.usefixtures("reset_logical")
 def test_refresh_emits_physical_axes_by_axis_index(
     monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
 ) -> None:
     device_uuid = device_initialization.physical_devices()[0].device_guid.uuid
     cached_joystick = input_cache.Joystick()[device_uuid]
-    # Axis indices on the conftest device, which skip 4 and 5; axis 7 never moved.
+    # Axis indices on the fake device, which skip 4 and 5; axis 7 never moved.
     axis_values = {1: 0.25, 2: -0.5, 3: 0.75, 6: -0.25, 8: -0.75}
     for axis_id, value in axis_values.items():
         cached_joystick.axis(axis_id).update(value)
@@ -34,7 +30,6 @@ def test_refresh_emits_physical_axes_by_axis_index(
 
     request.addfinalizer(reset_axes)
     monkeypatch.setattr(shared_state, "current_profile", None)
-    LogicalDevice().reset()
 
     received: list[Event] = []
 

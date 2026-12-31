@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import pathlib
+from collections.abc import Callable
 
 import pytest
 
@@ -8,38 +8,46 @@ import dill
 from gremlin import (
     auto_mapper,
     device_initialization,
-    profile,
-    shared_state,
     types,
 )
+from gremlin.profile import Profile
+from test.fake_devices import create_device_summary
 
 _PROFILE_DEVICE_AXIS_COUNT = 4
 _PROFILE_DEVICE_BUTTON_COUNT = 6
 _PROFILE_DEVICE_HAT_COUNT = 1
 
 
+def _list_physical_inputs(
+    mapper: auto_mapper.AutoMapper,
+    device: dill.DeviceSummary,
+    options: auto_mapper.AutoMapperOptions,
+) -> list[tuple[types.InputType, int | tuple[int, bool]]]:
+    """Returns type and id of the device's inputs the mapper would map."""
+    return [
+        (physical_input.input_type, physical_input.input_id)
+        for iter_inputs in (
+            mapper._iter_physical_axes,
+            mapper._iter_physical_buttons,
+            mapper._iter_physical_hats,
+        )
+        for physical_input in iter_inputs([device], options)
+    ]
+
+
 @pytest.fixture
 def register_profile_device() -> dill.DeviceSummary:
     """Registers the device in the test profile, and returns its DeviceSummary."""
-    axis_map_array = (dill._AxisMap * 8)()
-    for i, (linear_i, axis_i) in enumerate(
-        [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6), (7, 7), (8, 8)]
-    ):
-        axis_map_array[i] = dill._AxisMap(linear_index=linear_i, axis_index=axis_i)
-    dev = dill.DeviceSummary(
-        dill._DeviceSummary(
-            device_guid=dill.GUID.from_str(
-                "97b77b40-07d8-11f0-8028-444553540000"
-            ).ctypes,
-            vendor_id=0x5678,
-            product_id=0xFACE,
-            joystick_id=1,
-            name=b"pJoy Pro",
-            axis_count=_PROFILE_DEVICE_AXIS_COUNT,
-            button_count=_PROFILE_DEVICE_BUTTON_COUNT,
-            hat_count=_PROFILE_DEVICE_HAT_COUNT,
-            axis_map=axis_map_array,
-        )
+    dev = create_device_summary(
+        guid=dill.GUID.from_str("97b77b40-07d8-11f0-8028-444553540000").ctypes,
+        vendor_id=0x5678,
+        product_id=0xFACE,
+        joystick_id=1,
+        name="pJoy Pro",
+        axis_indices=[1, 2, 3, 4, 5, 6, 7, 8],
+        axis_count=_PROFILE_DEVICE_AXIS_COUNT,
+        button_count=_PROFILE_DEVICE_BUTTON_COUNT,
+        hat_count=_PROFILE_DEVICE_HAT_COUNT,
     )
 
     for mocked_dev in device_initialization._joystick_devices.values():
@@ -55,14 +63,10 @@ def register_profile_device() -> dill.DeviceSummary:
 
 def test_get_used_vjoy_inputs_from_profile(
     subtests: pytest.Subtests,
-    xml_dir: pathlib.Path,
     register_profile_device: dill.DeviceSummary,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
-
-    mapper = auto_mapper.AutoMapper(p)
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
     used_vjoy_inputs = mapper._get_used_vjoy_inputs("Default")
 
     assert len(used_vjoy_inputs) == 14
@@ -93,13 +97,9 @@ def test_get_used_vjoy_inputs_from_profile(
 
 
 def test_get_used_vjoy_inputs_from_empty_mode(
-    xml_dir: pathlib.Path, register_profile_device: dill.DeviceSummary
+    register_profile_device: dill.DeviceSummary, load_profile: Callable[[str], Profile]
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
-
-    mapper = auto_mapper.AutoMapper(p)
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
     used_vjoy_inputs = mapper._get_used_vjoy_inputs("EmptyMode")
 
     assert len(used_vjoy_inputs) == 0
@@ -107,20 +107,16 @@ def test_get_used_vjoy_inputs_from_empty_mode(
 
 def test_get_unused_vjoy_inputs(
     subtests: pytest.Subtests,
-    xml_dir: pathlib.Path,
     register_profile_device: dill.DeviceSummary,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
-
-    mapper = auto_mapper.AutoMapper(p)
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
     used_vjoy_inputs = mapper._get_used_vjoy_inputs("Default")
     unused_vjoy_axes = list(mapper._iter_unused_vjoy_axes([1], used_vjoy_inputs))
     unused_vjoy_buttons = list(mapper._iter_unused_vjoy_buttons([1], used_vjoy_inputs))
     unused_vjoy_hats = list(mapper._iter_unused_vjoy_hats([1], used_vjoy_inputs))
 
-    # See conftest.py for stub device details.
+    # See fake_devices.py for fake device details.
     # 8 vJoy outputs are used by the profile for vJoy ID 1.
     # The device in the profile doesn't exactly match the unit test stub device but we
     # can still verify the logic below.
@@ -161,231 +157,103 @@ def test_get_unused_vjoy_inputs(
 
 # Intentionally not using the register_profile_device fixture in this test.
 def test_get_used_vjoy_inputs_for_disconnected_device_in_profile(
-    xml_dir: pathlib.Path,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
-
-    mapper = auto_mapper.AutoMapper(p)
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
     used_vjoy_inputs = mapper._get_used_vjoy_inputs("Default")
 
     assert not len(used_vjoy_inputs)
 
 
 def test_iter_physical_inputs_exclude_used(
-    subtests: pytest.Subtests,
-    xml_dir: pathlib.Path,
     register_profile_device: dill.DeviceSummary,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
+    options = auto_mapper.AutoMapperOptions()
+    mapper._prepare_profile([register_profile_device], options)
 
-    mapper = auto_mapper.AutoMapper(p)
-    mapper._prepare_profile([register_profile_device], auto_mapper.AutoMapperOptions())
-    physical_axes = list(
-        mapper._iter_physical_axes(
-            [register_profile_device], auto_mapper.AutoMapperOptions()
-        )
-    )
-    physical_buttons = list(
-        mapper._iter_physical_buttons(
-            [register_profile_device], auto_mapper.AutoMapperOptions()
-        )
-    )
-    physical_hats = list(
-        mapper._iter_physical_hats(
-            [register_profile_device], auto_mapper.AutoMapperOptions()
-        )
-    )
-
-    with subtests.test("unused axis"):
-        assert len(physical_axes) == 1
-        unused_axis = physical_axes[0]
-        assert unused_axis.input_type == types.InputType.JoystickAxis
-        assert unused_axis.input_id == 4
-
-    with subtests.test("unused button"):
-        assert len(physical_buttons) == 1
-        unused_button = physical_buttons[0]
-        assert unused_button.input_type == types.InputType.JoystickButton
-        assert unused_button.input_id == 6
-
-    with subtests.test("no unused hats"):
-        assert len(physical_hats) == 0
+    assert _list_physical_inputs(mapper, register_profile_device, options) == [
+        (types.InputType.JoystickAxis, 4),
+        (types.InputType.JoystickButton, 6),
+    ]
 
 
 def test_iter_physical_inputs_overwrite_used(
-    subtests: pytest.Subtests,
-    xml_dir: pathlib.Path,
     register_profile_device: dill.DeviceSummary,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
+    options = auto_mapper.AutoMapperOptions(overwrite_used_inputs=True)
+    mapper._prepare_profile([register_profile_device], options)
 
-    mapper = auto_mapper.AutoMapper(p)
-    mapper._prepare_profile(
-        [register_profile_device],
-        auto_mapper.AutoMapperOptions(overwrite_used_inputs=True),
-    )
-    physical_axes = list(
-        mapper._iter_physical_axes(
-            [register_profile_device],
-            auto_mapper.AutoMapperOptions(overwrite_used_inputs=True),
-        )
-    )
-    physical_buttons = list(
-        mapper._iter_physical_buttons(
-            [register_profile_device],
-            auto_mapper.AutoMapperOptions(overwrite_used_inputs=True),
-        )
-    )
-    physical_hats = list(
-        mapper._iter_physical_hats(
-            [register_profile_device],
-            auto_mapper.AutoMapperOptions(overwrite_used_inputs=True),
-        )
-    )
-
-    assert len(physical_axes) == _PROFILE_DEVICE_AXIS_COUNT
-
-    for axis_i in range(_PROFILE_DEVICE_AXIS_COUNT):
-        with subtests.test("axis", axis_i=axis_i):
-            axis = physical_axes[axis_i]
-            assert axis.input_type == types.InputType.JoystickAxis
-            assert axis.input_id == axis_i + 1
-
-    for button_i in range(_PROFILE_DEVICE_BUTTON_COUNT):
-        with subtests.test("button", button_i=button_i):
-            button = physical_buttons[button_i]
-            assert button.input_type == types.InputType.JoystickButton
-            assert button.input_id == button_i + 1
-
-    for hat_i in range(_PROFILE_DEVICE_HAT_COUNT):
-        with subtests.test("hat", hat_i=hat_i):
-            hat = physical_hats[hat_i]
-            assert hat.input_type == types.InputType.JoystickHat
-            assert hat.input_id == hat_i + 1
+    assert _list_physical_inputs(mapper, register_profile_device, options) == [
+        *(
+            (types.InputType.JoystickAxis, axis_id)
+            for axis_id in range(1, _PROFILE_DEVICE_AXIS_COUNT + 1)
+        ),
+        *(
+            (types.InputType.JoystickButton, button_id)
+            for button_id in range(1, _PROFILE_DEVICE_BUTTON_COUNT + 1)
+        ),
+        *(
+            (types.InputType.JoystickHat, hat_id)
+            for hat_id in range(1, _PROFILE_DEVICE_HAT_COUNT + 1)
+        ),
+    ]
 
 
 def test_iter_physical_inputs_for_new_device(
-    subtests: pytest.Subtests,
-    xml_dir: pathlib.Path,
     register_profile_device: dill.DeviceSummary,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
-
-    mapper = auto_mapper.AutoMapper(p)
-    physical_axes = list(
-        mapper._iter_physical_axes(
-            [device_initialization.physical_devices()[0]],
-            auto_mapper.AutoMapperOptions(),
-        )
-    )
-    physical_buttons = list(
-        mapper._iter_physical_buttons(
-            [device_initialization.physical_devices()[0]],
-            auto_mapper.AutoMapperOptions(),
-        )
-    )
-    physical_hats = list(
-        mapper._iter_physical_hats(
-            [device_initialization.physical_devices()[0]],
-            auto_mapper.AutoMapperOptions(),
-        )
-    )
-
-    # See conftest.py for stub device details.
-    assert len(physical_axes) == 6
-    assert len(physical_buttons) == 64
-    assert len(physical_hats) == 2
-    for linear_i, axis_i in enumerate([1, 2, 3, 6, 7, 8]):
-        with subtests.test("axis", axis_i=axis_i):
-            axis = physical_axes[linear_i]
-            assert axis.input_type == types.InputType.JoystickAxis
-            assert axis.input_id == axis_i
-
-    for button_i in range(64):
-        with subtests.test("button", button_i=button_i):
-            button = physical_buttons[button_i]
-            assert button.input_type == types.InputType.JoystickButton
-            assert button.input_id == button_i + 1
-
-    for hat_i in range(2):
-        with subtests.test("hat", hat_i=hat_i):
-            hat = physical_hats[hat_i]
-            assert hat.input_type == types.InputType.JoystickHat
-            assert hat.input_id == hat_i + 1
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
+    # See fake_devices.py for fake device details.
+    assert _list_physical_inputs(
+        mapper,
+        device_initialization.physical_devices()[0],
+        auto_mapper.AutoMapperOptions(),
+    ) == [
+        *((types.InputType.JoystickAxis, axis_id) for axis_id in [1, 2, 3, 6, 7, 8]),
+        *((types.InputType.JoystickButton, button_id) for button_id in range(1, 65)),
+        (types.InputType.JoystickHat, 1),
+        (types.InputType.JoystickHat, 2),
+    ]
 
 
 def test_iter_physical_inputs_for_empty_mode(
-    subtests: pytest.Subtests,
-    xml_dir: pathlib.Path,
     register_profile_device: dill.DeviceSummary,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
+    mapper._prepare_profile([register_profile_device], auto_mapper.AutoMapperOptions())
 
-    mapper = auto_mapper.AutoMapper(p)
-    mapper._prepare_profile(
-        [register_profile_device],
-        auto_mapper.AutoMapperOptions(),
-    )
-    physical_axes = list(
-        mapper._iter_physical_axes(
-            [register_profile_device],
-            auto_mapper.AutoMapperOptions(mode="EmptyMode"),
-        )
-    )
-    physical_buttons = list(
-        mapper._iter_physical_buttons(
-            [register_profile_device],
-            auto_mapper.AutoMapperOptions(mode="EmptyMode"),
-        )
-    )
-    physical_hats = list(
-        mapper._iter_physical_hats(
-            [register_profile_device],
-            auto_mapper.AutoMapperOptions(mode="EmptyMode"),
-        )
-    )
-
-    assert len(physical_axes) == _PROFILE_DEVICE_AXIS_COUNT
-
-    for axis_i in range(_PROFILE_DEVICE_AXIS_COUNT):
-        with subtests.test("axis", axis_i=axis_i):
-            axis = physical_axes[axis_i]
-            assert axis.input_type == types.InputType.JoystickAxis
-            assert axis.input_id == axis_i + 1
-
-    for button_i in range(_PROFILE_DEVICE_BUTTON_COUNT):
-        with subtests.test("button", button_i=button_i):
-            button = physical_buttons[button_i]
-            assert button.input_type == types.InputType.JoystickButton
-            assert button.input_id == button_i + 1
-
-    for hat_i in range(_PROFILE_DEVICE_HAT_COUNT):
-        with subtests.test("hat", hat_i=hat_i):
-            hat = physical_hats[hat_i]
-            assert hat.input_type == types.InputType.JoystickHat
-            assert hat.input_id == hat_i + 1
+    assert _list_physical_inputs(
+        mapper,
+        register_profile_device,
+        auto_mapper.AutoMapperOptions(mode="EmptyMode"),
+    ) == [
+        *(
+            (types.InputType.JoystickAxis, axis_id)
+            for axis_id in range(1, _PROFILE_DEVICE_AXIS_COUNT + 1)
+        ),
+        *(
+            (types.InputType.JoystickButton, button_id)
+            for button_id in range(1, _PROFILE_DEVICE_BUTTON_COUNT + 1)
+        ),
+        *(
+            (types.InputType.JoystickHat, hat_id)
+            for hat_id in range(1, _PROFILE_DEVICE_HAT_COUNT + 1)
+        ),
+    ]
 
 
 def test_auto_map(
     subtests: pytest.Subtests,
-    xml_dir: pathlib.Path,
     register_profile_device: dill.DeviceSummary,
+    load_profile: Callable[[str], Profile],
 ) -> None:
-    p = profile.Profile()
-    p.from_xml(str(xml_dir / "profile_auto_mapper.xml"))
-    shared_state.current_profile = p
-
-    mapper = auto_mapper.AutoMapper(p)
+    mapper = auto_mapper.AutoMapper(load_profile("profile_auto_mapper.xml"))
     with subtests.test("default profile"):
         assert (
             mapper.generate_mappings(

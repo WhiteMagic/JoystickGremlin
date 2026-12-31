@@ -1,12 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
-from xml.etree import ElementTree
+from collections.abc import Callable
 
 import pytest
 
@@ -15,24 +10,14 @@ from action_plugins.description import (
     DescriptionModel,
 )
 from action_plugins.root import RootData
-from gremlin import shared_state
+from gremlin.base_classes import AbstractActionData
 from gremlin.error import GremlinError
 from gremlin.profile import (
-    Library,
     Profile,
 )
 from gremlin.types import InputType
 from gremlin.ui.action_model import SequenceIndex
 from gremlin.ui.profile import ActionSequenceModel
-
-_ACTION_DESCRIPTION_SIMPLE = "action_description_simple.xml"
-
-
-@pytest.fixture(scope="session", autouse=True)
-def terminate_event_listener(request: pytest.FixtureRequest) -> None:
-    import gremlin.event_handler
-
-    request.addfinalizer(lambda: gremlin.event_handler.EventListener().terminate())
 
 
 def test_model_ctor() -> None:
@@ -41,15 +26,9 @@ def test_model_ctor() -> None:
     assert a.description == ""
 
 
-def test_actions(xml_dir: pathlib.Path) -> None:
-    library = Library()
+def test_actions(load_action: Callable[[str, AbstractActionData], None]) -> None:
     a = DescriptionData()
-    a.from_xml(
-        ElementTree.fromstring(
-            (xml_dir / _ACTION_DESCRIPTION_SIMPLE).read_text(),
-        ),
-        library,
-    )
+    load_action("action_description_simple.xml", a)
 
     assert len(a.get_actions()[0]) == 0
     with pytest.raises(GremlinError):
@@ -59,10 +38,8 @@ def test_actions(xml_dir: pathlib.Path) -> None:
         a.remove_action(0, "something")
 
 
-def test_model_setter_getter(monkeypatch: pytest.MonkeyPatch) -> None:
-    p = Profile()
-    monkeypatch.setattr(shared_state, "current_profile", p)
-    ii = p.get_or_create_input_item(
+def test_model_setter_getter(current_profile: Profile) -> None:
+    ii = current_profile.get_or_create_input_item(
         uuid.uuid4(),
         InputType.JoystickButton,
         input_id=1,
@@ -88,24 +65,16 @@ def test_model_setter_getter(monkeypatch: pytest.MonkeyPatch) -> None:
     assert m.description == "Test 123"
 
 
-def test_model_from_xml(xml_dir: pathlib.Path) -> None:
-    library = Library()
+def test_model_from_xml(load_action: Callable[[str, AbstractActionData], None]) -> None:
     a = DescriptionData()
-    a.from_xml(
-        ElementTree.fromstring(
-            (xml_dir / _ACTION_DESCRIPTION_SIMPLE).read_text(),
-        ),
-        library,
-    )
+    load_action("action_description_simple.xml", a)
 
     assert a.description == "This is a test"
     assert a._id == uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609")
 
 
-def test_model_to_xml(monkeypatch: pytest.MonkeyPatch) -> None:
-    p = Profile()
-    monkeypatch.setattr(shared_state, "current_profile", p)
-    ii = p.get_or_create_input_item(
+def test_model_to_xml(current_profile: Profile) -> None:
+    ii = current_profile.get_or_create_input_item(
         uuid.uuid4(),
         InputType.JoystickButton,
         input_id=1,

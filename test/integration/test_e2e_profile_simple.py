@@ -5,12 +5,9 @@ Integration tests with a profile that does simple input forwarding.
 """
 
 import itertools
-import sys
 import threading
 from collections.abc import Iterator
 from unittest import mock
-
-sys.path.append(".")
 
 import pytest
 

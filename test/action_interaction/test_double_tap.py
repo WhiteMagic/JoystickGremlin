@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-from pathlib import Path
-
-import pytest
 
 from .conftest import (
     EventSpec,
@@ -10,15 +7,14 @@ from .conftest import (
 )
 
 
-def test_exclusive_single(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap.xml")
+def test_exclusive_single(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap.xml")
 
     # Hold duration shorter than double tap time.
     jgbot.tap_button(
         "Double Tap 0.1 exclusive - single: out_single, double: out_double"
     )
-    assert EventSpec("out_single", True) == jgbot.next_event()
-    assert EventSpec("out_single", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_single")
 
     # Wait out the touble tap time.
     jgbot.wait(0.2)
@@ -27,16 +23,13 @@ def test_exclusive_single(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.hold_button(
         "Double Tap 0.1 exclusive - single: out_single, double: out_double", 0.15
     )
-    assert EventSpec("out_single", True) == jgbot.next_event()
-    assert EventSpec("out_single", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_single")
 
-    # Ensure no additional events are generated.
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
-def test_exclusive_double(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap.xml")
+def test_exclusive_double(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap.xml")
 
     jgbot.tap_button(
         "Double Tap 0.1 exclusive - single: out_single, double: out_double"
@@ -44,21 +37,17 @@ def test_exclusive_double(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.tap_button(
         "Double Tap 0.1 exclusive - single: out_single, double: out_double"
     )
-    assert EventSpec("out_double", True) == jgbot.next_event()
-    assert EventSpec("out_double", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_double")
 
-    # Ensure no additional events are generated.
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
-def test_combined_single(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap.xml")
+def test_combined_single(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap.xml")
 
     # Hold duration shorter than double tap time.
     jgbot.tap_button("Double Tap 0.1 combined - single: out_single, double: out_double")
-    assert EventSpec("out_single", True) == jgbot.next_event()
-    assert EventSpec("out_single", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_single")
 
     # Wait out the touble tap time.
     jgbot.wait(0.2)
@@ -67,16 +56,13 @@ def test_combined_single(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     jgbot.hold_button(
         "Double Tap 0.1 combined - single: out_single, double: out_double", 0.15
     )
-    assert EventSpec("out_single", True) == jgbot.next_event()
-    assert EventSpec("out_single", False) == jgbot.next_event()
+    jgbot.assert_press_and_release("out_single")
 
-    # Ensure no additional events are generated.
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()
 
 
-def test_combined_double(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
-    jgbot.load_profile(profile_dir / "double_tap.xml")
+def test_combined_double(jgbot: JoystickGremlinBot) -> None:
+    jgbot.load_profile("double_tap.xml")
 
     jgbot.tap_button("Double Tap 0.1 combined - single: out_single, double: out_double")
     jgbot.tap_button("Double Tap 0.1 combined - single: out_single, double: out_double")
@@ -87,6 +73,4 @@ def test_combined_double(jgbot: JoystickGremlinBot, profile_dir: Path) -> None:
     assert EventSpec("out_single", False) == jgbot.next_event()
     assert EventSpec("out_double", False) == jgbot.next_event()
 
-    # Ensure no additional events are generated.
-    with pytest.raises(jgbot.qtbot.TimeoutError):
-        jgbot.next_event()
+    jgbot.assert_no_more_events()

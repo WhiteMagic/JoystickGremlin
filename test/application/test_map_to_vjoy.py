@@ -11,7 +11,6 @@ from gremlin.types import (
     InputType,
 )
 from test.application.fakes import (
-    LogicalInjector,
     Outputs,
 )
 from test.application.ui_driver import UiDriver
@@ -22,19 +21,18 @@ from test.application.ui_interaction import (
     select_vjoy_input,
     set_spin_box_value,
 )
-
-ACTION = "Map to vJoy"
+from test.logical_injector import LogicalInjector
 
 
 def _assert_vjoy_input(
     ui: UiDriver, action: QtQuick.QQuickItem, input_type: InputType, input_id: int
 ) -> None:
     assert (
-        ui.find_item("vjoyDeviceCombo", action).property("currentText")
+        ui.get_item_property("vjoyDeviceCombo", "currentText", action)
         == "vJoy Device 1"
     )
-    assert ui.find_item("vjoyInputCombo", action).property(
-        "currentText"
+    assert ui.get_item_property(
+        "vjoyInputCombo", "currentText", action
     ) == common.input_to_ui_string(input_type, input_id)
 
 
@@ -44,12 +42,12 @@ def test_axis_absolute(
     inject_logical: LogicalInjector,
     outputs: Outputs,
 ) -> None:
-    label, action = add_logical_input_with_action(ui, "Axis", ACTION)
+    label, action = add_logical_input_with_action(ui, "Axis", "Map to vJoy")
     select_vjoy_input(ui, action, InputType.JoystickAxis, 2)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Map to vJoy")
     _assert_vjoy_input(ui, action, InputType.JoystickAxis, 2)
-    assert ui.find_item("absoluteModeRadio", action).property("checked")
+    assert ui.get_item_property("absoluteModeRadio", "checked", action)
 
     with gremlin_active(ui):
         inject_logical.axis(label, 0.75)
@@ -57,16 +55,16 @@ def test_axis_absolute(
 
 
 def test_axis_relative(ui: UiDriver, empty_profile: pathlib.Path) -> None:
-    label, action = add_logical_input_with_action(ui, "Axis", ACTION)
+    label, action = add_logical_input_with_action(ui, "Axis", "Map to vJoy")
     ui.click(ui.find_item("relativeModeRadio", action))
     set_spin_box_value(ui, ui.find_item("axisScalingSpinBox", action), 2.5)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("relativeModeRadio", action).property("checked")
-    assert not ui.find_item("absoluteModeRadio", action).property("checked")
-    assert ui.find_item("axisScalingSpinBox", action).property(
-        "value"
-    ) == pytest.approx(2.5)
+    action = reload_action(ui, empty_profile, label, "Map to vJoy")
+    assert ui.get_item_property("relativeModeRadio", "checked", action)
+    assert not ui.get_item_property("absoluteModeRadio", "checked", action)
+    assert ui.get_item_property("axisScalingSpinBox", "value", action) == pytest.approx(
+        2.5
+    )
 
 
 def test_button_remap(
@@ -75,10 +73,10 @@ def test_button_remap(
     inject_logical: LogicalInjector,
     outputs: Outputs,
 ) -> None:
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Map to vJoy")
     select_vjoy_input(ui, action, InputType.JoystickButton, 5)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Map to vJoy")
     _assert_vjoy_input(ui, action, InputType.JoystickButton, 5)
 
     with gremlin_active(ui):
@@ -99,14 +97,14 @@ def test_button_settings(
     unchecked_activation: str,
     checked_activation: str,
 ) -> None:
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Map to vJoy")
     ui.click(ui.find_item("invertActivationCheckBox", action))
     ui.click(ui.find_item(unchecked_activation, action))
 
-    action = reload_action(ui, empty_profile, label, ACTION)
-    assert ui.find_item("invertActivationCheckBox", action).property("checked")
-    assert not ui.find_item(unchecked_activation, action).property("checked")
-    assert ui.find_item(checked_activation, action).property("checked")
+    action = reload_action(ui, empty_profile, label, "Map to vJoy")
+    assert ui.get_item_property("invertActivationCheckBox", "checked", action)
+    assert not ui.get_item_property(unchecked_activation, "checked", action)
+    assert ui.get_item_property(checked_activation, "checked", action)
 
 
 def test_hat_remap(
@@ -115,10 +113,10 @@ def test_hat_remap(
     inject_logical: LogicalInjector,
     outputs: Outputs,
 ) -> None:
-    label, action = add_logical_input_with_action(ui, "Hat", ACTION)
+    label, action = add_logical_input_with_action(ui, "Hat", "Map to vJoy")
     select_vjoy_input(ui, action, InputType.JoystickHat, 2)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Map to vJoy")
     _assert_vjoy_input(ui, action, InputType.JoystickHat, 2)
 
     with gremlin_active(ui):

@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
 import uuid
-from pathlib import Path
+from collections.abc import Callable
 
 import pytest
 
@@ -16,8 +12,7 @@ from gremlin.config import Configuration
 from gremlin.error import GremlinError
 from gremlin.profile import Profile
 from gremlin.types import DataInsertionMode
-
-_XML_PROFILE = "action_axis_delta_simple.xml"
+from test.unit.helpers import get_property_text
 
 _AXIS_DELTA_ID = uuid.UUID("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d")
 _POSITIVE_CHILD_ID = uuid.UUID("11111111-2222-4333-8444-555555555555")
@@ -34,9 +29,8 @@ def test_ctor() -> None:
     assert a.is_valid()
 
 
-def test_from_xml(xml_dir: Path) -> None:
-    p = Profile()
-    p.from_xml(Path(xml_dir / _XML_PROFILE))
+def test_from_xml(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_axis_delta_simple.xml")
 
     a = p.library.get_action(_AXIS_DELTA_ID)
 
@@ -62,7 +56,7 @@ def test_to_xml() -> None:
 
     node = a._to_xml()
 
-    assert node.find("./property/name[.='threshold']/../value").text == "0.42"
+    assert get_property_text(node, "threshold") == "0.42"
     assert (
         node.find("./positive-actions/action-id").text
         == "11111111-2222-4333-8444-555555555555"
@@ -73,9 +67,8 @@ def test_to_xml() -> None:
     )
 
 
-def test_action_methods(xml_dir: Path) -> None:
-    p = Profile()
-    p.from_xml(Path(xml_dir / _XML_PROFILE))
+def test_action_methods(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_axis_delta_simple.xml")
 
     a = p.library.get_action(_AXIS_DELTA_ID)
 

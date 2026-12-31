@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import sys
-
-sys.path.append(".")
-
-import pathlib
 import uuid
+from collections.abc import Callable
 
 import pytest
 
@@ -17,6 +13,7 @@ from gremlin.profile import (
     Profile,
 )
 from gremlin.ui.device import InputIdentifier
+from test.unit.helpers import get_property_text
 
 # Test UUIDs
 _ACTION_ID = uuid.UUID("ac905a47-9ad3-4b65-b702-fbae1d133609")
@@ -35,9 +32,8 @@ def test_ctor() -> None:
     assert a.axis_in2 == InputIdentifier()
 
 
-def test_from_xml(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / "action_merge_axis.xml"))
+def test_from_xml(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_merge_axis.xml")
 
     a = p.library.get_action(_ACTION_ID)
 
@@ -69,13 +65,10 @@ def test_to_xml() -> None:
     a.axis_in2.input_id = 2
 
     node = a._to_xml()
-    assert node.find("./property/name[.='label']/../value").text == "This is a test"
-    assert node.find("./property/name[.='operation']/../value").text == "maximum"
-    assert node.find("./property/name[.='axis1-axis']/../value").text == "1"
-    assert (
-        node.find("./property/name[.='axis1-guid']/../value").text.upper()
-        == str(_DEVICE_GUID_1).upper()
-    )
+    assert get_property_text(node, "label") == "This is a test"
+    assert get_property_text(node, "operation") == "maximum"
+    assert get_property_text(node, "axis1-axis") == "1"
+    assert get_property_text(node, "axis1-guid").upper() == str(_DEVICE_GUID_1).upper()
 
 
 @pytest.mark.parametrize(
@@ -108,7 +101,7 @@ def test_operation_names(
     a.axis_in2.device_guid = _DEVICE_GUID_2
     a.axis_in2.input_id = 2
     node = a._to_xml()
-    assert node.find("./property/name[.='operation']/../value").text == xml_name
+    assert get_property_text(node, "operation") == xml_name
 
 
 def test_unassigned_axis_survives_xml_round_trip() -> None:
@@ -127,9 +120,8 @@ def test_unassigned_axis_survives_xml_round_trip() -> None:
     assert not b.is_valid()
 
 
-def test_swap_first_uuid(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / "action_merge_axis.xml"))
+def test_swap_first_uuid(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_merge_axis.xml")
 
     a = p.library.get_action(_ACTION_ID)
     new_device_uuid = uuid.uuid4()
@@ -138,9 +130,8 @@ def test_swap_first_uuid(xml_dir: pathlib.Path) -> None:
     assert a.axis_in2.device_guid == _DEVICE_GUID_2
 
 
-def test_swap_second_uuid(xml_dir: pathlib.Path) -> None:
-    p = Profile()
-    p.from_xml(str(xml_dir / "action_merge_axis.xml"))
+def test_swap_second_uuid(load_profile: Callable[[str], Profile]) -> None:
+    p = load_profile("action_merge_axis.xml")
 
     a = p.library.get_action(_ACTION_ID)
     new_device_uuid = uuid.uuid4()

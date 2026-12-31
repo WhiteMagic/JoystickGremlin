@@ -46,8 +46,8 @@ The level itself is not questioned here.
 
 | Level | Location | Harness |
 |---|---|---|
-| 1. Unit | `test/unit/` | public API of one module/class; `xml_dir` for profile XML; `qtbot` for Qt models/signals |
-| 2. Simulated system | `test/action_interaction/` (and legacy `test/integration/action_plugins/`) | `jgbot`, `profile_dir`, profiles based on `template.xml`, inputs addressed by their profile label (naming rules in `test/action_interaction/README.md`) |
+| 1. Unit | `test/unit/` | public API of one module/class; `load_profile`, `current_profile`, `load_action` and `save_and_reload_profile` for profiles and actions; helpers in `helpers.py`; `qtbot` for Qt models/signals |
+| 2. Simulated system | `test/action_interaction/` (and legacy `test/integration/action_plugins/`) | `jgbot`, with `assert_press_and_release` and `assert_no_more_events` for common event checks; profiles based on `template.xml`, inputs addressed by their profile label (naming rules in `test/action_interaction/README.md`) |
 | 3. E2E (legacy) | `test/integration/` | vJoy loopback; `tester`, `vjoy_control_device`, `vjoy_di_device`; one profile per module from `test/integration/xml/` |
 | 4. Automated ui test | `test/application/` | `ui` driver and the helpers in `ui_interaction.py`; `empty_profile` or `load_profile`; `inject_*` fixtures for inputs, `outputs` for results |
 
@@ -76,7 +76,7 @@ Sources are listed at the end.
    Where a constant only works in a certain relation to a value in the code, its comment states that relation and nothing else.
    `@pytest.mark.flaky` is a symptom; find and fix the cause.
    No state leaked through session-wide singletons (`EventListener`, `Backend`, `ModeManager`, `Configuration`) or any other singleton the test touches; a fixture that resets shared state does so before the test as well as after, since earlier tests may not have cleaned up [Beck: deterministic, isolated].
-4. **fixture use** - Uses the existing fixtures and helpers (`jgbot`, `profile_dir`, `xml_dir`, `ldev`, `tester`, `get_fake_device_guid`, ...) instead of reimplementing them or hardcoding paths.
+4. **fixture use** - Uses the existing fixtures and helpers (`jgbot`, `load_profile`, `reset_logical`, `set_config_option`, `tester`, `get_fake_device_guid`, ...) instead of reimplementing them or hardcoding paths.
    Public harness methods over private ones (`jgbot.event_count()` over `jgbot._event_logger`).
 5. **parametrization** - Each case covers a distinct kind of input, outcome or boundary; cases that take the same path are padding.
    The path runs from the public call to the asserted result: cases of a different kind of input that share only a part of it, such as a helper, are not padding.
@@ -89,7 +89,7 @@ Sources are listed at the end.
 7. **incidental coupling** - The test hardcodes something that will change for reasons unrelated to the behavior under test:
    - positional arguments to constructors or functions with several parameters (adding or reordering a parameter breaks or silently shifts values); use keyword arguments, or a helper that supplies irrelevant defaults
    - values copied from configuration or profiles with no stated link (e.g. waiting `0.2` s against the `0.1` s threshold in `double_tap.xml`)
-   - raw ids or paths where named constants, labels or fixtures exist (profile input labels, `profile_dir`)
+   - raw ids or paths where named constants, labels or fixtures exist (profile input labels, `jgbot.load_profile`)
    - full object or tuple literals compared when only one field is the point of the test
 
    Not a defect: literal expected values for the behavior under test.

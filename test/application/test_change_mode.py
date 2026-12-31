@@ -6,23 +6,22 @@ import pytest
 from PySide6 import QtQuick
 
 import gremlin.ui.backend
-from test.application.fakes import LogicalInjector
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
     add_logical_input_with_action,
     add_mode,
+    find_rows,
     gremlin_active,
     reload_action,
 )
-
-ACTION = "Change Mode"
+from test.logical_injector import LogicalInjector
 
 
 def _add_change_mode(ui: UiDriver, change_type: str) -> tuple[str, QtQuick.QQuickItem]:
     """Adds two modes and a change mode action to a specific mode."""
     add_mode(ui, "Second")
     add_mode(ui, "Third")
-    label, action = add_logical_input_with_action(ui, "Button", ACTION)
+    label, action = add_logical_input_with_action(ui, "Button", "Change Mode")
     ui.select(ui.find_item("changeTypeCombo", action), change_type)
     return label, action
 
@@ -30,9 +29,7 @@ def _add_change_mode(ui: UiDriver, change_type: str) -> tuple[str, QtQuick.QQuic
 def _assert_change_type(
     ui: UiDriver, action: QtQuick.QQuickItem, change_type: str
 ) -> None:
-    assert (
-        ui.find_item("changeTypeCombo", action).property("currentText") == change_type
-    )
+    assert ui.get_item_property("changeTypeCombo", "currentText", action) == change_type
 
 
 def test_saved_switch_changes_mode(
@@ -44,9 +41,9 @@ def test_saved_switch_changes_mode(
     label, action = _add_change_mode(ui, "Switch")
     ui.select(ui.find_item("switchModeCombo", action), "Second")
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Change Mode")
     _assert_change_type(ui, action, "Switch")
-    assert ui.find_item("switchModeCombo", action).property("currentText") == "Second"
+    assert ui.get_item_property("switchModeCombo", "currentText", action) == "Second"
 
     with gremlin_active(ui):
         inject_logical.button(label, True)
@@ -58,11 +55,9 @@ def test_temporary(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     label, action = _add_change_mode(ui, "Temporary")
     ui.select(ui.find_item("temporaryModeCombo", action), "Second")
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Change Mode")
     _assert_change_type(ui, action, "Temporary")
-    assert (
-        ui.find_item("temporaryModeCombo", action).property("currentText") == "Second"
-    )
+    assert ui.get_item_property("temporaryModeCombo", "currentText", action) == "Second"
 
 
 def test_cycle(ui: UiDriver, empty_profile: pathlib.Path) -> None:
@@ -76,13 +71,10 @@ def test_cycle(ui: UiDriver, empty_profile: pathlib.Path) -> None:
     ui.click(ui.find_item("deleteCycleModeButton_1", action))
     ui.wait_until(lambda: not ui.find_all("cycleModeCombo_2", action))
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Change Mode")
     _assert_change_type(ui, action, "Cycle")
-    assert [
-        ui.find_item(f"cycleModeCombo_{index}", action).property("currentText")
-        for index in range(2)
-    ] == ["Second", "Third"]
-    assert not ui.find_all("cycleModeCombo_2", action)
+    combos = find_rows(ui, "cycleModeCombo", 2, action)
+    assert [combo.property("currentText") for combo in combos] == ["Second", "Third"]
 
 
 @pytest.mark.parametrize("change_type", ["Previous", "Unwind"])
@@ -91,5 +83,5 @@ def test_without_target(
 ) -> None:
     label, _ = _add_change_mode(ui, change_type)
 
-    action = reload_action(ui, empty_profile, label, ACTION)
+    action = reload_action(ui, empty_profile, label, "Change Mode")
     _assert_change_type(ui, action, change_type)

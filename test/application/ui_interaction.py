@@ -4,6 +4,7 @@ import contextlib
 import pathlib
 from collections.abc import (
     Callable,
+    Collection,
     Generator,
 )
 
@@ -156,12 +157,9 @@ def add_keyboard_input(
 ) -> None:
     """Adds the key called key_name through the keyboard tab's Add Key button."""
     ui.click(ui.find_item("keyboardDeviceTab"))
-
-    def tap_key() -> None:
-        inject_keyboard.key(key_name, True)
-        inject_keyboard.key(key_name, False)
-
-    record_inputs(ui, ui.find_item("addKeyButton"), tap_key)
+    record_inputs(
+        ui, ui.find_item("addKeyButton"), lambda: inject_keyboard.tap(key_name)
+    )
     find_keyboard_input(ui, key_name)
 
 
@@ -210,7 +208,7 @@ def open_dialog(
 
 
 @contextlib.contextmanager
-def library_panel(ui: UiDriver) -> Generator[QtQuick.QQuickItem]:
+def open_library_panel(ui: UiDriver) -> Generator[QtQuick.QQuickItem]:
     """Opens the library panel, clearing its filter and closing it afterward."""
     ui.click(ui.find_item("libraryButton"))
     panel = ui.find_item("libraryPanel")
@@ -257,12 +255,8 @@ def expand_library_row(ui: UiDriver, panel: QtQuick.QQuickItem, label: str) -> N
     )
 
 
-def manage_modes(ui: UiDriver) -> contextlib.AbstractContextManager[QtQuick.QQuickItem]:
-    return open_dialog(ui, "Manage Modes", "manageModesContent")
-
-
 def add_mode(ui: UiDriver, name: str, parent: str | None = None) -> None:
-    with manage_modes(ui) as dialog:
+    with open_dialog(ui, "Manage Modes", "manageModesContent") as dialog:
         ui.click(ui.find_item("addModeButton", dialog))
         ui.type_text(ui.find_item("textInputField"), name)
         row = ui.find_item(f"modeRow_{name}", dialog)
@@ -389,7 +383,7 @@ def find_action_list(
     )
 
 
-def action_order(ui: UiDriver, action_list: QtQuick.QQuickItem) -> list[str]:
+def get_action_order(ui: UiDriver, action_list: QtQuick.QQuickItem) -> list[str]:
     """Returns the list's own actions top to bottom.
 
     Descriptions are identified by their text.
@@ -406,7 +400,7 @@ def action_order(ui: UiDriver, action_list: QtQuick.QQuickItem) -> list[str]:
     for node in nodes:
         name = node.objectName().removeprefix("actionNode_")
         if name == "Description":
-            name = ui.find_item("descriptionField", node).property("text")
+            name = ui.get_item_property("descriptionField", "text", node)
         labels.append(name)
     return labels
 
@@ -418,7 +412,7 @@ def drag_action(
     position: int,
 ) -> None:
     """Drags the action by its handle to the boundary position of action_list."""
-    hold_action(ui, node, action_list, position)
+    drag_to_position_without_release(ui, node, action_list, position)
     ui.release()
     try:
         ui.wait_until(lambda: not shiboken6.isValid(node))
@@ -429,7 +423,7 @@ def drag_action(
     )
 
 
-def hold_action(
+def drag_to_position_without_release(
     ui: UiDriver,
     node: QtQuick.QQuickItem,
     action_list: QtQuick.QQuickItem,
@@ -639,7 +633,7 @@ def _open_indicators(ui: UiDriver) -> list[str]:
     ]
 
 
-def typed_number(value: float) -> str:
+def format_typed_number(value: float) -> str:
     """Formats the value the way the controls parse it using the default locale."""
     locale = QtCore.QLocale()
     locale.setNumberOptions(QtCore.QLocale.NumberOption.OmitGroupSeparator)
@@ -649,20 +643,22 @@ def typed_number(value: float) -> str:
 def set_spin_box_value(
     ui: UiDriver, spin_box: QtQuick.QQuickItem, value: float
 ) -> None:
-    ui.type_text(spin_box, typed_number(value))
+    ui.type_text(spin_box, format_typed_number(value))
     ui.wait_for_value(lambda: spin_box.property("value"), pytest.approx(value))
 
 
-def number_field_value(field: QtQuick.QQuickItem) -> float:
+def get_number_field_value(field: QtQuick.QQuickItem) -> float:
     """Returns the number shown by a text field."""
     value, is_valid = QtCore.QLocale().toDouble(field.property("text"))
     assert is_valid, f"Field shows '{field.property('text')}'"
     return value
 
 
-def set_number_field(ui: UiDriver, field: QtQuick.QQuickItem, value: float) -> None:
-    ui.type_text(field, typed_number(value))
-    ui.wait_for_value(lambda: number_field_value(field), pytest.approx(value))
+def set_number_field_value(
+    ui: UiDriver, field: QtQuick.QQuickItem, value: float
+) -> None:
+    ui.type_text(field, format_typed_number(value))
+    ui.wait_for_value(lambda: get_number_field_value(field), pytest.approx(value))
 
 
 def click_and_validate(
@@ -673,13 +669,52 @@ def click_and_validate(
     ui.wait_until(lambda: item.property("checked") == checked)
 
 
+def get_range_slider_values(ui: UiDriver, slider: QtQuick.QQuickItem) -> list[float]:
+    """Returns the lower and upper value shown by a range slider's text fields."""
+    return [
+        get_number_field_value(ui.find_item(field, slider))
+        for field in ["firstValueField", "secondValueField"]
+    ]
+
+
+def select_hat_directions(
+    ui: UiDriver, parent: QtQuick.QQuickItem, directions: Collection[str]
+) -> None:
+    """Clicks the given direction buttons of the parent's HatDirectionToggle."""
+    for direction in sorted(directions):
+        click_and_validate(ui, ui.find_item(f"hatDirectionButton_{direction}", parent))
+
+
+def get_checked_hat_directions(ui: UiDriver, parent: QtQuick.QQuickItem) -> set[str]:
+    """Returns the directions checked in the parent's HatDirectionToggle."""
+    return {
+        direction
+        for direction in HAT_DIRECTIONS
+        if ui.get_item_property(f"hatDirectionButton_{direction}", "checked", parent)
+    }
+
+
+def find_rows(
+    ui: UiDriver, prefix: str, count: int, parent: QtQuick.QQuickItem
+) -> list[QtQuick.QQuickItem]:
+    """Returns the parent's rows prefix_0, prefix_1, and so on.
+
+    Fails unless there are exactly count rows.
+    """
+    rows = [ui.find_item(f"{prefix}_{index}", parent) for index in range(count)]
+    assert not ui.find_all(f"{prefix}_{count}", parent), (
+        f"Expected {count} rows named '{prefix}', found more"
+    )
+    return rows
+
+
 def set_description(ui: UiDriver, action: QtQuick.QQuickItem, text: str) -> None:
     field = ui.find_item("descriptionField", action)
     ui.type_text(field, text)
     ui.wait_for_value(lambda: field.property("text"), text)
 
 
-def assigned_input_text(label: str) -> str:
+def format_assigned_input(label: str) -> str:
     """Returns the text an InputAssignButton shows for a logical input."""
     return f"Logical Device - {label}"
 

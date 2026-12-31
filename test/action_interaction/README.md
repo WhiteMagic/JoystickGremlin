@@ -20,10 +20,16 @@ This test framework leverages Gremlin's logical device system. This means all te
 Tests address inputs by their label, so a copy of `template.xml` needs a descriptive label on every input and output the test uses. Labels are defined in the `logical-device` section of the profile and must be unique across all input types. This allows a test to be read without opening its profile:
 
 ```python
+jgbot.load_profile("remap_basic.xml")
 jgbot.press_button("Map to out_button")
 assert jgbot.button("out_button")
 assert EventSpec("out_button", True) == jgbot.next_event()
 ```
+
+`load_profile` takes the name of a file in the `profiles` folder. Two checks cover common event sequences:
+
+- `jgbot.assert_press_and_release("out_button")` checks that the next two events press and release the button. Events of several outputs that interleave are written out with `EventSpec` instead.
+- `jgbot.assert_no_more_events()` checks that nothing else is emitted.
 
 The test framework leverages `pytest-qt` to make it possible to interact with Qt's signal & slot system without blocking the main thread. This functionality is accessible via the `jgbot` fixture (similar to pytest-qt's `qtbot` fixture) which exposes useful functions to interact with Gremlin.
 

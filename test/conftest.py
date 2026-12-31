@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import pathlib
-import tempfile
-
-# Mock before any imports happen
-from unittest.mock import Mock
+from collections.abc import (
+    Callable,
+    Generator,
+)
 
 import pytest
 import shiboken6
 from PySide6 import QtCore
 
-import gremlin.util
-
-gremlin.util.userprofile_path = Mock(return_value=tempfile.mkdtemp())
+# Has to come before all other Gremlin imports.
+import test.redirect_user_profile  # noqa: F401  # isort: skip
 
 import gremlin.event_handler
 import gremlin.ui.backend
 import joystick_gremlin
+from gremlin.config import Configuration
+from gremlin.logical_device import LogicalDevice
 
 
 @pytest.fixture(scope="session")
@@ -50,3 +51,28 @@ def _terminate_event_listener_and_monitor(
 @pytest.fixture(scope="session")
 def test_root_dir() -> pathlib.Path:
     return pathlib.Path(__file__).parent
+
+
+@pytest.fixture
+def reset_logical() -> Generator[None]:
+    """Removes all inputs of the logical device before and after the test."""
+    LogicalDevice().reset()
+    yield
+    LogicalDevice().reset()
+
+
+@pytest.fixture
+def set_config_option() -> Generator[Callable[[str, str, str, object], None]]:
+    """Returns a function setting an option, whose value is restored after the test."""
+    config = Configuration()
+    original_values: dict[tuple[str, str, str], object] = {}
+
+    def set_option(section: str, group: str, name: str, value: object) -> None:
+        key = (section, group, name)
+        original_values.setdefault(key, config.value(*key))
+        config.set(*key, value)
+
+    yield set_option
+
+    for key, value in original_values.items():
+        config.set(*key, value)
