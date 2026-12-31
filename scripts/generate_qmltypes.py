@@ -31,6 +31,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # The repo root isn't an installed package.
 sys.path.insert(0, str(ROOT))
 
+# Importing the UI modules writes the configuration file.
+import test.redirect_user_profile  # noqa: F401
+
 # Same order as joystick_gremlin.py, which avoids circular import failures.
 UI_MODULES = [
     "gremlin.ui.backend",
@@ -120,6 +123,8 @@ def collect_registrations() -> list[Registration]:
     recorder.install()
     for name in UI_MODULES:
         importlib.import_module(name)
+    # The plugin manager reads the plugin directory from the configuration.
+    importlib.import_module("gremlin.config_registry").register_config_options()
     # Action plugin models are registered while the plugins are discovered.
     importlib.import_module("gremlin.plugin_manager").PluginManager()
     return [
