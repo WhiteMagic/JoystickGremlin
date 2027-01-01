@@ -1539,6 +1539,8 @@ class AxisHistory:
             width: thickness of vertical parts in seconds
             height: thickness of horizontal parts in axis value units
         """
+        # Widths account for the scaling required to properly represent the desired
+        # pixel line width in the units of the axis.
         self._half_width = width / 2
         self._half_height = height / 2
         self._outline = array("f")
@@ -1619,6 +1621,9 @@ class DeviceAxisSeries(QtCore.QObject):
     @QtCore.Slot(float, float)
     def setLineSize(self, width: float, height: float) -> None:
         """Sets the thickness of the lines.
+
+        The dimensions are given in the units of the axes such that they achieve the
+        desired pixel thickness when drawn.
 
         Args:
             width: thickness of vertical parts in seconds

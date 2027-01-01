@@ -19,8 +19,9 @@ Item {
     property string title
     required property AxisSelection selection
 
-    // Number of sections the grid lines divide each direction into.
-    readonly property int gridSections: 5
+    // Number of sections the grid lines divide the value and time axis into.
+    readonly property int valueSections: 8
+    readonly property int timeSections: 5
     readonly property int valueLabelWidth: Metrics.dp(40)
 
     readonly property DeviceAxisSeries _axisSeries: ModelFactory.deviceAxisSeries(_root)
@@ -51,7 +52,7 @@ Item {
 
             // Vertical grid lines and axis value labels.
             Repeater {
-                model: _root.gridSections + 1
+                model: _root.valueSections + 1
 
                 Item {
                     id: _valueLine
@@ -59,7 +60,7 @@ Item {
                     required property int index
 
                     x: _plot.x
-                    y: _plot.y + Math.round(index / _root.gridSections * _plot.height)
+                    y: _plot.y + Math.round(index / _root.valueSections * _plot.height)
                     width: _plot.width
 
                     Rectangle {
@@ -73,7 +74,7 @@ Item {
                         anchors.rightMargin: Metrics.gapS
                         anchors.verticalCenter: parent.top
 
-                        text: (1 - 2 * _valueLine.index / _root.gridSections).toFixed(1)
+                        text: (1 - 2 * _valueLine.index / _root.valueSections).toFixed(2)
                         color: Theme.fgMuted
                         font.family: FontType.mono
                         font.pixelSize: Metrics.textDetail
@@ -83,14 +84,14 @@ Item {
 
             // Horizontal grid lines and time labels.
             Repeater {
-                model: _root.gridSections + 1
+                model: _root.timeSections + 1
 
                 Item {
                     id: _timeLine
 
                     required property int index
 
-                    x: _plot.x + Math.round(index / _root.gridSections * _plot.width)
+                    x: _plot.x + Math.round(index / _root.timeSections * _plot.width)
                     y: _plot.y
                     height: _plot.height
 
@@ -105,7 +106,7 @@ Item {
                         anchors.topMargin: Metrics.gapS
                         anchors.horizontalCenter: parent.left
 
-                        text: ((_timeLine.index / _root.gridSections - 1)
+                        text: ((_timeLine.index / _root.timeSections - 1)
                             * _root._axisSeries.windowSize).toFixed(1)
                         color: Theme.fgMuted
                         font.family: FontType.mono
