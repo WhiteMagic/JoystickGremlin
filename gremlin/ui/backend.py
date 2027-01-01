@@ -113,8 +113,8 @@ class UIState(QtCore.QObject):
             if len(devices) > 0:
                 self.setCurrentDevice(str(devices[0].device_guid))
             else:
-                self.setCurrentDevice(str(dill.UUID_Invalid))
                 self.setCurrentTab("logical")
+                self.setCurrentDevice(str(dill.UUID_LogicalDevice))
 
     @QtCore.Slot(str)
     def setCurrentDevice(self, device_name: str) -> None:

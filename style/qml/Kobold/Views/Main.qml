@@ -279,6 +279,12 @@ ApplicationWindow {
                         }
                     }
                     MenuItem {
+                        text: qsTr("Action Library")
+                        onTriggered: () => {
+                            _inputConfigurationPanel.libraryOpen = true
+                        }
+                    }
+                    MenuItem {
                         text: qsTr("Calibration")
                         onTriggered: () => {
                             Helpers.createComponent("DialogCalibration.qml", _root)
