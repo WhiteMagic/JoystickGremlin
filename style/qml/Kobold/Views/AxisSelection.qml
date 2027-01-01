@@ -18,7 +18,9 @@ QtObject {
     // Identifiers of all axes of the device, in display order.
     property var _axes: []
     // Identifier of the axis using the color with the same index, null if unused.
-    property var _axisByColor: colors.map(() => null)
+    property var _axisByColor: []
+
+    Component.onCompleted: () => { _axisByColor = colors.map(() => null) }
 
     // The device reports its axes after this handler ran, all of them are then new.
     readonly property Connections _profileConnection: Connections {

@@ -150,12 +150,16 @@ Window {
 
         anchors.fill: parent
 
+        spacing: 0
+
         ScrollView {
             Layout.alignment: Qt.AlignTop
-            Layout.rightMargin: Metrics.gapM
             Layout.minimumWidth: _inputViewer.deviceListMinWidth
             Layout.maximumWidth: _inputViewer.deviceListMaxWidth
             Layout.fillHeight: true
+
+            // Includes the room taken up by the scrollbar.
+            padding: Metrics.gapL
 
             ColumnLayout {
                 anchors.fill: parent
@@ -172,11 +176,17 @@ Window {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
+            // Includes the room taken up by the scrollbar.
+            padding: Metrics.gapL
+            contentWidth: availableWidth
+
             ColumnLayout {
                 id: _stateDisplay
 
                 anchors.left: parent.left
                 anchors.right: parent.right
+
+                spacing: Metrics.gapL
             }
         }
     }
