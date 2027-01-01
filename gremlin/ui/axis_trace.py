@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import ctypes
-from typing import (
-    cast,
-    override,
-)
+from typing import override
 
 from PySide6 import (
     QtCore,
@@ -81,7 +78,7 @@ class AxisTrace(QtQuick.QQuickItem):
             node = self._create_node(point_count)
 
         # Extract and update geometry.
-        geometry = cast(QtQuick.QSGGeometryNode, node).geometry()
+        geometry = node.geometry()
         if geometry.vertexCount() != point_count:
             geometry.allocate(point_count)
 
@@ -102,7 +99,7 @@ class AxisTrace(QtQuick.QQuickItem):
         Returns:
             Node to hand over to Qt
         """
-        # Setup geometry and meterial to render the line as a triangle strip.
+        # Setup geometry and material to render the line as a triangle strip.
         geometry = QtQuick.QSGGeometry(_POINT_ATTRIBUTES, point_count)
         geometry.setDrawingMode(QtQuick.QSGGeometry.DrawingMode.DrawTriangleStrip)
         geometry.setVertexDataPattern(QtQuick.QSGGeometry.DataPattern.StreamPattern)

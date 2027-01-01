@@ -26,7 +26,7 @@ from typing import cast
 # The repo root isn't an installed package.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore
 
 import dill
 import gremlin.code_runner
@@ -37,7 +37,7 @@ import gremlin.event_handler
 import gremlin.shared_state
 from action_plugins.map_to_vjoy import MapToVjoyData
 from action_plugins.root import RootData
-from gremlin.profile import InputItemBinding, Profile
+from gremlin.profile import Profile
 from gremlin.types import Event, InputType
 
 MAX_BUTTONS = 32
@@ -148,7 +148,7 @@ class LatencyRecorder(QtCore.QObject):
         )
 
         if self._sample_target and len(self.samples) >= self._sample_target:
-            QtWidgets.QApplication.quit()
+            QtCore.QCoreApplication.quit()
 
 
 def build_profile(physical_guid: uuid.UUID, vjoy_id: int, button_count: int) -> Profile:
@@ -180,10 +180,7 @@ def build_profile(physical_guid: uuid.UUID, vjoy_id: int, button_count: int) -> 
         map_action.button_inverted = False
         root_action.insert_action(map_action, "children")
 
-        binding = InputItemBinding(item)
-        binding.root_action = root_action
-        binding.behavior = InputType.JoystickButton
-        item.action_sequences.append(binding)
+        item.action_sequences.append(root_action)
 
         profile.library.add_action(root_action)
         profile.library.add_action(map_action)
@@ -255,7 +252,7 @@ def print_summary(
 
 
 def run_benchmark(
-    app: QtWidgets.QApplication,
+    app: QtCore.QCoreApplication,
     physical: dill.DeviceSummary,
     output: dill.DeviceSummary,
     args: argparse.Namespace,
@@ -334,7 +331,7 @@ def main() -> int:
     ctypes.windll.winmm.timeBeginPeriod(1)
     atexit.register(ctypes.windll.winmm.timeEndPeriod, 1)
 
-    app = QtWidgets.QApplication(sys.argv)
+    app = QtCore.QCoreApplication(sys.argv)
 
     gremlin.config_registry.register_config_options()
     config = gremlin.config.Configuration()

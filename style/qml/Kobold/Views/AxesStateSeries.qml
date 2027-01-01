@@ -143,9 +143,17 @@ Item {
                     }
                 }
 
-                onPixelsPerSecondChanged: () => { updateLineSize() }
-                onPixelsPerUnitChanged: () => { updateLineSize() }
-                onLineWidthChanged: () => { updateLineSize() }
+                onPixelsPerSecondChanged: () => { _lineSizeTimer.restart() }
+                onPixelsPerUnitChanged: () => { _lineSizeTimer.restart() }
+                onLineWidthChanged: () => { _lineSizeTimer.restart() }
+
+                // Delay performing the line updates until resizing is done.
+                Timer {
+                    id: _lineSizeTimer
+
+                    interval: 100
+                    onTriggered: () => { _plot.updateLineSize() }
+                }
 
                 FrameAnimation {
                     running: _plot.visible
