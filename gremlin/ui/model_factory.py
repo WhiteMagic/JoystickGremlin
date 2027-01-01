@@ -9,10 +9,13 @@ owning QML item as parent. Once PYSIDE-1407 is fixed the factory can be retired.
 
 from PySide6 import (
     QtCore,
+    QtGui,
     QtQml,
+    QtQuick,
 )
 
 from gremlin.config import Configuration
+from gremlin.ui.axis_trace import AxisTrace
 from gremlin.ui.device import (
     AxisCalibration,
     DeviceAxisSeries,
@@ -80,7 +83,8 @@ class ModelFactory(QtCore.QObject):
 
         Args:
             parent: QML item owning the model
-            device_type: one of "physical", "virtual", "input", or "all"
+            device_type: one of "physical", "virtual", "input",
+                "physical_virtual", or "physical_virtual_logical"
         """
         model = DeviceListModel(parent)
         model.deviceType = device_type
@@ -109,6 +113,18 @@ class ModelFactory(QtCore.QObject):
     @QtCore.Slot(QtCore.QObject, result=DeviceAxisSeries)
     def deviceAxisSeries(self, parent: QtCore.QObject) -> DeviceAxisSeries:
         return DeviceAxisSeries(parent)
+
+    @QtCore.Slot(
+        QtQuick.QQuickItem, DeviceAxisSeries, int, QtGui.QColor, result=AxisTrace
+    )
+    def axisTrace(
+        self,
+        parent: QtQuick.QQuickItem,
+        series: DeviceAxisSeries,
+        index: int,
+        color: QtGui.QColor,
+    ) -> AxisTrace:
+        return AxisTrace(series, index, color, parent)
 
     @QtCore.Slot(QtCore.QObject, result=DeviceAxisState)
     def deviceAxisState(self, parent: QtCore.QObject) -> DeviceAxisState:

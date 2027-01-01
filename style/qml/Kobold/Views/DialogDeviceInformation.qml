@@ -88,7 +88,7 @@ Window {
             Layout.fillHeight: true
 
             reuseItems: true
-            model: ModelFactory.deviceListModel(_list, "all")
+            model: ModelFactory.deviceListModel(_list, "physical_virtual")
 
             delegate: Rectangle {
                 id: _outer

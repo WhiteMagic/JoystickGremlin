@@ -17,7 +17,6 @@ from PySide6 import (
     QtGui,
     QtQml,
     QtQuick,
-    QtWidgets,
 )
 from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -136,7 +135,7 @@ def update_action_priorities() -> None:
     cfg.set(*key, priorities)
 
 
-class JoystickGremlinApp(QtWidgets.QApplication):
+class JoystickGremlinApp(QtGui.QGuiApplication):
     def __init__(self, argv: list[str]) -> None:
         # Parse command line arguments.
         parser = argparse.ArgumentParser()

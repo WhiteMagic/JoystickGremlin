@@ -1,7 +1,6 @@
 // -*- coding: utf-8; -*-
 // SPDX-License-Identifier: GPL-3.0-only
 
-import QtCharts
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,43 +17,17 @@ Item {
 
     property string deviceGuid
     property string title
-    property var colors: themeManager.chartSeriesColors
+    required property AxisSelection selection
+
+    // Number of sections the grid lines divide each direction into.
+    readonly property int gridSections: 5
+    readonly property int valueLabelWidth: Metrics.dp(40)
 
     readonly property DeviceAxisSeries _axisSeries: ModelFactory.deviceAxisSeries(_root)
 
     implicitHeight: _content.implicitHeight
 
-    // Assigned after the Connections exist, as the handler builds the series.
     Component.onCompleted: () => { _axisSeries.guid = deviceGuid }
-
-    Connections {
-        target: _root._axisSeries
-
-        function onDeviceChanged() {
-            _chart.removeAllSeries()
-
-            for(var i=0; i<_root._axisSeries.axisCount; i++) {
-                var series = _chart.createSeries(
-                    ChartView.SeriesTypeLine,
-                    "Axis " + _root._axisSeries.axisIdentifier(i),
-                    _xAxis,
-                    _yAxis
-                )
-               series.color = _root.colors[i]
-            }
-        }
-    }
-
-    Timer {
-        interval: 10
-        running: true
-        repeat: true
-        onTriggered: () => {
-            for(var i=0; i<_chart.count; i++) {
-                _root._axisSeries.updateSeries(_chart.series(i), i)
-            }
-        }
-    }
 
     ColumnLayout {
         id: _content
@@ -62,82 +35,163 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
 
-        RowLayout {
-            id: _header
+        AxisSelector {
+            Layout.fillWidth: true
 
-            Label {
-                text: title + " - Axes"
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-
-                height: 2 * Metrics.hairline
-                color: Theme.line
-            }
+            title: _root.title
+            axisModel: _root._axisSeries
+            selection: _root.selection
+            showColors: true
+            entryIndent: _root.valueLabelWidth
         }
 
-        Rectangle {
+        Item {
             Layout.fillWidth: true
             Layout.preferredHeight: Metrics.dp(300)
 
-            z: -1
-            clip: true
-            color: Theme.bg
+            // Vertical grid lines and axis value labels.
+            Repeater {
+                model: _root.gridSections + 1
 
-            ChartView {
-                id: _chart
+                Item {
+                    id: _valueLine
 
-                backgroundColor: Theme.bg
-                plotAreaColor: Theme.bg
+                    required property int index
 
-                legend {
-                    labelColor: Theme.fg
-                    font.family: FontType.sans
-                    font.pixelSize: Metrics.textDetail
+                    x: _plot.x
+                    y: _plot.y + Math.round(index / _root.gridSections * _plot.height)
+                    width: _plot.width
+
+                    Rectangle {
+                        width: parent.width
+                        height: Metrics.hairline
+                        color: Theme.line
+                    }
+
+                    Label {
+                        anchors.right: parent.left
+                        anchors.rightMargin: Metrics.gapS
+                        anchors.verticalCenter: parent.top
+
+                        text: (1 - 2 * _valueLine.index / _root.gridSections).toFixed(1)
+                        color: Theme.fgMuted
+                        font.family: FontType.mono
+                        font.pixelSize: Metrics.textDetail
+                    }
+                }
+            }
+
+            // Horizontal grid lines and time labels.
+            Repeater {
+                model: _root.gridSections + 1
+
+                Item {
+                    id: _timeLine
+
+                    required property int index
+
+                    x: _plot.x + Math.round(index / _root.gridSections * _plot.width)
+                    y: _plot.y
+                    height: _plot.height
+
+                    Rectangle {
+                        width: Metrics.hairline
+                        height: parent.height
+                        color: Theme.line
+                    }
+
+                    Label {
+                        anchors.top: parent.bottom
+                        anchors.topMargin: Metrics.gapS
+                        anchors.horizontalCenter: parent.left
+
+                        text: ((_timeLine.index / _root.gridSections - 1)
+                            * _root._axisSeries.windowSize).toFixed(1)
+                        color: Theme.fgMuted
+                        font.family: FontType.mono
+                        font.pixelSize: Metrics.textDetail
+                    }
+                }
+            }
+
+            // Visualize the axis plots.
+            Item {
+                id: _plot
+
+                readonly property real pixelsPerSecond:
+                    width / _root._axisSeries.windowSize
+                readonly property real pixelsPerUnit: height / 2
+                readonly property real lineWidth: Metrics.accentMark
+
+                property real currentTime: 0
+
+                anchors.fill: parent
+                anchors.leftMargin: _root.valueLabelWidth
+                // Keeps the outermost labels within the item.
+                anchors.rightMargin: Metrics.gapL
+                anchors.topMargin: Metrics.gapM
+                anchors.bottomMargin: 2 * Metrics.gapL
+
+                clip: true
+
+                function updateLineSize() {
+                    if (width > 0 && height > 0) {
+                        _root._axisSeries.setLineSize(
+                            lineWidth / pixelsPerSecond,
+                            lineWidth / pixelsPerUnit
+                        )
+                    }
                 }
 
-                margins {
-                    top: 0
-                    bottom: 0
-                    left: 0
-                    right: 0
+                onPixelsPerSecondChanged: () => { updateLineSize() }
+                onPixelsPerUnitChanged: () => { updateLineSize() }
+                onLineWidthChanged: () => { updateLineSize() }
+
+                FrameAnimation {
+                    running: _plot.visible
+                    onTriggered: () => {
+                        _plot.currentTime = _root._axisSeries.currentTime()
+                    }
                 }
 
-                width: parent.width
-                height: parent.height
+                // Places the traces, which are in seconds and axis values, such that
+                // the current time is at the right edge.
+                Item {
+                    // Transformation shifting the rendered lines across the window.
+                    transform: Matrix4x4 {
+                        matrix: Qt.matrix4x4(
+                            _plot.pixelsPerSecond, 0, 0,
+                            _plot.width - _plot.currentTime * _plot.pixelsPerSecond,
+                            0, -_plot.pixelsPerUnit, 0, _plot.height / 2,
+                            0, 0, 1, 0,
+                            0, 0, 0, 1
+                        )
+                    }
 
-                antialiasing: true
+                    Repeater {
+                        model: _root._axisSeries.axes
 
-                ValueAxis {
-                    id: _yAxis
+                        Loader {
+                            id: _axis
 
-                    min: -1
-                    max: 1
+                            required property int index
+                            required property var modelData
 
-                    color: Theme.line
-                    gridLineColor: Theme.line
-                    minorGridLineColor: Theme.line
-                    shadesVisible: false
-                    labelsColor: Theme.fgMuted
-                    labelsFont.family: FontType.mono
-                    labelsFont.pixelSize: Metrics.textDetail
-                }
+                            active: _root.selection.isSelected(modelData.identifier)
+                            sourceComponent: Item {
+                                id: _traceOwner
 
-                ValueAxis {
-                    id: _xAxis
-
-                    min: -_root._axisSeries.windowSize
-                    max: 0
-
-                    color: Theme.line
-                    gridLineColor: Theme.line
-                    minorGridLineColor: Theme.line
-                    shadesVisible: false
-                    labelsColor: Theme.fgMuted
-                    labelsFont.family: FontType.mono
-                    labelsFont.pixelSize: Metrics.textDetail
+                                Component.onCompleted: () => {
+                                    ModelFactory.axisTrace(
+                                        _traceOwner,
+                                        _root._axisSeries,
+                                        _axis.index,
+                                        _root.selection.color(_axis.modelData.identifier)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

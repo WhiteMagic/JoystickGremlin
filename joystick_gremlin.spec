@@ -59,6 +59,7 @@ hidden_imports = [
     "action_plugins.virtual_button",
     "gremlin.ui",
     "gremlin.ui.action_model",
+    "gremlin.ui.axis_trace",
     "gremlin.ui.backend",
     "gremlin.ui.device",
     "gremlin.ui.icon_provider",
@@ -81,6 +82,10 @@ exclude_imports = [
     "pywin.debugger",
     "pywin.debugger.dbgcon",
     "pywin.dialogs",
+    "PySide6.QtCharts",
+    "PySide6.QtMultimediaWidgets",
+    "PySide6.QtOpenGLWidgets",
+    "PySide6.QtWidgets",
 ]
 
 a = Analysis(
@@ -102,10 +107,15 @@ a = Analysis(
 to_keep = []
 to_exclude = [
     "opengl32sw.dll",
+    "Qt6Charts.dll",
+    "Qt6ChartsQml.dll",
     "Qt6DataVisualization.dll",
     "Qt6DataVisualizationQml.dll",
     "Qt6Graphs.dll",
+    "Qt6LabsPlatform.dll",
     "Qt6Location.dll",
+    "Qt6MultimediaWidgets.dll",
+    "Qt6OpenGLWidgets.dll",
     "Qt6Pdf.dll",
     "Qt6PdfQuick.dll",
     "Qt6Positioning.dll",
@@ -151,6 +161,7 @@ to_exclude = [
     "Qt6WebSockets.dll",
     "Qt6WebView.dll",
     "Qt6WebViewQuick.dll",
+    "Qt6Widgets.dll",
     "Qt63DAnimation.dll",
     "Qt63DCore.dll",
     "Qt63DExtras.dll",
@@ -170,7 +181,9 @@ directory_excludes = [
     "Pythonwin",
     "PySide6\\translations",
     # QML modules whose backing Qt libraries are excluded above.
+    "PySide6\\qml\\Qt\\labs\\platform",
     "PySide6\\qml\\Qt3D",
+    "PySide6\\qml\\QtCharts",
     "PySide6\\qml\\QtDataVisualization",
     "PySide6\\qml\\QtGraphs",
     "PySide6\\qml\\QtLocation",

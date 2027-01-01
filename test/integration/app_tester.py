@@ -8,7 +8,7 @@ from typing import (
 )
 
 import pytest
-from PySide6 import QtWidgets
+from PySide6 import QtGui
 
 import dill
 import gremlin.input_cache
@@ -40,7 +40,7 @@ class GremlinAppTester:
 
     AXIS_MAX_INT = 32767
 
-    def __init__(self, app: QtWidgets.QApplication) -> None:
+    def __init__(self, app: QtGui.QGuiApplication) -> None:
         self.app = app
 
     def inject_logical_input(

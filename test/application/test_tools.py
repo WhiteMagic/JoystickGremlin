@@ -105,7 +105,7 @@ def test_input_viewer_lists_devices(ui: UiDriver) -> None:
                 device.property("name")
                 for device in ui.find_all("inputViewerDevice", dialog)
             ),
-            sorted(["vJoy Device 1", STICK.name, THROTTLE.name]),
+            sorted(["Logical Device", "vJoy Device 1", STICK.name, THROTTLE.name]),
         )
 
 
