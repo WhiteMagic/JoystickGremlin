@@ -10,12 +10,16 @@ from PySide6 import (
 
 from gremlin.event_handler import EventListener
 from gremlin.logical_device import LogicalDevice
-from gremlin.types import InputType
+from gremlin.types import (
+    HatDirection,
+    InputType,
+)
 from test.application.ui_driver import UiDriver
 from test.application.ui_interaction import (
     click_and_validate,
     open_dialog,
 )
+from test.logical_injector import LogicalInjector
 
 # Define a number of axes exceeding the maximum of eight that can be shown
 # simultaneously in the input viewer UI.
@@ -150,3 +154,36 @@ def test_hide_widget_after_device_change(
     assert toggle.property("checked")
     click_and_validate(ui, toggle, checked=False)
     _wait_for_bars(ui, viewer, [])
+
+
+def test_button_state(
+    ui: UiDriver, viewer: QtQuick.QQuickItem, inject_logical: LogicalInjector
+) -> None:
+    labels = [LogicalDevice().create(InputType.JoystickButton).label for _ in range(2)]
+    _show_logical_widget(ui, viewer, "Buttons & Hats")
+
+    def pressed_buttons() -> list[int]:
+        return [
+            button.property("identifier")
+            for button in ui.find_all("buttonState", viewer)
+            if button.property("showPressed")
+        ]
+
+    inject_logical.button(labels[1], True)
+    ui.wait_for_value(pressed_buttons, [2])
+    inject_logical.button(labels[1], False)
+    ui.wait_for_value(pressed_buttons, [])
+
+
+def test_hat_state(
+    ui: UiDriver, viewer: QtQuick.QQuickItem, inject_logical: LogicalInjector
+) -> None:
+    label = LogicalDevice().create(InputType.JoystickHat).label
+    _show_logical_widget(ui, viewer, "Buttons & Hats")
+    hat = ui.find_item("hatState", viewer)
+
+    # Direction markers are numbered clockwise starting from north.
+    inject_logical.hat(label, HatDirection.SouthEast)
+    ui.wait_for_value(lambda: hat.property("currentIndex"), 3)
+    inject_logical.hat(label, HatDirection.Center)
+    ui.wait_for_value(lambda: hat.property("currentIndex"), -1)

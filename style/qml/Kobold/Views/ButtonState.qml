@@ -89,6 +89,7 @@ Item {
                 delegate: Component {
                     Rectangle {
                         id: _button
+                        objectName: "buttonState"
 
                         required property int index
                         required property int identifier
@@ -148,6 +149,8 @@ Item {
                 model: _root._hatState
                 delegate: Component {
                     HatView {
+                        objectName: "hatState"
+
                         required property int identifier
                         required property point value
 

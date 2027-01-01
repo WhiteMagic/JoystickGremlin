@@ -7,10 +7,7 @@ from array import array
 from bisect import bisect_left
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import (
-    ClassVar,
-    cast,
-)
+from typing import ClassVar
 
 from PySide6 import QtCore
 
@@ -1476,7 +1473,7 @@ class DeviceHatState(AbstractDeviceState):
     input_type = InputType.JoystickHat
 
     def _event_value(self, event: Event) -> QtCore.QPoint:
-        return QtCore.QPoint(*event.value).value
+        return QtCore.QPoint(*event.value.value)
 
     def _last_value(self, identifier: int) -> QtCore.QPoint:
         direction = Joystick()[self._device_uuid].hat(identifier).direction
@@ -1549,7 +1546,7 @@ class AxisHistory:
             self._append_step(index)
 
     def outline(self) -> array:
-        """Returns the closed outilne of the history."""
+        """Returns the closed outline of the history."""
         end = self._times[-1] + self._EXTENT
         outline = self._outline[:]
         outline.extend(
@@ -1693,7 +1690,7 @@ class DeviceAxisSeries(QtCore.QObject):
             # Logical inputs can be used before being announced.
             history = self._histories.get(event.identifier)
             if history is not None:
-                history.add(self.currentTime(), cast(float, event.value))
+                history.add(self.currentTime(), event.value)
                 self.axisUpdated.emit(event.identifier)
 
     @QtCore.Slot()
