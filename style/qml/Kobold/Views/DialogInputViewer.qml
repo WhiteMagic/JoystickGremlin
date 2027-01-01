@@ -20,7 +20,7 @@ Window {
     readonly property int deviceListMinWidth: Metrics.dp(250)
     readonly property int deviceListMaxWidth: Metrics.dp(400)
     readonly property DeviceListModel _deviceData:
-        ModelFactory.deviceListModel(_inputViewer, "all")
+        ModelFactory.deviceListModel(_inputViewer, "physical_virtual_logical")
 
     property var _geom: null
     // True until Component.onCompleted, suppresses saving geometry information before
@@ -71,26 +71,77 @@ Window {
         }
     }
 
+    // Save window geometry upon changes.
     onXChanged: if (!_restoringGeometry) _geometrySaveTimer.restart()
     onYChanged: if (!_restoringGeometry) _geometrySaveTimer.restart()
     onWidthChanged: if (!_restoringGeometry) _geometrySaveTimer.restart()
     onHeightChanged: if (!_restoringGeometry) _geometrySaveTimer.restart()
 
-    function createWidget(typeName, guid, name) {
+    // Storage for information outlasting input widgets, such as selections.
+    property var _widgets: ({})
+    property var _unfoldedDevices: ({})
+    property var _axisSelections: ({})
+
+    Connections {
+        target: _inputViewer._deviceData
+
+        function onModelReset() {
+            _inputViewer.destroyWidgetsOfMissingDevices()
+        }
+    }
+
+    Component {
+        id: _axisSelectionComponent
+
+        AxisSelection {}
+    }
+
+    function axisSelection(typeName, guid) {
+        const key = typeName + guid
+        if (!(key in _axisSelections)) {
+            _axisSelections[key] = _axisSelectionComponent.createObject(
+                _inputViewer,
+                { isLogicalDevice: guid === _deviceData.logicalDeviceGuid }
+            )
+        }
+        return _axisSelections[key]
+    }
+
+    function widgetExists(typeName, guid) {
+        return (typeName + guid) in _widgets
+    }
+
+    function createWidget(typeName, guid, name, properties) {
         let component = Qt.createComponent("Kobold.Views", typeName)
         if (component.status == Component.Error) {
             console.log(component.errorString())
-            return null
+            return
         }
 
-        return component.createObject(
+        _widgets[typeName + guid] = component.createObject(
             _stateDisplay,
-            {
+            Object.assign({
                 deviceGuid: guid,
                 title: name,
                 "Layout.fillWidth": true
-            }
+            }, properties)
         )
+    }
+
+    function destroyWidget(key) {
+        _widgets[key].destroy()
+        delete _widgets[key]
+    }
+
+    function destroyWidgetsOfMissingDevices() {
+        const guids = []
+        for (let i = 0; i < _deviceData.rowCount(); ++i) {
+            // Ensure comparison works by turning all keys into uppercase.
+            guids.push(_deviceData.uuidAtIndex(i).toUpperCase())
+        }
+        Object.keys(_widgets)
+            .filter((key) => !guids.includes(_widgets[key].deviceGuid))
+            .forEach((key) => destroyWidget(key))
     }
 
     RowLayout {
@@ -142,21 +193,24 @@ Window {
             required property string name
             required property string guid
 
-            // Variable holding references to the widgets visualizing device input
-            // states.
-            property var widgetBtnHat
-            property var widgetAxisTemp
-            property var widgetAxisCur
-
             // Device header.
             RowLayout {
                 ToolButton {
                     id: _foldButton
+                    objectName: "foldButton"
 
                     checkable: true
-                    checked: false
+                    checked: _delegateContent.guid in _inputViewer._unfoldedDevices
                     icon.name: "chevron-down"
                     rotation: checked ? 0 : -90
+
+                    onClicked: () => {
+                        if (checked) {
+                            _inputViewer._unfoldedDevices[_delegateContent.guid] = true
+                        } else {
+                            delete _inputViewer._unfoldedDevices[_delegateContent.guid]
+                        }
+                    }
                 }
 
                 Label {
@@ -172,57 +226,50 @@ Window {
 
                 Layout.leftMargin: _foldButton.width
 
-                CheckBox {
+                WidgetToggle {
                     text: "Axes - Temporal"
-
-                    onClicked: () => {
-                        if(checked) {
-                            widgetAxisTemp = createWidget(
-                                "AxesStateSeries",
-                                guid,
-                                name
-                            )
-                            checked = !!widgetAxisTemp
-                        } else if(widgetAxisTemp) {
-                            widgetAxisTemp.destroy()
-                            widgetAxisTemp = null
-                        }
-                    }
+                    typeName: "AxesStateSeries"
+                    guid: _delegateContent.guid
+                    name: _delegateContent.name
+                    hasAxisSelection: true
                 }
-                CheckBox {
+                WidgetToggle {
                     text: "Axes - Current"
-
-                    onClicked: () => {
-                        if(checked) {
-                            widgetAxisCur = createWidget(
-                                "AxesStateCurrent",
-                                guid,
-                                name
-                            )
-                            checked = !!widgetAxisCur
-                        } else if(widgetAxisCur) {
-                            widgetAxisCur.destroy()
-                            widgetAxisCur = null
-                        }
-                    }
+                    typeName: "AxesStateCurrent"
+                    guid: _delegateContent.guid
+                    name: _delegateContent.name
+                    hasAxisSelection: true
                 }
-                CheckBox {
+                WidgetToggle {
                     text: "Buttons & Hats"
-
-                    onClicked: () => {
-                        if(checked) {
-                            widgetBtnHat = createWidget(
-                                "ButtonState",
-                                guid,
-                                name
-                            )
-                            checked = !!widgetBtnHat
-                        } else if(widgetBtnHat) {
-                            widgetBtnHat.destroy()
-                            widgetBtnHat = null
-                        }
-                    }
+                    typeName: "ButtonState"
+                    guid: _delegateContent.guid
+                    name: _delegateContent.name
                 }
+            }
+        }
+    }
+
+    // Shows or hides one widget of a device.
+    component WidgetToggle: CheckBox {
+        required property string typeName
+        required property string guid
+        required property string name
+        property bool hasAxisSelection: false
+
+        Component.onCompleted: () => {
+            checked = _inputViewer.widgetExists(typeName, guid)
+        }
+
+        onClicked: () => {
+            if (checked) {
+                const properties = hasAxisSelection
+                    ? { selection: _inputViewer.axisSelection(typeName, guid) }
+                    : {}
+                _inputViewer.createWidget(typeName, guid, name, properties)
+                checked = _inputViewer.widgetExists(typeName, guid)
+            } else {
+                _inputViewer.destroyWidget(typeName + guid)
             }
         }
     }

@@ -29,6 +29,8 @@ DialogReleaseNotes    DialogReleaseNotes.qml
 DialogSwapDevices     DialogSwapDevices.qml
 AxesStateCurrent      AxesStateCurrent.qml
 AxesStateSeries       AxesStateSeries.qml
+AxisSelection         AxisSelection.qml
+AxisSelector          AxisSelector.qml
 ButtonState           ButtonState.qml
 OptionActionSequenceOrdering OptionActionSequenceOrdering.qml
 OptionEntryCard       OptionEntryCard.qml

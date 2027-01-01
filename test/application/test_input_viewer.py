@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+from collections.abc import Generator
+
+import pytest
+from PySide6 import (
+    QtGui,
+    QtQuick,
+)
+
+from gremlin.event_handler import EventListener
+from gremlin.logical_device import LogicalDevice
+from gremlin.types import InputType
+from test.application.ui_driver import UiDriver
+from test.application.ui_interaction import (
+    click_and_validate,
+    open_dialog,
+)
+
+# Define a number of axes exceeding the maximum of eight that can be shown
+# simultaneously in the input viewer UI.
+_AXES_LABELS = [f"Axis {index}" for index in range(1, 11)]
+
+
+@pytest.fixture
+def viewer(ui: UiDriver, reset_logical: None) -> Generator[QtQuick.QQuickItem]:
+    """Opens the input viewer with the logical device having all of _AXES_LABELS."""
+    for label in _AXES_LABELS:
+        LogicalDevice().create(InputType.JoystickAxis, label=label)
+    with open_dialog(ui, "Input Viewer", "inputViewerContent") as dialog:
+        yield dialog
+
+
+def _find_logical_device(
+    ui: UiDriver, viewer: QtQuick.QQuickItem
+) -> QtQuick.QQuickItem:
+    return ui.find_one_where(
+        lambda item: (
+            item.objectName() == "inputViewerDevice"
+            and item.property("name") == "Logical Device"
+        ),
+        "listing the logical device",
+        viewer,
+    )
+
+
+def _find_widget_toggle(
+    ui: UiDriver, viewer: QtQuick.QQuickItem, widget: str
+) -> QtQuick.QQuickItem:
+    return ui.find_one_where(
+        lambda item: item.property("checkable") and item.property("text") == widget,
+        f"showing '{widget}'",
+        _find_logical_device(ui, viewer),
+    )
+
+
+def _show_logical_widget(ui: UiDriver, viewer: QtQuick.QQuickItem, widget: str) -> None:
+    device = _find_logical_device(ui, viewer)
+    click_and_validate(ui, ui.find_item("foldButton", device))
+    click_and_validate(ui, _find_widget_toggle(ui, viewer, widget))
+
+
+def _find_axis_entry(
+    ui: UiDriver, viewer: QtQuick.QQuickItem, label: str
+) -> QtQuick.QQuickItem:
+    return ui.find_one_where(
+        lambda item: (
+            item.objectName() == "axisEntry" and item.property("text") == label
+        ),
+        f"selecting '{label}'",
+        viewer,
+    )
+
+
+def _set_axis_selected(
+    ui: UiDriver, viewer: QtQuick.QQuickItem, label: str, selected: bool
+) -> None:
+    click_and_validate(ui, _find_axis_entry(ui, viewer, label), selected)
+
+
+def _wait_for_bars(ui: UiDriver, viewer: QtQuick.QQuickItem, labels: list[str]) -> None:
+    """Waits until the bars of the given axes are shown from left to right."""
+    ui.wait_for_value(
+        lambda: [
+            bar.property("label")
+            for bar in sorted(
+                ui.find_where(lambda item: item.objectName() == "axisBar", viewer),
+                key=lambda bar: bar.x(),
+            )
+        ],
+        labels,
+    )
+
+
+def _axis_color(ui: UiDriver, viewer: QtQuick.QQuickItem, label: str) -> QtGui.QColor:
+    return _find_axis_entry(ui, viewer, label).property("markColor")
+
+
+def test_axis_selection_limit(ui: UiDriver, viewer: QtQuick.QQuickItem) -> None:
+    _show_logical_widget(ui, viewer, "Axes - Current")
+    _wait_for_bars(ui, viewer, _AXES_LABELS[:8])
+    assert not _find_axis_entry(ui, viewer, _AXES_LABELS[8]).isEnabled()
+
+    _set_axis_selected(ui, viewer, _AXES_LABELS[0], False)
+    _set_axis_selected(ui, viewer, _AXES_LABELS[8], True)
+    _wait_for_bars(ui, viewer, _AXES_LABELS[1:9])
+    assert not _find_axis_entry(ui, viewer, _AXES_LABELS[0]).isEnabled()
+
+
+def test_toggle_axes_button(ui: UiDriver, viewer: QtQuick.QQuickItem) -> None:
+    _show_logical_widget(ui, viewer, "Axes - Current")
+    button = ui.find_item("toggleAxesButton", viewer)
+    ui.click(button)
+    _wait_for_bars(ui, viewer, [])
+
+    # Selected in reverse, the bars have to follow the order of the list.
+    _set_axis_selected(ui, viewer, _AXES_LABELS[9], True)
+    _set_axis_selected(ui, viewer, _AXES_LABELS[2], True)
+    _wait_for_bars(ui, viewer, [_AXES_LABELS[2], _AXES_LABELS[9]])
+    ui.click(button)
+    _wait_for_bars(ui, viewer, _AXES_LABELS[:7] + _AXES_LABELS[9:])
+
+
+def test_axis_colors(ui: UiDriver, viewer: QtQuick.QQuickItem) -> None:
+    _show_logical_widget(ui, viewer, "Axes - Temporal")
+    colors = [_axis_color(ui, viewer, label) for label in _AXES_LABELS[:8]]
+    assert len({color.name() for color in colors}) == len(colors)
+
+    _set_axis_selected(ui, viewer, _AXES_LABELS[2], False)
+    _set_axis_selected(ui, viewer, _AXES_LABELS[8], True)
+
+    assert _axis_color(ui, viewer, _AXES_LABELS[8]) == colors[2]
+    remaining = [_axis_color(ui, viewer, label) for label in _AXES_LABELS[3:8]]
+    assert remaining == colors[3:]
+
+
+def test_hide_widget_after_device_change(
+    ui: UiDriver, viewer: QtQuick.QQuickItem
+) -> None:
+    _show_logical_widget(ui, viewer, "Axes - Current")
+    _wait_for_bars(ui, viewer, _AXES_LABELS[:8])
+
+    EventListener().device_change_event.emit()
+    # A wrongly closed widget only disappears once events are processed.
+    ui.wait_for_frame(viewer)
+    _wait_for_bars(ui, viewer, _AXES_LABELS[:8])
+
+    # The change replaced the rows of the device list, including this toggle.
+    toggle = _find_widget_toggle(ui, viewer, "Axes - Current")
+    assert toggle.property("checked")
+    click_and_validate(ui, toggle, checked=False)
+    _wait_for_bars(ui, viewer, [])

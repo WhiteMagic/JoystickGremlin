@@ -1,6 +1,8 @@
 // -*- coding: utf-8; -*-
 // SPDX-License-Identifier: GPL-3.0-only
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,9 +20,9 @@ Item {
 
     property string deviceGuid
     property string title
+    required property AxisSelection selection
 
-    readonly property int axisColumnWidth: Metrics.dp(60)
-    readonly property int axisBarHeight:   Metrics.dp(100)
+    readonly property int axisColumnWidth: Metrics.dp(72)
     readonly property int axisBarSize:     Metrics.dp(20)
 
     readonly property DeviceAxisState _axisState: ModelFactory.deviceAxisState(_root)
@@ -40,68 +42,78 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
 
-        RowLayout {
-            id: _header
+        AxisSelector {
+            Layout.fillWidth: true
 
-            Label {
-                text: title + " - Axes"
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-
-                height: 2 * Metrics.hairline
-                color: Theme.line
-            }
+            title: _root.title
+            axisModel: _root._axisState
+            selection: _root.selection
         }
 
-        ListView {
-            id: _list
-
+        // Hidden bars take up no space in a row, unlike in a ListView.
+        Flickable {
             Layout.fillWidth: true
             Layout.preferredHeight: Metrics.dp(150)
 
-            orientation: Qt.Horizontal
-            spacing: Metrics.gapM
-
+            contentWidth: _bars.width
+            contentHeight: height
+            clip: true
             boundsMovement: Flickable.StopAtBounds
             boundsBehavior: Flickable.StopAtBounds
-            interactive: false
+            interactive: contentWidth > width
 
-            model: _root._axisState
-            delegate: Component {
-                ColumnLayout {
-                    required property int index
-                    required property int identifier
-                    required property double value
+            Row {
+                id: _bars
 
-                    height: ListView.view.height
-                    width: _root.axisColumnWidth
+                height: parent.height
+                spacing: Metrics.gapM
 
-                    Label {
-                        Layout.alignment: Qt.AlignHCenter
+                Repeater {
+                    model: _root._axisState
 
-                        text: "Axis " +  identifier
+                    ColumnLayout {
+                        id: _bar
+                        objectName: "axisBar"
+
+                        required property int identifier
+                        required property string label
+                        required property double value
+
+                        visible: _root.selection.isSelected(identifier)
+                        height: _bars.height
+                        width: _root.axisColumnWidth
+
+                        Label {
+                            Layout.fillWidth: true
+
+                            text: _bar.label
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+
+                            ToolTip.text: text
+                            ToolTip.visible: truncated && _labelHover.hovered
+
+                            HoverHandler {
+                                id: _labelHover
+                            }
+                        }
+                        ProgressBar {
+                            Layout.fillHeight: true
+                            Layout.alignment: Qt.AlignHCenter
+
+                            orientation: Qt.Vertical
+                            barSize: _root.axisBarSize
+
+                            from: -1
+                            to: 1
+                            value: _bar.value
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+
+                            text: _root.formatPercentage(_bar.value) + " %"
+                        }
                     }
-                    ProgressBar {
-                        Layout.fillHeight: true
-                        Layout.alignment: Qt.AlignHCenter
-
-                        orientation: Qt.Vertical
-                        barSize: _root.axisBarSize
-                        height: _root.axisBarHeight
-
-                        from: -1
-                        to: 1
-                        value: parent.value
-                    }
-                    Label {
-                        Layout.alignment: Qt.AlignHCenter
-
-                        text: formatPercentage(value) + " %"
-                    }
-
                 }
             }
         }

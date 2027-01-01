@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-import logging
 import math
 import time
 import uuid
+from array import array
+from bisect import bisect_left
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import (
     ClassVar,
+    cast,
 )
 
-from PySide6 import (
-    QtCharts,
-    QtCore,
-)
+from PySide6 import QtCore
 
 import dill
 import gremlin.ui.type_aliases as ta
@@ -27,7 +26,10 @@ from gremlin import (
 )
 from gremlin.config import Configuration
 from gremlin.error import GremlinError
-from gremlin.input_cache import DeviceDatabase
+from gremlin.input_cache import (
+    DeviceDatabase,
+    Joystick,
+)
 from gremlin.logical_device import LogicalDevice
 from gremlin.profile import (
     InputItem,
@@ -116,6 +118,43 @@ def device_and_input_names(
         except KeyError:
             device_name = _retrieve_device_name_from_database(device_guid)
     return device_name, input_name
+
+
+def _logical_device_summary() -> dill.DeviceSummary:
+    """Returns a summary describing the logical device like a DILL device."""
+    logical = LogicalDevice()
+    summary = dill.DeviceSummary(dill._DeviceSummary())
+    summary.device_guid = dill.GUID_LogicalDevice
+    summary.name = "Logical Device"
+    summary.axis_count = logical.axis_count
+    summary.button_count = logical.button_count
+    summary.hat_count = logical.hat_count
+    return summary
+
+
+def _device_input_ids(device_uuid: uuid.UUID, input_type: InputType) -> list[int]:
+    """Returns the ids of all inputs of the given type a device has.
+
+    Args:
+        device_uuid: identifier of a physical, vJoy, or the logical device
+        input_type: type of the inputs to return
+
+    Returns:
+        Ids of the device's inputs in display order
+    """
+    if device_uuid == dill.UUID_LogicalDevice:
+        return sorted(e.id for e in LogicalDevice().inputs_of_type([input_type]))
+
+    device = dill.DILL.get_device_information_by_guid(dill.GUID.from_uuid(device_uuid))
+    match input_type:
+        case InputType.JoystickAxis:
+            return [e.axis_index for e in device.axis_map[: device.axis_count]]
+        case InputType.JoystickButton:
+            return list(range(1, device.button_count + 1))
+        case InputType.JoystickHat:
+            return list(range(1, device.hat_count + 1))
+        case _:
+            raise GremlinError(f"Devices have no inputs of type {input_type}")
 
 
 @ta.QmlElement
@@ -268,7 +307,7 @@ class DeviceListModel(QtCore.QAbstractListModel):
 
         self._selected_index = -1
         self._devices = device_initialization.input_devices()
-        self._device_types = "all"
+        self._device_types = "physical_virtual"
         self._reload_devices()
 
         event_handler.EventListener().device_change_event.connect(self.update_model)
@@ -333,8 +372,13 @@ class DeviceListModel(QtCore.QAbstractListModel):
             self._devices = device_initialization.vjoy_devices()
         elif self._device_types == "input":
             self._devices = device_initialization.input_devices()
-        elif self._device_types == "all":
+        elif self._device_types == "physical_virtual":
             self._devices = device_initialization.joystick_devices()
+        elif self._device_types == "physical_virtual_logical":
+            self._devices = [
+                *device_initialization.joystick_devices(),
+                _logical_device_summary(),
+            ]
         self.endResetModel()
 
     def _set_device_type(self, types: str) -> None:
@@ -344,7 +388,8 @@ class DeviceListModel(QtCore.QAbstractListModel):
         - physical
         - virtual
         - input (physical + input vJoy devices)
-        - all
+        - physical_virtual
+        - physical_virtual_logical
 
         Args:
             types: the type of devices to list
@@ -354,6 +399,10 @@ class DeviceListModel(QtCore.QAbstractListModel):
 
     def _get_device_type(self) -> str:
         return self._device_types
+
+    @QtCore.Property(str, constant=True)
+    def logicalDeviceGuid(self) -> str:
+        return str(dill.GUID_LogicalDevice)
 
     def _get_selected_index(self) -> int:
         return self._selected_index
@@ -1284,57 +1333,88 @@ class VJoyDevices(QtCore.QObject):
 
 
 class AbstractDeviceState(QtCore.QAbstractListModel):
+    """Base class of models holding the state of a device's inputs of one type."""
+
     deviceChanged = QtCore.Signal()
 
     roles: ClassVar[dict] = {
         QtCore.Qt.ItemDataRole.UserRole + 1: QtCore.QByteArray(b"identifier"),
         QtCore.Qt.ItemDataRole.UserRole + 2: QtCore.QByteArray(b"value"),
+        QtCore.Qt.ItemDataRole.UserRole + 3: QtCore.QByteArray(b"label"),
     }
+
+    input_type: ClassVar[InputType]
 
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
+        self._device_uuid = dill.UUID_Invalid
+        self._state: list[dict] = []
+        self._identifier_map: dict[int, int] = {}
+
         el = event_handler.EventListener()
         el.joystick_event.connect(self._event_callback)
-
-        self._device = None
-        self._device_uuid = None
-        self._state = []
+        signal.logicalDeviceModified.connect(self._logical_device_changed_cb)
+        signal.profileChanged.connect(self._logical_device_changed_cb)
 
     @QtCore.Slot(Event)
     def _event_callback(self, event: Event) -> None:
         if event.device_guid != self._device_uuid:
             return
-
-        self._event_handler_impl(event)
-
-    def _event_handler_impl(self, event: Event) -> None:
-        raise GremlinError("AbstractDeviceState._event_handler_impl not implemented")
-
-    def _get_guid(self) -> str:
-        return str(self._device.device_guid) if self._device is not None else ""
-
-    def _set_guid(self, guid: str) -> None:
-        if self._device is not None and guid == str(self._device.device_guid):
+        if event.event_type != self.input_type:
             return
 
-        self.beginResetModel()
-        self._device = dill.DILL.get_device_information_by_guid(
-            dill.GUID.from_str(guid)
-        )
-        self._device_uuid = uuid.UUID(guid)
-        self._state = []
-        self._initialize_state()
-        self.endResetModel()
+        # Logical inputs can be used before being announced.
+        index = self._identifier_map.get(event.identifier)
+        if index is None:
+            return
+
+        value = self._event_value(event)
+        if value != self._state[index]["value"]:
+            self._state[index]["value"] = value
+            self.dataChanged.emit(self.index(index, 0), self.index(index, 0))
+
+    @QtCore.Slot()
+    def _logical_device_changed_cb(self) -> None:
+        if self._device_uuid == dill.UUID_LogicalDevice:
+            self._reload_inputs()
+
+    def _event_value(self, event: Event) -> bool | float | QtCore.QPoint:
+        raise GremlinError("AbstractDeviceState._event_value not implemented")
+
+    def _last_value(self, identifier: int) -> bool | float | QtCore.QPoint:
+        """Returns the most recent value received for an input."""
+        raise GremlinError("AbstractDeviceState._last_value not implemented")
+
+    def _label(self, identifier: int) -> str:
+        return str(identifier)
+
+    def _get_guid(self) -> str:
+        return str(self._device_uuid)
+
+    def _set_guid(self, guid: str) -> None:
+        device_uuid = uuid.UUID(guid)
+        if device_uuid == self._device_uuid:
+            return
+
+        self._device_uuid = device_uuid
+        self._reload_inputs()
         self.deviceChanged.emit()
 
-    def _initialize_state(self) -> None:
-        raise GremlinError("AbstractDeviceState._initialize_state not implemented")
+    def _reload_inputs(self) -> None:
+        self.beginResetModel()
+        self._state = [
+            {
+                "identifier": identifier,
+                "value": self._last_value(identifier),
+                "label": self._label(identifier),
+            }
+            for identifier in _device_input_ids(self._device_uuid, self.input_type)
+        ]
+        self._identifier_map = {e["identifier"]: i for i, e in enumerate(self._state)}
+        self.endResetModel()
 
     def rowCount(self, parent: ta.ModelIndex = QtCore.QModelIndex()) -> int:
-        if self._device is None:
-            return 0
-
         return len(self._state)
 
     def data(
@@ -1343,13 +1423,7 @@ class AbstractDeviceState(QtCore.QAbstractListModel):
         if role not in AbstractDeviceState.roles:
             return None
 
-        match AbstractDeviceState.roles.get(role, ""):
-            case "identifier":
-                return self._state[index.row()]["identifier"]
-            case "value":
-                return self._state[index.row()]["value"]
-            case _:
-                return None
+        return self._state[index.row()][AbstractDeviceState.roles[role].data().decode()]
 
     def roleNames(self) -> dict[int, QtCore.QByteArray]:
         return AbstractDeviceState.roles
@@ -1359,96 +1433,246 @@ class AbstractDeviceState(QtCore.QAbstractListModel):
 
 @ta.QmlElement
 class DeviceAxisState(AbstractDeviceState):
-    def __init__(self, parent: ta.OQO = None) -> None:
-        super().__init__(parent)
+    axesChanged = QtCore.Signal()
 
-        self._identifier_map = {}
+    input_type = InputType.JoystickAxis
 
-    def _event_handler_impl(self, event: Event) -> None:
-        if event.event_type == InputType.JoystickAxis:
-            index = self._identifier_map[event.identifier]
-            self._state[index]["value"] = event.value
-            self.dataChanged.emit(self.index(index, 0), self.index(index, 0))
+    def _reload_inputs(self) -> None:
+        super()._reload_inputs()
+        self.axesChanged.emit()
 
-    def _initialize_state(self) -> None:
-        for i in range(self._device.axis_count):
-            self._identifier_map[self._device.axis_map[i].axis_index] = i
-            self._state.append(
-                {"identifier": self._device.axis_map[i].axis_index, "value": 0.0}
-            )
+    def _get_axes(self) -> list[dict]:
+        return [
+            {"identifier": e["identifier"], "label": e["label"]} for e in self._state
+        ]
+
+    def _event_value(self, event: Event) -> float:
+        return event.value
+
+    def _last_value(self, identifier: int) -> float:
+        return Joystick()[self._device_uuid].axis(identifier).value
+
+    def _label(self, identifier: int) -> str:
+        return device_and_input_names(
+            self._device_uuid, InputType.JoystickAxis, identifier
+        )[1]
+
+    axes = QtCore.Property(list, fget=_get_axes, notify=axesChanged)
 
 
 @ta.QmlElement
 class DeviceButtonState(AbstractDeviceState):
-    def __init__(self, parent: ta.OQO = None) -> None:
-        super().__init__(parent)
+    input_type = InputType.JoystickButton
 
-    def _event_handler_impl(self, event: Event) -> None:
-        if event.event_type == InputType.JoystickButton:
-            idx = event.identifier - 1
-            self._state[idx]["value"] = event.is_pressed
-            self.dataChanged.emit(self.index(idx, 0), self.index(idx, 0))
+    def _event_value(self, event: Event) -> bool:
+        return bool(event.is_pressed)
 
-    def _initialize_state(self) -> None:
-        for i in range(self._device.button_count):
-            self._state.append({"identifier": i + 1, "value": False})
+    def _last_value(self, identifier: int) -> bool:
+        return Joystick()[self._device_uuid].button(identifier).is_pressed
 
 
 @ta.QmlElement
 class DeviceHatState(AbstractDeviceState):
-    def __init__(self, parent: ta.OQO = None) -> None:
-        super().__init__(parent)
+    input_type = InputType.JoystickHat
 
-    def _event_handler_impl(self, event: Event) -> None:
-        if event.event_type == InputType.JoystickHat:
-            idx = event.identifier - 1
-            pt = QtCore.QPoint(event.value.value[0], event.value.value[1])
-            if pt != self._state[idx]["value"]:
-                self._state[idx]["value"] = pt
-                self.dataChanged.emit(self.index(idx, 0), self.index(idx, 0))
+    def _event_value(self, event: Event) -> QtCore.QPoint:
+        return QtCore.QPoint(*event.value).value
 
-    def _initialize_state(self) -> None:
-        for i in range(self._device.hat_count):
-            self._state.append({"identifier": i + 1, "value": QtCore.QPoint(0, 0)})
+    def _last_value(self, identifier: int) -> QtCore.QPoint:
+        direction = Joystick()[self._device_uuid].hat(identifier).direction
+        return QtCore.QPoint(*direction.value)
+
+
+class AxisHistory:
+    """Recent events of a single axis, along with the outline of the line they form.
+
+    The line holds the value of an event until the next one, and has to be given as a
+    filled shape to be thicker than a pixel. This shape is a triangle strip, with the
+    four points surrounding the step between two values being stored for each event.
+    """
+
+    # The rendering of Qt locks up when drawing more than 65535 points.
+    MAX_EVENTS = 16_000
+
+    # Seconds the line continues past the last event.
+    _EXTENT = 1_000_000.0
+
+    def __init__(self, window_size: float, time: float, value: float) -> None:
+        """Creates a new instance which has the same initial value for the entire
+        window.
+
+        Args:
+            window_size: duration in seconds for which to retain events
+            time: current time in seconds
+            value: initial value of the axis
+        """
+        self._window_size = window_size
+        self._half_width = 0.0
+        self._half_height = 0.0
+        # The times of the events, with the oldest event at index 0.
+        self._times = array("d", [time - window_size])
+        # The values of the events, with the oldest event at index 0.
+        self._values = array("f", [value])
+        # Stores the interleaved x and y coordinates of the outline of the line.
+        self._outline = array("f")
+        self._append_step(0)
+
+    def add(self, time: float, value: float) -> None:
+        """Adds an event and discards the ones that are no longer needed.
+
+        Args:
+            time: time of the event in seconds
+            value: value of the axis
+        """
+        self._times.append(time)
+        self._values.append(value)
+        self._append_step(len(self._times) - 1)
+
+        # The newest event before the window provides the value at the window's start.
+        expired = bisect_left(self._times, time - self._window_size) - 1
+        self._discard_oldest(max(expired, len(self._times) - self.MAX_EVENTS))
+
+    def set_window_size(self, window_size: float) -> None:
+        self._window_size = window_size
+
+    def set_line_size(self, width: float, height: float) -> None:
+        """Sets the thickness of the line and recomputes the outline.
+
+        Args:
+            width: thickness of vertical parts in seconds
+            height: thickness of horizontal parts in axis value units
+        """
+        self._half_width = width / 2
+        self._half_height = height / 2
+        self._outline = array("f")
+        for index in range(len(self._times)):
+            self._append_step(index)
+
+    def outline(self) -> array:
+        """Returns the closed outilne of the history."""
+        end = self._times[-1] + self._EXTENT
+        outline = self._outline[:]
+        outline.extend(
+            (
+                end,
+                self._values[-1] + self._half_height,
+                end,
+                self._values[-1] - self._half_height,
+            )
+        )
+        return outline
+
+    def _append_step(self, index: int) -> None:
+        """Appends the points of the step leading to the event with the given index."""
+        time = self._times[index]
+        value = self._values[index]
+        previous = self._values[max(index - 1, 0)]
+        # Corners are mitered, thus the side they extend to depends on the direction.
+        offset = -self._half_width if value >= previous else self._half_width
+        self._outline.extend(
+            (
+                time + offset,
+                previous + self._half_height,
+                time - offset,
+                previous - self._half_height,
+                time + offset,
+                value + self._half_height,
+                time - offset,
+                value - self._half_height,
+            )
+        )
+
+    def _discard_oldest(self, count: int) -> None:
+        if count > 0:
+            del self._times[:count]
+            del self._values[:count]
+            del self._outline[: 8 * count]
 
 
 @ta.QmlElement
 class DeviceAxisSeries(QtCore.QObject):
+    """Holds the recent history of all axes of a device."""
+
     windowSizeChanged = QtCore.Signal()
     deviceChanged = QtCore.Signal()
-    axisCountChanged = QtCore.Signal()
+    axesChanged = QtCore.Signal()
+    lineSizeChanged = QtCore.Signal()
+    axisUpdated = QtCore.Signal(int)
 
     def __init__(self, parent: ta.OQO = None) -> None:
         super().__init__(parent)
 
+        self._device_uuid = dill.UUID_Invalid
+        self._histories: dict[int, AxisHistory] = {}
+        self._window_size = 20
+        self._line_size = (0.0, 0.0)
+        # Keeps time values near zero, as they are drawn with single precision.
+        self._start_time = time.perf_counter()
+
         el = event_handler.EventListener()
         el.joystick_event.connect(self._event_callback)
+        signal.logicalDeviceModified.connect(self._logical_device_changed_cb)
+        signal.profileChanged.connect(self._logical_device_changed_cb)
 
-        self._device = None
-        self._device_uuid = None
-        self._state = []
-        self._identifier_map = {}
-        self._window_size = 20
+    @QtCore.Slot(result=float)
+    def currentTime(self) -> float:
+        """Returns the current time on the time axis of the histories."""
+        return time.perf_counter() - self._start_time
 
-    def _get_guid(self) -> str:
-        return str(self._device.device_guid) if self._device is not None else ""
+    @QtCore.Slot(float, float)
+    def setLineSize(self, width: float, height: float) -> None:
+        """Sets the thickness of the lines.
 
-    def _set_guid(self, guid: str) -> None:
-        if self._device is not None and guid == str(self._device.device_guid):
+        Args:
+            width: thickness of vertical parts in seconds
+            height: thickness of horizontal parts in axis value units
+        """
+        if (width, height) == self._line_size:
             return
 
-        self._device = dill.DILL.get_device_information_by_guid(
-            dill.GUID.from_str(guid)
-        )
-        self._device_uuid = uuid.UUID(guid)
+        self._line_size = (width, height)
+        for history in self._histories.values():
+            history.set_line_size(width, height)
+        self.lineSizeChanged.emit()
 
-        self._state = []
-        for i in range(self._device.axis_count):
-            self._identifier_map[self._device.axis_map[i].axis_index] = i
-            self._state.append(
-                {"identifier": self._device.axis_map[i].axis_index, "timeSeries": []}
-            )
+    def history(self, index: int) -> AxisHistory:
+        return self._histories[self.identifier(index)]
+
+    def identifier(self, index: int) -> int:
+        return list(self._histories)[index]
+
+    def _get_guid(self) -> str:
+        return str(self._device_uuid)
+
+    def _set_guid(self, guid: str) -> None:
+        device_uuid = uuid.UUID(guid)
+        if device_uuid == self._device_uuid:
+            return
+
+        self._device_uuid = device_uuid
+        self._histories = {}
+        self._reload_axes()
         self.deviceChanged.emit()
+
+    def _reload_axes(self) -> None:
+        """Updates the axes, retaining values of existing ones."""
+        self._histories = {
+            identifier: self._histories.get(identifier)
+            or self._create_history(identifier)
+            for identifier in _device_input_ids(
+                self._device_uuid, InputType.JoystickAxis
+            )
+        }
+        self.axesChanged.emit()
+
+    def _create_history(self, identifier: int) -> AxisHistory:
+        history = AxisHistory(
+            self._window_size,
+            self.currentTime(),
+            Joystick()[self._device_uuid].axis(identifier).value,
+        )
+        history.set_line_size(*self._line_size)
+        return history
 
     def _get_window_size(self) -> int:
         return self._window_size
@@ -1456,6 +1680,8 @@ class DeviceAxisSeries(QtCore.QObject):
     def _set_window_size(self, value: int) -> None:
         if value != self._window_size:
             self._window_size = value
+            for history in self._histories.values():
+                history.set_window_size(value)
             self.windowSizeChanged.emit()
 
     @QtCore.Slot(Event)
@@ -1464,48 +1690,32 @@ class DeviceAxisSeries(QtCore.QObject):
             return
 
         if event.event_type == InputType.JoystickAxis:
-            index = self._identifier_map[event.identifier]
-            self._state[index]["timeSeries"].append((time.time(), event.value))
+            # Logical inputs can be used before being announced.
+            history = self._histories.get(event.identifier)
+            if history is not None:
+                history.add(self.currentTime(), cast(float, event.value))
+                self.axisUpdated.emit(event.identifier)
 
-    @QtCore.Property(int, notify=axisCountChanged)
-    def axisCount(self) -> int:
-        return self._device.axis_count
+    @QtCore.Slot()
+    def _logical_device_changed_cb(self) -> None:
+        if self._device_uuid == dill.UUID_LogicalDevice:
+            self._reload_axes()
 
-    @QtCore.Slot(QtCharts.QLineSeries, int)
-    def updateSeries(self, series: QtCharts.QLineSeries, identifier: int) -> None:
-        data = self._state[identifier]["timeSeries"]
-
-        if len(data) < 2:
-            series.replace(
-                [
-                    QtCore.QPointF(0.0, 0.0),
-                    QtCore.QPointF(self._window_size, 0.0),
-                ]
-            )
-            return
-
-        now = time.time()
-        try:
-            while now - data[0][0] > self._window_size:
-                data.pop(0)
-        except IndexError as e:
-            logging.getLogger("system").warning(f"Unexpected exception: {e}")
-            return
-
-        time_series = []
-        for p0, p1 in zip(data[:-1], data[1:]):  # noqa: RUF007
-            time_series.append(QtCore.QPointF(p0[0] - now, p0[1]))
-            time_series.append(QtCore.QPointF(p1[0] - now, p0[1]))
-
-        time_series.append(QtCore.QPointF(data[-1][0] - now, data[-1][1]))
-        time_series.append(QtCore.QPointF(0, data[-1][1]))
-        series.replace(time_series)
-
-    @QtCore.Slot(int, result=int)
-    def axisIdentifier(self, index: int) -> int:
-        return self._state[index]["identifier"]
+    def _get_axes(self) -> list[dict]:
+        # Views are only rebuilt when this changes, which labels alone don't ensure.
+        return [
+            {
+                "identifier": identifier,
+                "label": device_and_input_names(
+                    self._device_uuid, InputType.JoystickAxis, identifier
+                )[1],
+            }
+            for identifier in self._histories
+        ]
 
     guid = QtCore.Property(str, fget=_get_guid, fset=_set_guid, notify=deviceChanged)
+
+    axes = QtCore.Property(list, fget=_get_axes, notify=axesChanged)
 
     windowSize = QtCore.Property(
         int, fset=_set_window_size, fget=_get_window_size, notify=windowSizeChanged

@@ -13,7 +13,6 @@ import pytestqt.qtbot
 from PySide6 import (
     QtCore,
     QtGui,
-    QtWidgets,
 )
 
 import dill
@@ -81,7 +80,7 @@ def qapp_args(
 
 
 @pytest.fixture(scope="package", autouse=True)
-def fake_devices(qapp: QtWidgets.QApplication) -> Generator[None]:
+def fake_devices(qapp: QtGui.QGuiApplication) -> Generator[None]:
     """Exposes a fixed set of fake devices, one vJoy and two physical."""
     with (
         # Keeps real devices from sending input.
@@ -141,9 +140,7 @@ def backend() -> gremlin.ui.backend.Backend:
 
 
 @pytest.fixture
-def ui(
-    qtbot: pytestqt.qtbot.QtBot, qapp: QtWidgets.QApplication
-) -> Generator[UiDriver]:
+def ui(qtbot: pytestqt.qtbot.QtBot, qapp: QtGui.QGuiApplication) -> Generator[UiDriver]:
     # qapp_args only applies when this folder creates the session's app.
     assert QtGui.QGuiApplication.platformName() == "offscreen", (
         "Run test/application in its own pytest session"
